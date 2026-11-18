@@ -1,0 +1,93 @@
+<div class="fp-modal">
+
+    <div mat-dialog-title class="fp-header">
+        <span class="fp-titulo">Foto de perfil</span>
+        <button mat-icon-button (click)="fn_close()">
+            <mat-icon>close</mat-icon>
+        </button>
+    </div>
+
+    <mat-dialog-content class="fp-content">
+
+        <p class="fp-nombre" *ngIf="nombre">{{ nombre }}</p>
+
+        <input #archivo type="file" accept="image/jpeg,image/png,image/webp" hidden (change)="fn_archivoElegido($event)">
+
+        <div class="fp-opciones" *ngIf="paso === 'ELEGIR'">
+            <button type="button" class="fp-opcion" (click)="fn_abrirCamara()">
+                <mat-icon>photo_camera</mat-icon>
+                <span>Tomar foto</span>
+                <small>Con la cámara de este equipo</small>
+            </button>
+            <button type="button" class="fp-opcion" (click)="fn_elegirArchivo()">
+                <mat-icon>upload_file</mat-icon>
+                <span>Elegir archivo</span>
+                <small>JPG, PNG o WebP</small>
+            </button>
+        </div>
+
+        <ng-container *ngIf="paso === 'CAMARA'">
+            <div class="fp-camara">
+                <video #video autoplay playsinline muted></video>
+                <div class="fp-cargando" *ngIf="bAbriendoCamara">Abriendo cámara...</div>
+            </div>
+            <p class="fp-ayuda">Mira al frente, con buena luz. Lo que se ve en el cuadro es la foto.</p>
+        </ng-container>
+
+        <div class="fp-ajustar" *ngIf="paso === 'AJUSTAR'">
+            <img class="fp-preview" [src]="preview" alt="Vista previa">
+            <div class="fp-controles">
+                <label>
+                    <span class="fp-label">Acercar</span>
+                    <input type="range" min="1" max="3" step="0.05"
+                        [ngModel]="zoom" (ngModelChange)="zoom = $event; fn_redibujar()">
+                </label>
+                <label>
+                    <span class="fp-label">Mover a los lados</span>
+                    <input type="range" min="-1" max="1" step="0.02"
+                        [ngModel]="desX" (ngModelChange)="desX = $event; fn_redibujar()">
+                </label>
+                <label>
+                    <span class="fp-label">Mover arriba / abajo</span>
+                    <input type="range" min="-1" max="1" step="0.02"
+                        [ngModel]="desY" (ngModelChange)="desY = $event; fn_redibujar()">
+                </label>
+            </div>
+        </div>
+
+        <div class="fp-mensaje" *ngIf="mensaje">
+            <mat-icon>info</mat-icon>
+            <span>{{ mensaje }}</span>
+        </div>
+
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end" class="fp-actions">
+
+        <ng-container *ngIf="paso === 'ELEGIR'">
+            <button mat-raised-button type="button" (click)="fn_close()">
+                <mat-icon matPrefix class="my-icon">close</mat-icon>
+                Cancelar</button>
+        </ng-container>
+
+        <ng-container *ngIf="paso === 'CAMARA'">
+            <button mat-raised-button type="button" (click)="fn_otra()">
+                <mat-icon matPrefix class="my-icon">arrow_back</mat-icon>
+                Regresar</button>
+            <button mat-raised-button color="primary" type="button" [disabled]="bAbriendoCamara" (click)="fn_tomarFoto()">
+                <mat-icon matPrefix class="my-icon">photo_camera</mat-icon>
+                Tomar foto</button>
+        </ng-container>
+
+        <ng-container *ngIf="paso === 'AJUSTAR'">
+            <button mat-raised-button type="button" [disabled]="bGuardando" (click)="fn_otra()">
+                <mat-icon matPrefix class="my-icon">refresh</mat-icon>
+                Otra foto</button>
+            <button mat-raised-button color="primary" type="button" [disabled]="bGuardando" (click)="fn_guardar()">
+                <mat-icon matPrefix class="my-icon">save</mat-icon>
+                {{ bGuardando ? 'Guardando...' : 'Guardar' }}</button>
+        </ng-container>
+
+    </mat-dialog-actions>
+
+</div>

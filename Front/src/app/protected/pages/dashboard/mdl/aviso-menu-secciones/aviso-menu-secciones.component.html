@@ -1,0 +1,34 @@
+<div class="ams-modal">
+
+  <div class="ams-header">
+    <div class="ams-header-tit">
+      <mat-icon class="ams-ico">dashboard_customize</mat-icon>
+      <h2>Ahora puedes ver tu menú de dos formas</h2>
+    </div>
+    <button mat-icon-button type="button" (click)="fn_cerrar()"><mat-icon>close</mat-icon></button>
+  </div>
+
+  <mat-radio-group class="ams-opciones" [formControl]="ctrlModo">
+
+    <mat-radio-button value="tradicional" class="ams-opcion">
+      <span class="ams-opcion-tit">Tradicional</span>
+      <span class="ams-opcion-desc">Todo a la vista, como siempre.</span>
+    </mat-radio-button>
+
+    <mat-radio-button value="secciones" class="ams-opcion">
+      <span class="ams-opcion-tit">Por secciones</span>
+      <span class="ams-opcion-desc">Primero el módulo, luego sus pantallas.</span>
+    </mat-radio-button>
+
+  </mat-radio-group>
+
+  <div class="ams-nota">
+    <mat-icon>info_outline</mat-icon>
+    <span>Puedes cambiarlo cuando quieras con el selector de arriba.</span>
+  </div>
+
+  <div class="ams-acciones">
+    <button mat-raised-button color="primary" type="button" (click)="fn_aceptar()">Aceptar</button>
+  </div>
+
+</div>

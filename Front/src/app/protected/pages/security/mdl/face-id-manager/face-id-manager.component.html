@@ -20,8 +20,29 @@
                 <span>{{ bTieneFaceId ? 'Face ID registrado' : 'Sin Face ID registrado' }}</span>
             </div>
 
+            <!-- Autorización de la persona (analisis/042) -->
+            <div class="fim-consentimiento" *ngIf="bConsentimientoDisponible">
+                <mat-checkbox color="primary"
+                    [ngModel]="bAutorizado"
+                    (ngModelChange)="fn_cambiarConsentimiento($event)"
+                    [disabled]="bCargando || bGuardandoConsentimiento || bSoloLectura || (bTieneFaceId && bAutorizado)">
+                    La persona autorizó el uso de su rostro
+                </mat-checkbox>
+                <span class="fim-consentimiento-quien" *ngIf="bAutorizado && consentimientoPor">
+                    por {{ consentimientoPor }} el {{ consentimientoFecha }}
+                </span>
+                <span class="fim-hint" *ngIf="bTieneFaceId && bAutorizado && !bSoloLectura">
+                    Para retirarla, primero elimina el Face ID.
+                </span>
+            </div>
+
+            <div class="fim-aviso" *ngIf="bConsentimientoDisponible && bTieneFaceId && !bAutorizado && !bCargando">
+                <mat-icon>gpp_maybe</mat-icon>
+                <span>Este Face ID no tiene la autorización de la persona registrada. Captúrala marcando la casilla.</span>
+            </div>
+
             <div class="fim-actions" *ngIf="!bSoloLectura">
-                <button mat-stroked-button type="button" [disabled]="bCargando" (click)="fn_crearActualizar()">
+                <button mat-stroked-button type="button" [disabled]="bCargando || bFaltaAutorizacion" (click)="fn_crearActualizar()">
                     <mat-icon matPrefix class="my-icon">face</mat-icon>
                     {{ bTieneFaceId ? 'Actualizar Face ID' : 'Crear Face ID' }}
                 </button>
@@ -31,6 +52,10 @@
                     Eliminar Face ID
                 </button>
             </div>
+
+            <p class="fim-hint" *ngIf="bFaltaAutorizacion && !bSoloLectura">
+                Marca la autorización de la persona para poder {{ bTieneFaceId ? 'actualizar' : 'registrar' }} su Face ID.
+            </p>
 
             <p class="fim-hint" *ngIf="bTieneFaceId && !bSoloLectura">
                 Recomendación: actualiza el Face ID cada año.

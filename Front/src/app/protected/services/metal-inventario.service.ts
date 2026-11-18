@@ -41,6 +41,8 @@ export class MetalInventarioService {
     const data = {
       tipoPropietario: parametersForm.tipoPropietario || '',
       idPropietario: parametersForm.idPropietario || 0,
+      idProduct: parametersForm.idProduct || 0,
+      tipoMetal: parametersForm.tipoMetal || '',
       startDate: parametersForm.startDate || '',
       endDate: parametersForm.endDate || '',
       start: start,
@@ -50,6 +52,19 @@ export class MetalInventarioService {
     };
 
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getMetalInventarioTrack`, data);
+
+  }
+
+  CGetMetalInventarioResumen( tipoPropietario: string, idPropietario: number ): Observable<ResponseGet> {
+
+    const data = {
+      tipoPropietario: tipoPropietario,
+      idPropietario: idPropietario,
+      idUserLogON: this.authServ.getIdUserSession(),
+      idSucursalLogON: this.idSucursal
+    };
+
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getMetalInventarioResumen`, data);
 
   }
 

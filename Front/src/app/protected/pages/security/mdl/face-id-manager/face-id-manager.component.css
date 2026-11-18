@@ -41,3 +41,38 @@
   font-style: italic;
   margin: 0;
 }
+
+/* Autorización de la persona (analisis/042) */
+.fim-consentimiento {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fim-consentimiento-quien {
+  font-size: 11px;
+  color: #757575;
+  padding-left: 40px;
+}
+
+.fim-consentimiento .fim-hint {
+  padding-left: 40px;
+}
+
+.fim-aviso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fff8e1;
+  color: #8d6e00;
+  font-size: 12px;
+}
+
+.fim-aviso mat-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}

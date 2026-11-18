@@ -13,3 +13,10 @@
     right: 4px;
     color: #757575;
 }
+
+/* Texto opcional (ODataP.sTitulo) para decir qué se está autorizando */
+.aa-titulo {
+    font-weight: 500;
+    font-size: 15px;
+    margin: 0 24px 16px 0;
+}

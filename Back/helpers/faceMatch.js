@@ -7,9 +7,18 @@
 // lo decidía el navegador y el servidor creía lo que le dijeran.
 // ══════════════════════════════════════════════════════════════
 
+const { fn_getConstanteNumero } = require('./constantesSistema');
+
 // Distancia euclidiana máxima para considerar que dos descriptores son
-// la misma persona. No cambió con el análisis 020: sigue siendo 0.5.
+// la misma persona. Desde el análisis 042 se lee de la constante
+// FACIAL_UMBRAL (0.3 a 0.7); ausente, inactiva o fuera de rango → 0.5.
 const FACE_MATCH_THRESHOLD = 0.5;
+const UMBRAL_MIN = 0.3;
+const UMBRAL_MAX = 0.7;
+
+// Una lectura por petición: quien compara contra varias referencias la
+// pasa ya leída a fn_comparar.
+const fn_umbral = () => fn_getConstanteNumero('FACIAL_UMBRAL', FACE_MATCH_THRESHOLD, UMBRAL_MIN, UMBRAL_MAX);
 
 // Una captura real de cámara nunca da exactamente el mismo descriptor que
 // la referencia guardada: aunque sea la misma persona, cambian la luz, el
@@ -50,8 +59,8 @@ const fn_similitud = (distancia) => Math.round(Math.max(0, 1 - distancia) * 1000
 
 // Compara una captura contra una referencia.
 //   { bPlantilla } la captura es la referencia reenviada: se rechaza.
-//   { bCoincide }  dentro del umbral.
-const fn_comparar = (captura, referencia) => {
+//   { bCoincide }  dentro del umbral (el de fn_umbral, ya leído).
+const fn_comparar = (captura, referencia, umbral = FACE_MATCH_THRESHOLD) => {
 
     const distancia = fn_distancia(captura, referencia);
 
@@ -59,7 +68,7 @@ const fn_comparar = (captura, referencia) => {
         distancia,
         similitud: fn_similitud(distancia),
         bPlantilla: distancia < DISTANCIA_MINIMA_CAPTURA,
-        bCoincide: distancia <= FACE_MATCH_THRESHOLD
+        bCoincide: distancia <= umbral
     };
 
 };
@@ -67,6 +76,7 @@ const fn_comparar = (captura, referencia) => {
 module.exports = {
     FACE_MATCH_THRESHOLD,
     DISTANCIA_MINIMA_CAPTURA,
+    fn_umbral,
     fn_descriptorValido,
     fn_parsearDescriptor,
     fn_comparar

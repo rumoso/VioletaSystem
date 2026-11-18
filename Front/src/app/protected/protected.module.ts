@@ -54,6 +54,7 @@ import { PhysicalInventoryComponent } from './pages/reports/physical-inventory/p
 import { PhysicalInventoryListComponent } from './pages/reports/physical-inventory-list/physical-inventory-list.component';
 import { PhysicalInventoryAuditComponent } from './pages/reports/physical-inventory-audit/physical-inventory-audit.component';
 import { MetalInventarioComponent } from './pages/reports/metal-inventario/metal-inventario.component';
+import { MetalKardexModalComponent } from './pages/reports/metal-inventario/metal-kardex-modal/metal-kardex-modal.component';
 import { ComisionesComponent } from './pages/operation/comisiones/comisiones.component';
 import { ComisionComponent } from './pages/operation/comision/comision.component';
 import { EgresosListComponent } from './pages/sales/egresos-list/egresos-list.component';
@@ -103,6 +104,8 @@ import { TimecardTimelineComponent } from './pages/personal/timecard-timeline/ti
 import { TimecardSemanaDetalleComponent } from './pages/personal/mdl/timecard-semana-detalle/timecard-semana-detalle.component';
 import { FaceIdManagerComponent } from './pages/security/mdl/face-id-manager/face-id-manager.component';
 import { FaceIdButtonComponent } from './pages/security/mdl/face-id-button/face-id-button.component';
+import { FotoPerfilComponent } from './pages/security/users/mdl/foto-perfil/foto-perfil.component';
+import { AvisoMenuSeccionesComponent } from './pages/dashboard/mdl/aviso-menu-secciones/aviso-menu-secciones.component';
 
 @NgModule({
     declarations: [
@@ -153,6 +156,7 @@ import { FaceIdButtonComponent } from './pages/security/mdl/face-id-button/face-
     PhysicalInventoryListComponent,
     PhysicalInventoryAuditComponent,
     MetalInventarioComponent,
+    MetalKardexModalComponent,
     ComisionesComponent,
     ComisionComponent,
     EgresosListComponent,
@@ -202,6 +206,8 @@ import { FaceIdButtonComponent } from './pages/security/mdl/face-id-button/face-
     TimecardSemanaDetalleComponent,
     FaceIdManagerComponent,
     FaceIdButtonComponent,
+    FotoPerfilComponent,
+    AvisoMenuSeccionesComponent,
   ],
     imports: [
         CommonModule,

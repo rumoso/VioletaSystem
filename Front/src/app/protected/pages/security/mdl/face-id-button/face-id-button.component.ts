@@ -1,6 +1,6 @@
 import { Component, Input, OnChanges, OnInit, SimpleChanges } from '@angular/core';
 import { ResponseGet } from 'src/app/interfaces/general.interfaces';
-import { FaceReferenceService } from 'src/app/protected/services/face-reference.service';
+import { FaceReferenceService, fn_faceReferenciaEstado } from 'src/app/protected/services/face-reference.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { FaceVerificationComponent } from '../face-verification/face-verification.component';
 import { FaceIdManagerComponent } from '../face-id-manager/face-id-manager.component';
@@ -9,7 +9,9 @@ import { FaceIdManagerComponent } from '../face-id-manager/face-id-manager.compo
 // comportamiento en todos lados donde se alimenta (usuario, cliente,
 // empleado): si NO tiene, dice "Crear Face ID" y abre el enrolamiento
 // directo; si YA tiene, dice "Actualizar Face ID" y abre el modal
-// (Actualizar/Eliminar) para que decida qué hacer.
+// (Actualizar/Eliminar) para que decida qué hacer. Si falta la
+// autorización de la persona (analisis/042), abre el modal aunque no
+// tenga rostro: ahí se marca antes de registrar.
 
 @Component({
   selector: 'app-face-id-button',
@@ -25,6 +27,7 @@ export class FaceIdButtonComponent implements OnInit, OnChanges {
 
   bTieneFaceId: boolean = false;
   bCargando: boolean = false;
+  bFaltaAutorizacion: boolean = false;
 
   constructor(
     private faceReferenceServ: FaceReferenceService
@@ -52,7 +55,9 @@ export class FaceIdButtonComponent implements OnInit, OnChanges {
     this.faceReferenceServ.CGetFaceReference( this.tipoPersona, this.idPersona )
     .subscribe({
       next: (resp: ResponseGet) => {
-        this.bTieneFaceId = resp.status === 0 && !!resp.data;
+        const oEstado = fn_faceReferenciaEstado( resp.status === 0 ? resp.data : null );
+        this.bTieneFaceId = !!oEstado.referencia;
+        this.bFaltaAutorizacion = oEstado.bConsentimientoDisponible && !oEstado.consentimiento?.bAutorizado;
         this.bCargando = false;
       },
       error: () => { this.bCargando = false; }
@@ -61,7 +66,7 @@ export class FaceIdButtonComponent implements OnInit, OnChanges {
   }
 
   fn_click() {
-    if (this.bTieneFaceId) {
+    if (this.bTieneFaceId || this.bFaltaAutorizacion) {
       this.fn_abrirModal();
     } else {
       this.fn_crearDirecto();

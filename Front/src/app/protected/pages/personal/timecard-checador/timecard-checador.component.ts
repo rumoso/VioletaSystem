@@ -45,6 +45,9 @@ export class TimecardChecadorComponent implements OnInit, OnDestroy {
   mensaje: string = '';
 
   nombre: string = '';
+  // Foto de perfil o, si no hay, miniatura del Face ID (analisis/042).
+  // Solo llega con un comprobante válido.
+  imgPersona: string | null = null;
   idUser: number = 0;
   tiposValidos: string[] = [];
 
@@ -138,6 +141,7 @@ export class TimecardChecadorComponent implements OnInit, OnDestroy {
           }
 
           this.nombre = resp.data.nombre;
+          this.imgPersona = resp.data.imgPersona || null;
           this.tiposValidos = resp.data.tiposValidos || [];
 
           if (this.tiposValidos.length === 0) {
@@ -218,6 +222,10 @@ export class TimecardChecadorComponent implements OnInit, OnDestroy {
             return;
           }
 
+          if (resp.data && 'imgPersona' in resp.data) {
+            this.imgPersona = resp.data.imgPersona || null;
+          }
+
           this.tipoConfirmado = tipo;
           this.bDuplicado = !!resp.data?.bDuplicado;
           this.horaConfirmada = resp.data?.fechaHora ? resp.data.fechaHora.substring(11, 16) : '';
@@ -247,6 +255,7 @@ export class TimecardChecadorComponent implements OnInit, OnDestroy {
     this.fn_detenerRegreso();
     this.idUser = 0;
     this.nombre = '';
+    this.imgPersona = null;
     this.tiposValidos = [];
     this.ticket = '';
     this.fn_escanear();
@@ -259,6 +268,7 @@ export class TimecardChecadorComponent implements OnInit, OnDestroy {
     this.fn_detenerRegreso();
     this.idUser = 0;
     this.nombre = '';
+    this.imgPersona = null;
     this.tiposValidos = [];
     this.ticket = '';
     this.estado = 'INICIAL';

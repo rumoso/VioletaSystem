@@ -66,6 +66,7 @@ const {
   , getTallerMetalesAgranel
   , addMetalCliente
   , deleteMetalCliente
+  , getTallerAlertaMetalSucursal
   , addMetalFinal
   , deleteMetalFinal
   , getTallerMetalesFinal
@@ -83,6 +84,7 @@ const {
   , aceptarTallerComoEncargado
   , rechazarTallerComoEncargado
   , regresarEstatusTaller
+  , reabrirGarantiaTaller
   , getTallerByID
   , getTallerByIDSeq
   , insertUpdateTallerFirma
@@ -469,6 +471,16 @@ router.post('/regresarEstatusTaller', [
   validarTallerNoCancelado
 ], regresarEstatusTaller);
 
+// Reabrir una garantía entregada en una vuelta nueva (analisis/034).
+router.post('/reabrirGarantiaTaller', [
+  check('idTaller','Taller obligatorio').not().isEmpty(),
+  check('idTaller','El Taller debe ser numérico').isNumeric(),
+  check('motivo','El motivo es obligatorio').not().isEmpty(),
+  check('auth_idUser','El autorizante es obligatorio').isInt({ gt: 0 }),
+  validarCampos,
+  validarTallerNoCancelado
+], reabrirGarantiaTaller);
+
 router.post('/updateTallerStatus', [
 
   check('idTaller','Taller obligatorio').not().isEmpty(),
@@ -482,6 +494,31 @@ router.post('/updateTallerStatus', [
   validarCampos,
   validarTallerNoCancelado
 ], updateTallerStatus);
+
+// ── Borrador interno de taller (analisis/041) ──
+const {
+  crearTallerInterno,
+  convertirTallerInterno,
+  descartarTallerInterno
+} = require('../controllers/salesController');
+
+router.post('/crearTallerInterno', [
+  check('idUserLogON','Usuario obligatorio').isInt({ gt: 0 }),
+  check('idSucursalLogON','Sucursal obligatoria').isInt({ gt: 0 }),
+  validarCampos
+], crearTallerInterno);
+
+router.post('/convertirTallerInterno', [
+  check('idTaller','Taller obligatorio').isInt({ gt: 0 }),
+  check('destino','Destino obligatorio').isIn(['COTIZACION', 'PEDIDO']),
+  check('idUserLogON','Usuario obligatorio').isInt({ gt: 0 }),
+  validarCampos
+], convertirTallerInterno);
+
+router.post('/descartarTallerInterno', [
+  check('idTaller','El Taller debe ser numérico').optional().isNumeric(),
+  validarCampos
+], descartarTallerInterno);
 
 router.post('/getTallerServiciosExternos', [
 
@@ -551,6 +588,14 @@ router.post('/getTallerMetalesAgranel', [
   validarCampos
 ], getTallerMetalesAgranel);
 
+router.post('/getTallerAlertaMetalSucursal', [
+
+  check('idTaller','id del Taller obligatorio').not().isEmpty(),
+  check('idTaller','id del Taller debe ser numérico').isNumeric(),
+
+  validarCampos
+], getTallerAlertaMetalSucursal);
+
 router.post('/addMetalCliente', [
   check('metalCliente','Metal del Cliente obligatorio').not().isEmpty(),
   validarCampos,
@@ -574,6 +619,8 @@ router.post('/getTallerMetalesCliente', [
 ], getTallerMetalesCliente);
 
 router.post('/addMetalFinal', [
+  check('idTaller','id del Taller obligatorio').not().isEmpty(),
+  check('idTaller','id del Taller debe ser numérico').isNumeric(),
   check('metalFinal','Metal Final obligatorio').not().isEmpty(),
   validarCampos,
   validarTallerEditable

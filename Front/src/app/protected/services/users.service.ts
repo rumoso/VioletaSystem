@@ -100,4 +100,13 @@ export class UsersService {
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/cbxGetAllUsersCombo`, data );
   }
 
+  CGetUserPreferences( idUser: number, scope: string ): Observable<ResponseGet> {
+    const data = { idUser, scope };
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getUserPreferences`, data );
+  }
+
+  CInsertUpdateUserPreferences( data: any ): Observable<ResponseDB_CRUD> {
+    return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/insertUpdateUserPreferences`, data );
+  }
+
 }

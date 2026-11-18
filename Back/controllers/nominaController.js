@@ -152,6 +152,18 @@ const generarNomina = async(req, res = response) => {
             { replacements: bFiltrarEmpleados ? { idsEmpleados } : {}, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
+        // Sin empleados vigentes no hay nada que generar — se avisa
+        // aparte para no confundirlo con "ya tienen nómina pendiente".
+        if (empleados.length === 0) {
+            await transaction.rollback();
+            return res.json({
+                status: 1,
+                message: bFiltrarEmpleados
+                    ? 'Ninguno de los empleados elegidos está vigente (usuario activo, con datos de empleado y con el puesto "Empleado").'
+                    : 'No hay empleados vigentes: revisa que tengan usuario activo, datos de empleado y el puesto "Empleado" (Empleados → Puestos).'
+            });
+        }
+
         // Un empleado nunca puede tener dos nóminas BORRADOR a la vez
         // (evita duplicar). Si el empleado se eligió explícitamente se
         // rechaza toda la operación con su nombre; sin elegir empleados

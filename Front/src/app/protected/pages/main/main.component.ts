@@ -7,6 +7,8 @@ import { SoundService } from '../../services/sound.service';
 import { ChangepwdsecretwordComponent } from '../security/mdl/changepwdsecretword/changepwdsecretword.component';
 import { TimecardChecadorComponent } from '../personal/timecard-checador/timecard-checador.component';
 import { PageTitleService } from '../../services/page-title.service';
+import { Router } from '@angular/router';
+import { MenuPreferenciaService } from '../../services/menu-preferencia.service';
 
 @Component({
   selector: 'app-main',
@@ -25,6 +27,8 @@ export class MainComponent implements OnInit {
     private authService: AuthService,
     private servicesGServ: ServicesGService
     , public pageTitleServ: PageTitleService
+    , private router: Router
+    , private menuPrefServ: MenuPreferenciaService
   ) { }
 
   get userLogin() {
@@ -55,6 +59,7 @@ export class MainComponent implements OnInit {
   }
 
   logout() {
+    this.menuPrefServ.fn_limpiar();
     this.authService.logout(true);
   }
 
@@ -86,9 +91,57 @@ export class MainComponent implements OnInit {
     this.servicesGServ.showModalWithParamsv2( TimecardChecadorComponent, {}, { width: '100vw', height: '100vh', maxWidth: '100vw', panelClass: 'full-screen-modal' } );
   }
 
-  // Sin manejo de secciones por ahora: la flecha siempre regresa al dashboard.
-  fn_volverDashboard() {
-    this.servicesGServ.changeRoute( `/${ this._appMain }/dashboard` );
+  // Flecha del header (analisis/043): en Tradicional regresa al
+  // dashboard; en Por secciones, a la sección de la pantalla actual, o a
+  // la lista de secciones si la pantalla no está en el menú del usuario.
+  async fn_volverDashboard() {
+
+    const sDashboard = `/${ this._appMain }/dashboard`;
+
+    await this.menuPrefServ.fn_cargar( this.authService.getIdUserSession() );
+
+    if( this.menuPrefServ.sModo !== 'secciones' ){
+      this.servicesGServ.changeRoute( sDashboard );
+      return;
+    }
+
+    const idMenuPadre = this.fn_buscarSeccionDeRuta( this.router.url );
+
+    if( idMenuPadre ){
+      this.servicesGServ.changeRouteWithFilters( sDashboard, { seccion: idMenuPadre } );
+    } else {
+      this.servicesGServ.changeRoute( sDashboard );
+    }
+  }
+
+  // La ruta actual puede traer parámetros o subrutas (ej. taller/123),
+  // así que basta con que empiece con el linkList; si empatan varios,
+  // gana el más largo.
+  private fn_buscarSeccionDeRuta( sUrl: string ): any {
+
+    const sPrefijo = `${ this._appMain }/`;
+    let sRuta = ( sUrl || '' ).split( /[?#;]/ )[0].replace( /^\/+/, '' );
+    if( sRuta.startsWith( sPrefijo ) ){
+      sRuta = sRuta.substring( sPrefijo.length );
+    }
+    sRuta = sRuta.replace( /\/+$/, '' );
+
+    let idMenuPadre: any = null;
+    let iLargo = 0;
+
+    ( this._menuList || [] ).forEach( ( menu: any ) => {
+      ( menu.subMenus || [] ).forEach( ( sub: any ) => {
+        const sLink = String( sub.linkList || '' ).replace( /^\/+|\/+$/g, '' );
+        if( !sLink ) return;
+        const bEmpata = sRuta === sLink || sRuta.startsWith( `${ sLink }/` );
+        if( bEmpata && sLink.length > iLargo ){
+          iLargo = sLink.length;
+          idMenuPadre = menu.idMenu;
+        }
+      });
+    });
+
+    return idMenuPadre;
   }
 
 }

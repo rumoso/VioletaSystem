@@ -97,6 +97,31 @@
           </mat-autocomplete>
         </div>
 
+        <!-- Vendedor de la venta: el mismo de la columna "Vendedor". -->
+        <div class="rpg-field rpg-field--customer">
+          <label class="rpg-label">Vendedor</label>
+          <div class="rpg-wrap">
+            <mat-icon class="rpg-prefix-icon">badge</mat-icon>
+            <input #cbxSellerCBX
+              type="text"
+              class="rpg-input rpg-input--with-prefix"
+              placeholder="Buscar vendedor..."
+              [(ngModel)]="parametersForm.sellerDesc"
+              [matAutocomplete]="cbxSeller"
+              (keyup)="CBXskeyup( 2, cbxSellerCBX.value )"
+              (click)="cbxSellers_Clear()">
+            <mat-icon *ngIf="parametersForm.sellerDesc"
+              class="rpg-clear"
+              (click)="$event.stopPropagation(); cbxSellers_Clear()">close</mat-icon>
+          </div>
+          <mat-autocomplete autoActiveFirstOption
+            #cbxSeller="matAutocomplete"
+            (optionSelected)="cbxSellers_SelectedOption( $event )">
+            <mat-option *ngFor="let item of cbxSellers" [value]="item">{{ item.name }}</mat-option>
+            <mat-option value="" *ngIf="parametersForm.sellerResp.length > 0">{{ parametersForm.sellerResp }}</mat-option>
+          </mat-autocomplete>
+        </div>
+
       </div>
 
       <div class="rpg-filters-btns">

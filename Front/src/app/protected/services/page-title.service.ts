@@ -6,8 +6,10 @@ import { Injectable } from '@angular/core';
 // su `ngOnDestroy` para no dejar el título "pegado" al navegar a una
 // pantalla que no lo usa (ej. el dashboard).
 //
-// Sin manejo de secciones por ahora (a diferencia de La Rebanada): la
-// flecha de "volver" del header siempre regresa al dashboard.
+// La flecha de "volver" del header depende del modo del menú del
+// usuario (analisis/043, `MenuPreferenciaService`): en Tradicional
+// regresa al dashboard; en Por secciones, a la sección de la pantalla
+// (`MainComponent.fn_volverDashboard`).
 
 @Injectable({
   providedIn: 'root'

@@ -1,7 +1,29 @@
 <div class="db-page">
 
+  <!-- ═══════════════ SELECTOR DE MODO (analisis/043) ═══════════════ -->
+  <div class="db-modo" *ngIf="bPrefCargada">
+    <div class="db-modo-switch" role="radiogroup" aria-label="Forma de ver el menú">
+      <button type="button"
+              class="db-modo-btn"
+              role="radio"
+              [class.db-modo-btn--activo]="sModo === 'tradicional'"
+              [attr.aria-checked]="sModo === 'tradicional'"
+              (click)="fn_cambiarModo('tradicional')">
+        <mat-icon>view_list</mat-icon>Tradicional
+      </button>
+      <button type="button"
+              class="db-modo-btn"
+              role="radio"
+              [class.db-modo-btn--activo]="sModo === 'secciones'"
+              [attr.aria-checked]="sModo === 'secciones'"
+              (click)="fn_cambiarModo('secciones')">
+        <mat-icon>grid_view</mat-icon>Por secciones
+      </button>
+    </div>
+  </div>
+
   <!-- ═══════════════ LAUNCHER ═══════════════ -->
-  <div class="db-launcher">
+  <div class="db-launcher" *ngIf="bPrefCargada && sModo === 'tradicional'">
 
     <div *ngFor="let item of _menuList" class="db-group">
 
@@ -31,6 +53,65 @@
         </div>
       </div>
 
+    </div>
+
+  </div>
+
+  <!-- ═══════════════ POR SECCIONES: LISTA DE SECCIONES ═══════════════ -->
+  <div class="db-tiles" *ngIf="bPrefCargada && sModo === 'secciones' && !oSeccionAbierta">
+    <div *ngFor="let sec of aSecciones"
+         class="db-tile db-sec-tile"
+         (click)="fn_abrirSeccion(sec.idMenu)">
+
+      <div class="db-tile-icon">
+        <img *ngIf="sec.imgDash; else secIcono"
+             class="db-tile-img"
+             [ngStyle]="{'max-width.px': sec.imgDashSize}"
+             [src]="sec.imgDash"
+             alt=""/>
+        <ng-template #secIcono>
+          <mat-icon class="db-sec-icon">apps</mat-icon>
+        </ng-template>
+      </div>
+
+      <div class="db-tile-body">
+        <span class="db-tile-name">{{ sec.name }}</span>
+        <span class="db-tile-desc">{{ sec.sPantallas }}</span>
+      </div>
+
+      <mat-icon class="db-sec-chevron">chevron_right</mat-icon>
+
+    </div>
+  </div>
+
+  <!-- ═══════════════ POR SECCIONES: SECCIÓN ABIERTA ═══════════════ -->
+  <div *ngIf="bPrefCargada && sModo === 'secciones' && oSeccionAbierta">
+
+    <div class="db-sec-head">
+      <button mat-stroked-button type="button" class="db-sec-volver" (click)="fn_volverASecciones()">
+        <mat-icon>arrow_back</mat-icon>Volver a secciones
+      </button>
+      <h2 class="db-sec-titulo">{{ oSeccionAbierta.name }}</h2>
+    </div>
+
+    <div class="db-tiles">
+      <div *ngFor="let itemSub of oSeccionAbierta.subMenus"
+           class="db-tile"
+           (click)="changeRoute(itemSub.linkList)">
+
+        <div class="db-tile-icon">
+          <img class="db-tile-img"
+               [ngStyle]="{'max-width.px': itemSub.imgDashSize}"
+               [src]="itemSub.imgDash"
+               alt=""/>
+        </div>
+
+        <div class="db-tile-body">
+          <span class="db-tile-name">{{ itemSub.name }}</span>
+          <span class="db-tile-desc" *ngIf="itemSub.description">{{ itemSub.description }}</span>
+        </div>
+
+      </div>
     </div>
 
   </div>

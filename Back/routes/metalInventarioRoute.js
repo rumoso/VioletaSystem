@@ -6,6 +6,7 @@ const { validarCampos } = require('../middlewares/validar-campos')
 const {
     getMetalInventarioSaldos
     , getMetalInventarioTrack
+    , getMetalInventarioResumen
     , addMetalInventarioMovimiento
     , cbxGetProductosMetal
 
@@ -16,7 +17,15 @@ const router = Router();
 
 router.post('/getMetalInventarioSaldos', getMetalInventarioSaldos);
 
-router.post('/getMetalInventarioTrack', getMetalInventarioTrack);
+const validarOrigen = [
+  check('tipoPropietario','Selecciona el origen (sucursal o técnico)').isIn(['SUCURSAL','TECNICO']),
+  check('idPropietario','Selecciona el origen (sucursal o técnico)').isInt({ gt: 0 }),
+  validarCampos
+];
+
+router.post('/getMetalInventarioTrack', validarOrigen, getMetalInventarioTrack);
+
+router.post('/getMetalInventarioResumen', validarOrigen, getMetalInventarioResumen);
 
 router.post('/addMetalInventarioMovimiento', [
 

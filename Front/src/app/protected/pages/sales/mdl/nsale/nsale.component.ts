@@ -493,7 +493,7 @@ export class NsaleComponent {
         this.bShowSpinner = true;
 
 
-        this.productsServ.CGetProductByBarCode( this.salesDetailForm.barCode, this.idUserLogON )
+        this.productsServ.CGetProductByBarCode( this.salesDetailForm.barCode, this.idUserLogON, true )
           .subscribe({
             next: (resp: ResponseGet) => {
 

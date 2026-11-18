@@ -93,10 +93,13 @@ export class ProductsService {
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/cbxGetProductsCombo`, data);
   }
 
-  CGetProductByBarCode( barCode: string, idUser: number ): Observable<ResponseGet> {
+  // bSoloVendibles: en la venta, un producto que no se vende
+  // (products.bSalable = 0) se rechaza aunque se escanee su código.
+  CGetProductByBarCode( barCode: string, idUser: number, bSoloVendibles: boolean = false ): Observable<ResponseGet> {
     var data = {
       idUser: idUser,
-      barCode: barCode
+      barCode: barCode,
+      bSoloVendibles: bSoloVendibles ? 1 : 0
     }
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getProductByBarCode`, data);
   }

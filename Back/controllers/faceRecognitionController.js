@@ -3,14 +3,16 @@ const moment = require('moment');
 
 const { dbConnection } = require('../database/config');
 
-const { fn_parsearDescriptor, fn_comparar } = require('../helpers/faceMatch');
+const { fn_parsearDescriptor, fn_comparar, fn_umbral } = require('../helpers/faceMatch');
 const { fn_propositoValido, fn_emitirComprobante } = require('../helpers/faceTicket');
 const { fn_logVerificacion } = require('../helpers/faceBitacora');
 const { fn_validarSecuencia, fn_validarVida, fn_descriptorPromedio } = require('../helpers/faceLiveness');
 const { fn_ipCliente } = require('../helpers/ipCliente');
 const { fn_guardarEvidenciaPendiente, fn_esquemaEvidencia } = require('../helpers/faceEvidencia');
-const { fn_tieneMenu } = require('../helpers/permisos');
+const { fn_tieneMenu, fn_tieneAccion } = require('../helpers/permisos');
 const { fn_propositoRetoValido, fn_generarReto, fn_consumirReto, fn_registrarFalloLogin } = require('../helpers/faceReto');
+const { fn_getConstanteNumero } = require('../helpers/constantesSistema');
+const { fn_esquemaPersona, fn_imgPersona } = require('../helpers/facePersona');
 
 // Reconocimiento facial (analisis/004-reconocimiento-facial.md y
 // analisis/020-reconocimiento-facial-validado-en-servidor.md).
@@ -89,6 +91,7 @@ const _fn_leerCaptura = (idReto, frames, proposito) => {
 // resultado le sugiere volver a registrar su rostro. Promedio de la
 // actual y hasta 4 éxitos anteriores, contando solo los posteriores a la
 // referencia vigente. Nunca tumba la identificación: si falla, no avisa.
+// El umbral se lee de la constante FACIAL_AVISO_SIMILITUD (analisis/042).
 const SIMILITUD_SUGERIR_ACTUALIZAR = 0.57;
 const MIN_MUESTRAS_SUGERIR = 3;
 const MAX_EXITOS_ANTERIORES = 4;
@@ -120,13 +123,21 @@ const _fn_sugerirActualizarFaceId = async (tipoPersona, idPersona, similitudActu
 
         const promedio = valores.reduce((s, v) => s + v, 0) / valores.length;
 
-        return promedio < SIMILITUD_SUGERIR_ACTUALIZAR;
+        const nAviso = await fn_getConstanteNumero('FACIAL_AVISO_SIMILITUD', SIMILITUD_SUGERIR_ACTUALIZAR, 0, 1);
+
+        return promedio < nAviso;
 
     } catch (error) {
         return false;
     }
 
 };
+
+// Imagen que se muestra de quien se identificó (analisis/042): solo
+// usuarios; los clientes no llevan foto de perfil.
+const _fn_imgPersonaIdentificada = (persona) => persona.tipoPersona === 'USUARIO'
+    ? fn_imgPersona(persona.idPersona)
+    : Promise.resolve(null);
 
 // ── Pedir reto (analisis/037) ──
 // Público como identificar/verificar: login y checador no tienen sesión.
@@ -196,6 +207,8 @@ const identificarRostro = async(req, res = response) => {
 
         const candidatos = [];
 
+        const umbral = await fn_umbral();
+
         for (const r of rows) {
 
             const refDescriptor = fn_parsearDescriptor(r.descriptor);
@@ -204,7 +217,7 @@ const identificarRostro = async(req, res = response) => {
                 continue;
             }
 
-            const oCmp = fn_comparar(descriptor, refDescriptor);
+            const oCmp = fn_comparar(descriptor, refDescriptor, umbral);
 
             // La plantilla guardada reenviada: se rechaza la petición
             // completa, no solo ese candidato.
@@ -274,8 +287,17 @@ const identificarRostro = async(req, res = response) => {
             return res.json({ status: 0, message: 'No se encontró coincidencia.', data: { resultado: 'SIN_COINCIDENCIA' } });
         }
 
+        // Sin similitud (analisis/042): al operador no le sirve y ayuda a
+        // afinar una foto contra el sistema. La bitácora la sigue guardando.
         if (candidatos.length > 1) {
-            return res.json({ status: 0, message: 'Hay varias coincidencias posibles.', data: { resultado: 'VARIOS', candidatos } });
+            return res.json({
+                status: 0,
+                message: 'Hay varias coincidencias posibles.',
+                data: {
+                    resultado: 'VARIOS',
+                    candidatos: candidatos.map((c) => ({ tipoPersona: c.tipoPersona, idPersona: c.idPersona, nombrePersona: c.nombrePersona }))
+                }
+            });
         }
 
         const persona = candidatos[0];
@@ -288,6 +310,7 @@ const identificarRostro = async(req, res = response) => {
         }
 
         persona.sugerirActualizarFaceId = await _fn_sugerirActualizarFaceId(persona.tipoPersona, persona.idPersona, persona.similitud);
+        persona.imgPersona = await _fn_imgPersonaIdentificada(persona);
 
         res.json({ status: 0, message: 'Rostro identificado.', data: { resultado: 'UNICO', persona, ticket } });
 
@@ -349,7 +372,7 @@ const verificarRostro = async(req, res = response) => {
             return res.json({ status: 1, message: 'Esta persona no tiene un rostro registrado.', data: { resultado: 'SIN_REFERENCIA' } });
         }
 
-        const oCmp = fn_comparar(descriptor, refDescriptor);
+        const oCmp = fn_comparar(descriptor, refDescriptor, await fn_umbral());
 
         if (oCmp.bPlantilla) {
 
@@ -415,6 +438,7 @@ const verificarRostro = async(req, res = response) => {
         }
 
         persona.sugerirActualizarFaceId = await _fn_sugerirActualizarFaceId(persona.tipoPersona, persona.idPersona, persona.similitud);
+        persona.imgPersona = await _fn_imgPersonaIdentificada(persona);
 
         res.json({ status: 0, message: 'Rostro verificado.', data: { resultado: 'COINCIDE', persona, ticket } });
 
@@ -427,6 +451,44 @@ const verificarRostro = async(req, res = response) => {
         });
 
     }
+};
+
+// ── Autorización de la persona (analisis/042) ──
+// El rostro es un dato biométrico: registrar un Face ID exige que la
+// persona haya autorizado el uso de su rostro. Se guarda aparte del rostro
+// (face_consentimiento). Sin el script del 042 no se exige.
+const MENSAJE_SIN_AUTORIZACION = 'Primero marca que la persona autorizó el uso de su rostro.';
+
+const TIPOS_PERSONA = ['USUARIO', 'CLIENTE'];
+
+const _fn_personaExiste = async (tipoPersona, idPersona) => {
+
+    const [fila] = await dbConnection.query(
+        tipoPersona === 'CLIENTE'
+            ? `SELECT idCustomer AS id FROM customers WHERE idCustomer = :idPersona LIMIT 1`
+            : `SELECT idUser AS id FROM users WHERE idUser = :idPersona LIMIT 1`,
+        { replacements: { idPersona }, type: dbConnection.QueryTypes.SELECT }
+    );
+
+    return !!fila;
+};
+
+// Autorización guardada de la persona, o null. Fechas como texto: la
+// conexión está en +00:00 y el Back en America/Mazatlan.
+const _fn_leerConsentimiento = async (tipoPersona, idPersona) => {
+
+    const [fila] = await dbConnection.query(
+        `SELECT C.bAutorizado, C.idUpdateUser, UA.name AS por,
+                DATE_FORMAT( C.updateDate, '%Y-%m-%d %H:%i:%s' ) AS sUpdateDate,
+                DATE_FORMAT( C.updateDate, '%d-%m-%Y %h:%i %p' ) AS fecha
+         FROM face_consentimiento AS C
+         LEFT JOIN users AS UA ON UA.idUser = C.idUpdateUser
+         WHERE C.tipoPersona = :tipoPersona AND C.idPersona = :idPersona
+         LIMIT 1`,
+        { replacements: { tipoPersona, idPersona }, type: dbConnection.QueryTypes.SELECT }
+    );
+
+    return fila || null;
 };
 
 // Exige sesión (validarSesion en la ruta): antes era público y cualquiera
@@ -445,6 +507,33 @@ const saveFaceReference = async(req, res = response) => {
     const imgEvidencia = imgThumb;
 
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+
+    // Autorización antes de gastar el reto (analisis/042).
+    let oEsquema;
+    let oConsentimiento = null;
+
+    try {
+
+        oEsquema = await fn_esquemaPersona();
+
+        if (oEsquema.bConsentimiento) {
+
+            oConsentimiento = await _fn_leerConsentimiento(tipoPersona, idPersona);
+
+            if (!oConsentimiento || Number(oConsentimiento.bAutorizado) !== 1) {
+                return res.json({ status: 1, message: MENSAJE_SIN_AUTORIZACION, data: { resultado: 'SIN_AUTORIZACION' } });
+            }
+        }
+
+    } catch (error) {
+
+        return res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
 
     // Enrolar también exige prueba de vida (analisis/037): si no, se
     // podría registrar la foto de alguien como su referencia. Se guarda el
@@ -471,15 +560,20 @@ const saveFaceReference = async(req, res = response) => {
 
     const descriptor = oCaptura.descriptor;
 
+    // Con qué autorización se registró ESTE rostro.
+    const bCopiarConsent = !!oConsentimiento && oEsquema.bColumnasConsent;
+
     try{
 
         await dbConnection.query(
-            `INSERT INTO face_reference (createDate, updateDate, tipoPersona, idPersona, descriptor, imgThumb, idCreateUser)
-             VALUES (:createDate, :updateDate, :tipoPersona, :idPersona, :descriptor, :imgThumb, :idCreateUser)
+            `INSERT INTO face_reference (createDate, updateDate, tipoPersona, idPersona, descriptor, imgThumb, idCreateUser${ bCopiarConsent ? ', idConsentUser, consentDate' : '' })
+             VALUES (:createDate, :updateDate, :tipoPersona, :idPersona, :descriptor, :imgThumb, :idCreateUser${ bCopiarConsent ? ', :idConsentUser, :consentDate' : '' })
              ON DUPLICATE KEY UPDATE
                 updateDate = :updateDate,
                 descriptor = :descriptor,
-                imgThumb = :imgThumb`,
+                imgThumb = :imgThumb${ bCopiarConsent ? `,
+                idConsentUser = :idConsentUser,
+                consentDate = :consentDate` : '' }`,
             {
                 replacements: {
                     createDate: oGetDateNow,
@@ -488,11 +582,22 @@ const saveFaceReference = async(req, res = response) => {
                     idPersona,
                     descriptor: JSON.stringify(descriptor),
                     imgThumb,
-                    idCreateUser: req.idUserSesion
+                    idCreateUser: req.idUserSesion,
+                    idConsentUser: bCopiarConsent ? oConsentimiento.idUpdateUser : null,
+                    consentDate: bCopiarConsent ? oConsentimiento.sUpdateDate : null
                 },
                 type: dbConnection.QueryTypes.INSERT
             }
         );
+
+        // Alta / actualización en la Bitácora Facial (analisis/042).
+        await fn_logVerificacion({
+            ip: _fn_ip(req),
+            modo: 'VERIFICAR', tipoPersonaEsperada: tipoPersona, idPersonaEsperada: idPersona,
+            resultado: 'REGISTRADO', similitud: null,
+            referencia: 'Face ID registrado',
+            idCreateUser: req.idUserSesion
+        });
 
         res.json({
             status: 0,
@@ -510,6 +615,10 @@ const saveFaceReference = async(req, res = response) => {
     }
 };
 
+// Siempre regresa un objeto (analisis/042):
+//   referencia                 el rostro registrado (sin descriptor) o null
+//   bConsentimientoDisponible  false si aún no se corre el script del 042
+//   consentimiento             { bAutorizado, por, fecha } o null
 const getFaceReference = async(req, res = response) => {
 
     const {
@@ -519,18 +628,59 @@ const getFaceReference = async(req, res = response) => {
 
     try{
 
+        const oEsquema = await fn_esquemaPersona();
+
         const row = await dbConnection.query(
-            `SELECT idFaceReference, tipoPersona, idPersona, imgThumb, updateDate
-             FROM face_reference
-             WHERE tipoPersona = :tipoPersona AND idPersona = :idPersona
+            `SELECT FR.idFaceReference, FR.tipoPersona, FR.idPersona, FR.imgThumb, FR.updateDate
+                ${ oEsquema.bColumnasConsent
+                    ? `, FR.idConsentUser, UC.name AS consentPor, DATE_FORMAT( FR.consentDate, '%d-%m-%Y %h:%i %p' ) AS consentFecha`
+                    : '' }
+             FROM face_reference AS FR
+             ${ oEsquema.bColumnasConsent ? 'LEFT JOIN users AS UC ON UC.idUser = FR.idConsentUser' : '' }
+             WHERE FR.tipoPersona = :tipoPersona AND FR.idPersona = :idPersona
              LIMIT 1`,
             { replacements: { tipoPersona, idPersona }, type: dbConnection.QueryTypes.SELECT }
         );
 
+        let referencia = null;
+
+        if (row.length > 0) {
+
+            const r = row[0];
+
+            referencia = {
+                idFaceReference: r.idFaceReference,
+                tipoPersona: r.tipoPersona,
+                idPersona: r.idPersona,
+                imgThumb: r.imgThumb,
+                updateDate: r.updateDate,
+                // Con qué autorización se registró; null en los rostros de
+                // antes del 042 (siguen funcionando, la ficha lo señala).
+                autorizacionRegistro: r.idConsentUser
+                    ? { por: r.consentPor || '', fecha: r.consentFecha || '' }
+                    : null
+            };
+        }
+
+        let consentimiento = null;
+
+        if (oEsquema.bConsentimiento) {
+
+            const c = await _fn_leerConsentimiento(tipoPersona, idPersona);
+
+            consentimiento = c
+                ? { bAutorizado: Number(c.bAutorizado) === 1, por: c.por || '', fecha: c.fecha || '' }
+                : null;
+        }
+
         res.json({
             status: 0,
             message: "Ejecutado correctamente.",
-            data: row.length > 0 ? row[0] : null
+            data: {
+                referencia,
+                bConsentimientoDisponible: oEsquema.bConsentimiento,
+                consentimiento
+            }
         });
 
     }catch(error){
@@ -544,6 +694,91 @@ const getFaceReference = async(req, res = response) => {
     }
 };
 
+// Marcar o retirar la autorización (analisis/042). Con un Face ID
+// registrado no se puede retirar: primero se quita el rostro.
+const saveFaceConsentimiento = async(req, res = response) => {
+
+    const {
+        tipoPersona = '',
+        idPersona = 0
+    } = req.body;
+
+    const bAutorizado = [true, 1, '1', 'true'].includes(req.body.bAutorizado);
+
+    if (!TIPOS_PERSONA.includes(tipoPersona)) {
+        return res.json({ status: 1, message: 'El tipo de persona no es válido.' });
+    }
+
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+
+    try{
+
+        const oEsquema = await fn_esquemaPersona();
+
+        if (!oEsquema.bConsentimiento) {
+            return res.json({ status: 1, message: 'La autorización todavía no está disponible: falta actualizar la base de datos.' });
+        }
+
+        if (!await _fn_personaExiste(tipoPersona, idPersona)) {
+            return res.json({ status: 1, message: 'La persona no existe.' });
+        }
+
+        if (!bAutorizado) {
+
+            const [fr] = await dbConnection.query(
+                `SELECT 1 AS x FROM face_reference WHERE tipoPersona = :tipoPersona AND idPersona = :idPersona LIMIT 1`,
+                { replacements: { tipoPersona, idPersona }, type: dbConnection.QueryTypes.SELECT }
+            );
+
+            if (fr) {
+                return res.json({ status: 1, message: 'Tiene un Face ID registrado: para retirar la autorización, primero quita su Face ID.' });
+            }
+        }
+
+        await dbConnection.query(
+            `INSERT INTO face_consentimiento (tipoPersona, idPersona, bAutorizado, updateDate, idUpdateUser)
+             VALUES (:tipoPersona, :idPersona, :bAutorizado, :updateDate, :idUpdateUser)
+             ON DUPLICATE KEY UPDATE
+                bAutorizado = :bAutorizado,
+                updateDate = :updateDate,
+                idUpdateUser = :idUpdateUser`,
+            {
+                replacements: {
+                    tipoPersona,
+                    idPersona,
+                    bAutorizado: bAutorizado ? 1 : 0,
+                    updateDate: oGetDateNow,
+                    idUpdateUser: req.idUserSesion
+                },
+                type: dbConnection.QueryTypes.INSERT
+            }
+        );
+
+        const c = await _fn_leerConsentimiento(tipoPersona, idPersona);
+
+        res.json({
+            status: 0,
+            message: bAutorizado ? 'Autorización guardada.' : 'Autorización retirada.',
+            data: {
+                consentimiento: c
+                    ? { bAutorizado: Number(c.bAutorizado) === 1, por: c.por || '', fecha: c.fecha || '' }
+                    : null
+            }
+        });
+
+    }catch(error){
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+// Quitar el rostro no borra la autorización ni sus renglones de bitácora.
+// Si había rostro, queda un renglón BORRADO (analisis/042).
 const deleteFaceReference = async(req, res = response) => {
 
     const {
@@ -553,15 +788,159 @@ const deleteFaceReference = async(req, res = response) => {
 
     try{
 
+        const [fr] = await dbConnection.query(
+            `SELECT idFaceReference FROM face_reference WHERE tipoPersona = :tipoPersona AND idPersona = :idPersona LIMIT 1`,
+            { replacements: { tipoPersona, idPersona }, type: dbConnection.QueryTypes.SELECT }
+        );
+
         await dbConnection.query(
             `DELETE FROM face_reference WHERE tipoPersona = :tipoPersona AND idPersona = :idPersona`,
             { replacements: { tipoPersona, idPersona }, type: dbConnection.QueryTypes.DELETE }
         );
 
+        if (fr) {
+            await fn_logVerificacion({
+                ip: _fn_ip(req),
+                modo: 'VERIFICAR', tipoPersonaEsperada: tipoPersona, idPersonaEsperada: idPersona,
+                resultado: 'BORRADO', similitud: null,
+                referencia: 'Face ID quitado',
+                idCreateUser: req.idUserSesion
+            });
+        }
+
         res.json({
             status: 0,
             message: "Rostro de referencia eliminado."
         });
+
+    }catch(error){
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+// ── Foto de perfil del usuario (analisis/042) ──
+// La que se muestra en el checador y en "Identificamos a…". Distinta de la
+// miniatura del Face ID. Llega ya recortada y reducida del navegador.
+// Editarla pide la misma acción que editar el usuario.
+const ACCION_EDITAR_USUARIO = 'users_CrearModificar';
+const RE_FOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+const MAX_FOTO = 450 * 1024;   // caracteres del data URL (~450 KB en base64)
+
+const MENSAJE_FOTO_NO_DISPONIBLE = 'La foto de perfil todavía no está disponible: falta actualizar la base de datos.';
+
+const getUserFoto = async(req, res = response) => {
+
+    const { idUser = 0 } = req.body;
+
+    try{
+
+        const { bFoto } = await fn_esquemaPersona();
+
+        let imgFoto = null;
+
+        if (bFoto) {
+            const [f] = await dbConnection.query(
+                `SELECT imgFoto FROM user_foto WHERE idUser = :idUser LIMIT 1`,
+                { replacements: { idUser: Number(idUser) }, type: dbConnection.QueryTypes.SELECT }
+            );
+            imgFoto = f ? f.imgFoto : null;
+        }
+
+        res.json({ status: 0, message: "Ejecutado correctamente.", data: { imgFoto } });
+
+    }catch(error){
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+const saveUserFoto = async(req, res = response) => {
+
+    const idUser = Number(req.body.idUser);
+    const imgFoto = typeof req.body.imgFoto === 'string' ? req.body.imgFoto : '';
+
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+
+    try{
+
+        if (!await fn_tieneAccion(req.idUserSesion, ACCION_EDITAR_USUARIO)) {
+            return res.json({ status: 1, message: 'No tienes permiso para modificar usuarios.' });
+        }
+
+        if (imgFoto.length > MAX_FOTO) {
+            return res.json({ status: 1, message: 'La foto es demasiado grande (máximo 450 KB).' });
+        }
+
+        if (!RE_FOTO.test(imgFoto)) {
+            return res.json({ status: 1, message: 'La foto no es una imagen válida (JPG, PNG o WebP).' });
+        }
+
+        const { bFoto } = await fn_esquemaPersona();
+
+        if (!bFoto) {
+            return res.json({ status: 1, message: MENSAJE_FOTO_NO_DISPONIBLE });
+        }
+
+        if (!await _fn_personaExiste('USUARIO', idUser)) {
+            return res.json({ status: 1, message: 'El usuario no existe.' });
+        }
+
+        await dbConnection.query(
+            `INSERT INTO user_foto (idUser, imgFoto, updateDate, idUpdateUser)
+             VALUES (:idUser, :imgFoto, :updateDate, :idUpdateUser)
+             ON DUPLICATE KEY UPDATE imgFoto = :imgFoto, updateDate = :updateDate, idUpdateUser = :idUpdateUser`,
+            {
+                replacements: { idUser, imgFoto, updateDate: oGetDateNow, idUpdateUser: req.idUserSesion },
+                type: dbConnection.QueryTypes.INSERT
+            }
+        );
+
+        res.json({ status: 0, message: "Foto de perfil guardada con éxito." });
+
+    }catch(error){
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+const deleteUserFoto = async(req, res = response) => {
+
+    const idUser = Number(req.body.idUser);
+
+    try{
+
+        if (!await fn_tieneAccion(req.idUserSesion, ACCION_EDITAR_USUARIO)) {
+            return res.json({ status: 1, message: 'No tienes permiso para modificar usuarios.' });
+        }
+
+        const { bFoto } = await fn_esquemaPersona();
+
+        if (!bFoto) {
+            return res.json({ status: 1, message: MENSAJE_FOTO_NO_DISPONIBLE });
+        }
+
+        await dbConnection.query(
+            `DELETE FROM user_foto WHERE idUser = :idUser`,
+            { replacements: { idUser }, type: dbConnection.QueryTypes.DELETE }
+        );
+
+        res.json({ status: 0, message: "Foto de perfil eliminada." });
 
     }catch(error){
 
@@ -598,7 +977,8 @@ const logFaceVerification = async(req, res = response) => {
     // el navegador solo se registra lo que el servidor no puede ver:
     // cámara no disponible, identificación descartada por el operador,
     // candidatos cancelados o autorización manual.
-    if (String(resultado).toUpperCase() === 'EXITO') {
+    // REGISTRADO / BORRADO (analisis/042) también los escribe solo el servidor.
+    if (['EXITO', 'REGISTRADO', 'BORRADO'].includes(String(resultado).toUpperCase())) {
         return res.json({ status: 1, message: 'Resultado no permitido.' });
     }
 
@@ -872,4 +1252,8 @@ module.exports = {
     , verificarRostro
     , pedirReto
     , getFaceEvidencia
+    , saveFaceConsentimiento
+    , getUserFoto
+    , saveUserFoto
+    , deleteUserFoto
 }

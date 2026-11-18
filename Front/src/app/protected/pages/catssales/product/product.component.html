@@ -310,6 +310,9 @@
 
                 <mat-checkbox color="primary" [(ngModel)]="productForm.active">Activo</mat-checkbox>
 
+                <mat-checkbox color="primary" [(ngModel)]="productForm.bSalable"
+                    matTooltip="Sin marcar, el producto solo lleva control de inventario y no aparece al vender ni en refacciones de taller">Se vende</mat-checkbox>
+
                 <mat-checkbox color="primary" [(ngModel)]="productForm.bImprimir"
                     matTooltip="Imprime las etiquetas al guardar un producto nuevo">Imprimir</mat-checkbox>
 

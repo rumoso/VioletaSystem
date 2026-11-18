@@ -144,6 +144,90 @@
   -webkit-box-orient: vertical;
 }
 
+/* ===== SELECTOR DE MODO (analisis/043) ===== */
+.db-modo {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 20px;
+}
+
+.db-modo-switch {
+  display: inline-flex;
+  padding: 4px;
+  gap: 4px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.07);
+}
+
+.db-modo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.db-modo-btn mat-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+}
+
+.db-modo-btn:hover {
+  color: #3949ab;
+}
+
+.db-modo-btn--activo,
+.db-modo-btn--activo:hover {
+  background: linear-gradient(135deg, #3949ab, #5c6bc0);
+  color: #fff;
+}
+
+/* ===== MOSAICO DE SECCIÓN ===== */
+.db-sec-icon {
+  color: #3949ab;
+  transition: color 0.15s;
+}
+
+.db-sec-chevron {
+  color: #94a3b8;
+  flex-shrink: 0;
+  transition: color 0.15s;
+}
+
+.db-sec-tile:hover .db-sec-icon,
+.db-sec-tile:hover .db-sec-chevron {
+  color: #fff;
+}
+
+/* ===== SECCIÓN ABIERTA ===== */
+.db-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.db-sec-volver mat-icon {
+  margin-right: 4px;
+}
+
+.db-sec-titulo {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
 /* ===== RESPONSIVE ===== */
 @media (max-width: 768px) {
   .db-page {

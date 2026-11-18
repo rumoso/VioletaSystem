@@ -5,7 +5,8 @@
     <div class="col-md-12 taller-header-row">
 
       <!-- Folio -->
-      <h2 class="taller-header-folio">{{ tallerForm.idTaller > 0 ? tallerForm.idSale : title }}</h2>
+      <!-- El borrador (analisis/041) nunca muestra su folio. -->
+      <h2 class="taller-header-folio">{{ sTituloEncabezado }}</h2>
 
       <!-- Fecha prometida vencida -->
       <span *ngIf="iDiasVencido > 0" class="taller-header-vencido"
@@ -41,7 +42,7 @@
           </div>
           <div *ngIf="oFirmaStatus?.comentario" class="taller-header-firma-comentario">{{ oFirmaStatus?.comentario }}</div>
         </div>
-        <button *ngIf="(oFirmaStatus?.firma === 0 || !oFirmaStatus) && (tallerForm.idTallerStatus === 3 || tallerForm.idTallerStatus === 4 || tallerForm.idTallerStatus === 5)"
+        <button *ngIf="(oFirmaStatus?.firma === 0 || !oFirmaStatus) && (tallerForm.idTallerStatus === 3 || tallerForm.idTallerStatus === 4 || tallerForm.idTallerStatus === 5) && !bVueltaAnterior"
                 mat-raised-button
                 class="taller-btn-firma"
                 (click)="fn_openFirmaModal()">
@@ -59,7 +60,7 @@
       <!-- Botones de acción (todos en una línea, alineados a la derecha) -->
       <div class="taller-header-actions">
 
-        <button *ngIf="tall_MakePayment && tallerForm.pendingAmount > 0 && !bCancelado"
+        <button *ngIf="tall_MakePayment && tallerForm.pendingAmount > 0 && !bCancelado && !bVueltaAnterior && !bInterno"
           mat-raised-button color="primary" type="submit" class="taller-btn-compact"
           (click)="fn_ShowPayments()">
           <mat-icon>payment</mat-icon>Pagar: {{ tallerForm.pendingAmount | currency }}
@@ -69,7 +70,7 @@
              Sin la condición de totalTaller: un folio sin importe también se
              reimprime, y se puede hacer bloqueado, entregado o cancelado
              porque reimprimir no cambia nada del folio. -->
-        <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus >= 1"
+        <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus >= 1 && !bVueltaAnterior && !bInterno"
           mat-icon-button class="taller-btn-icon" type="button"
           (click)="fn_printTicketTaller()" matTooltip="Reimprimir tickets del folio">
           <mat-icon>print</mat-icon>
@@ -81,26 +82,35 @@
           <mat-icon>image</mat-icon>({{ tallerForm.headerImagesCount }})
         </button>
 
-        <!-- Solo en los folios que nacieron como rápida ("Nueva rápida" de
-             la lista): un taller normal arranca como cotización y su
-             camino es Crear pedido, no convertirse en rápida.
-             Genera el folio de rápida y lo deja PENDIENTE de entregar,
-             para capturarle mano de obra y refacciones (analisis/031). -->
-        <button *ngIf="bRapida && tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 1 && tall_CreateOrder"
+        <!-- Borrador (analisis/041): los botones que gastan el folio real.
+             Desde "Nuevo taller": Crear cotización y Crear pedido de
+             taller. Desde "Nueva rápida": solo Crear Rápida, que la deja
+             en Pedido, editable y pendiente de entregar (analisis/031). -->
+        <button *ngIf="bInterno && !bRapida && tall_CreateEditHeader"
+          mat-raised-button color="primary" type="button" class="taller-btn-compact"
+          [disabled]="bShowSpinner"
+          (click)="fn_convertirInterno('COTIZACION')">
+          <mat-icon>request_quote</mat-icon>Crear cotización
+        </button>
+
+        <button *ngIf="bInterno && !bRapida && tall_CreateOrder"
           mat-raised-button color="warn" type="button" class="taller-btn-compact"
-          (click)="fn_generarRapida()">
-          <mat-icon>bolt</mat-icon>Generar rápida
+          [disabled]="bShowSpinner"
+          (click)="fn_convertirInterno('PEDIDO')">
+          <mat-icon>playlist_add</mat-icon>Crear pedido de taller
         </button>
 
-        <!-- La rápida se entrega de un golpe: sin firmas, sin encargado y
-             sin autorización. Solo sale el ticket del cliente. -->
-        <button *ngIf="bRapida && tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 2"
-          mat-raised-button color="success" type="button" class="taller-btn-compact"
-          (click)="fn_entregarRapida()">
-          <mat-icon>check_circle</mat-icon>Entregar
+        <button *ngIf="bInterno && bRapida && tall_CreateOrder"
+          mat-raised-button color="warn" type="button" class="taller-btn-compact"
+          [disabled]="bShowSpinner"
+          (click)="fn_convertirInterno('PEDIDO')">
+          <mat-icon>bolt</mat-icon>Crear Rápida
         </button>
 
-        <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 1 && tall_CreateOrder && !bRapida"
+        <!-- La rápida ya no tiene botón Entregar: queda entregada sola
+             cuando caja cobra todo su saldo. -->
+
+        <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 1 && tall_CreateOrder && !bRapida && !bInterno"
           mat-raised-button color="warn" type="button" class="taller-btn-compact"
           (click)="fn_createTallerOrder()">
           <mat-icon>playlist_add</mat-icon>Crear pedido
@@ -122,11 +132,17 @@
 
         <!-- Estatus 8: el encargado revisa. Acepta (pasa a mostrador y se
              bloquea) o rechaza con motivo (regresa con el técnico). -->
-        <button *ngIf="tallerForm.idTaller > 0 && bEnEncargado && (bSoyEncargado || tall_AceptarComoEncargado)"
-          mat-raised-button color="success" type="button" class="taller-btn-compact"
-          (click)="fn_aceptarComoEncargado()" [disabled]="bShowActionAuthorization">
-          <mat-icon>task_alt</mat-icon>Aceptar
-        </button>
+        <!-- Deshabilitado si un técnico no cubre el metal que entregó
+             (analisis/044); el porqué se ve en Mano de Obra. El span lleva
+             el tooltip porque un botón deshabilitado no lo muestra. -->
+        <span *ngIf="tallerForm.idTaller > 0 && bEnEncargado && (bSoyEncargado || tall_AceptarComoEncargado)"
+          [matTooltip]="bMetalEntregadoNoCubre ? 'Un técnico no tiene en su inventario el metal que entregó: revise Mano de Obra' : ''">
+          <button
+            mat-raised-button color="success" type="button" class="taller-btn-compact"
+            (click)="fn_aceptarComoEncargado()" [disabled]="bShowActionAuthorization || bMetalEntregadoNoCubre">
+            <mat-icon>task_alt</mat-icon>Aceptar
+          </button>
+        </span>
 
         <button *ngIf="tallerForm.idTaller > 0 && bEnEncargado && (bSoyEncargado || tall_AceptarComoEncargado)"
           mat-raised-button color="warn" type="button" class="taller-btn-compact"
@@ -148,7 +164,7 @@
           <mat-icon>check_circle</mat-icon>Entregado
         </button>
 
-        <button *ngIf="tallerForm.idTaller > 0 && (tallerForm.idTallerStatus === 4 || tallerForm.idTallerStatus === 5) && tall_DevolutionClient"
+        <button *ngIf="tallerForm.idTaller > 0 && (tallerForm.idTallerStatus === 4 || tallerForm.idTallerStatus === 5) && tall_DevolutionClient && !bVueltaAnterior"
           mat-raised-button color="warn" type="button" class="taller-btn-compact"
           (click)="fn_devolutionTallerOrder()" [disabled]="bShowActionAuthorization">
           <mat-icon>assignment_return</mat-icon>Devolución
@@ -159,8 +175,18 @@
         <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 4 && tall_DesbloquearTaller"
           mat-raised-button type="button" class="taller-btn-compact taller-btn-edit-estado"
           (click)="fn_regresarEstatus()" [disabled]="bShowActionAuthorization"
-          matTooltip="Regresa el folio de estatus y lo desbloquea. Se reversan el metal final y el destajo.">
+          matTooltip="Regresa el folio de estatus y lo desbloquea. Al técnico se le regresa el metal que entregó y se reversa su destajo.">
           <mat-icon>lock_open</mat-icon>Regresar estatus
+        </button>
+
+        <!-- Reabrir garantía (analisis/034): la única excepción a
+             "entregado ya no se toca". Solo una garantía, y se pide
+             autorización especial al momento. -->
+        <button *ngIf="bPuedeReabrirGarantia"
+          mat-raised-button type="button" class="taller-btn-compact taller-btn-garantia"
+          (click)="fn_reabrirGarantia()" [disabled]="bShowActionAuthorization"
+          matTooltip="La pieza regresó: abre una vuelta nueva del mismo folio, en blanco. Lo de esta vuelta queda en consulta.">
+          <mat-icon>replay</mat-icon>Reabrir garantía
         </button>
 
         <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 6"
@@ -190,16 +216,18 @@
           <mat-icon>done_all</mat-icon>Re-Finalizar
         </button>
 
-        <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 5 && oFirmaStatus?.firma === 2"
+        <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 5 && oFirmaStatus?.firma === 2 && !bVueltaAnterior"
           mat-raised-button color="success" type="button" class="taller-btn-compact"
           (click)="fn_reInsertFirmaStatusWithAuth(5)">
           <mat-icon>check_circle</mat-icon>Re-Entregar
         </button>
 
-        <button *ngIf="tall_CreateEditHeader && !bIsReadOnly"
+        <!-- Ya no hay "Generar folio": un taller nace como borrador y
+             "Actualizar" solo sale cuando ya es un folio real. -->
+        <button *ngIf="tall_CreateEditHeader && !bIsReadOnly && tallerForm.idTaller > 0 && !bInterno"
           mat-raised-button color="primary" type="button" class="taller-btn-compact"
           (click)="fn_saveTaller()">
-          <mat-icon>save</mat-icon>{{ tallerForm.idTaller == 0 ? ( bRapida ? 'Generar rápida' : 'Generar folio' ) : 'Actualizar' }}
+          <mat-icon>save</mat-icon>Actualizar
         </button>
 
         <!-- Total: pill compacto, alineado con los botones -->
@@ -210,7 +238,7 @@
         <!-- Utilidad guardada del folio (analisis/023). Solo para quien
              puede ver costos, y solo en folios ya generados. -->
         <div class="taller-header-utilidad"
-             *ngIf="tall_verCostos && tallerForm.idTaller > 0"
+             *ngIf="tall_verCostos && tallerForm.idTaller > 0 && !bInterno"
              matTooltip="Utilidad del folio y la parte que ya se cobró">
           Utilidad: {{ tallerForm.utilidad | currency }}
           <span class="thu-cobrada">cobrada {{ tallerForm.utilidadCobrada | currency }}</span>
@@ -233,6 +261,37 @@
   <!-- taller original lista las garantías que le levantaron.      -->
   <!-- ───────────────────────────────────────────────────────── -->
 
+  <!-- Vueltas de una garantía reabierta (analisis/034): un botón por
+       vuelta. La actual es la que se trabaja; las anteriores se abren en
+       consulta. Solo aparece si el folio se reabrió. -->
+  <div class="taller-vueltas" *ngIf="aVueltas.length > 1">
+    <span class="taller-vueltas-lbl">Vueltas</span>
+    <button *ngFor="let v of aVueltas"
+      mat-stroked-button type="button" class="taller-vuelta-btn"
+      [class.taller-vuelta-btn--activa]="v.iVuelta === tallerForm.iVuelta"
+      (click)="fn_verVuelta( v.iVuelta )">
+      Vuelta {{ v.iVuelta }}
+      <span class="taller-vuelta-meta" *ngIf="v.bActual">(actual)</span>
+      <span class="taller-vuelta-meta" *ngIf="!v.bActual && v.fechaEntregaDesc">· entregada {{ v.fechaEntregaDesc }}</span>
+    </button>
+  </div>
+
+  <!-- Vuelta cerrada: se ve lo que pasó en ella, en consulta -->
+  <div class="gar-band gar-band--vuelta" *ngIf="bVueltaAnterior">
+    <div class="gar-band-tit">
+      <mat-icon>history</mat-icon>
+      <span><b>Vuelta {{ tallerForm.iVuelta }}</b> — solo consulta</span>
+    </div>
+    <div class="gar-band-body">
+      <span *ngIf="tallerForm.fechaEntrega">Entregada el {{ tallerForm.fechaEntrega }}<span *ngIf="tallerForm.entregaDesc"> por {{ tallerForm.entregaDesc }}</span>. </span>
+      Reabierta el {{ tallerForm.fechaReaperturaDesc }}<span *ngIf="tallerForm.autorizaReaperturaDesc">, autorizó {{ tallerForm.autorizaReaperturaDesc }}</span>.
+      Motivo: {{ tallerForm.motivoReapertura }}
+      <div *ngIf="tallerForm.pendingAmount >= 0.01" class="gar-band-aviso">
+        Saldo pendiente {{ tallerForm.pendingAmount | currency }} — pasó a la vuelta {{ tallerForm.iVuelta + 1 }}.
+      </div>
+    </div>
+  </div>
+
   <!-- Taller cancelado (analisis/022): solo consulta -->
   <div class="gar-band gar-band--cancelado" *ngIf="bCancelado">
     <div class="gar-band-tit">
@@ -247,7 +306,7 @@
 
   <!-- Folio bloqueado (analisis/029): de Finalizado/Mostrador en
        adelante no se toca nada. Mismo patrón que la banda de cancelado. -->
-  <div class="gar-band gar-band--bloqueado" *ngIf="bBloqueado && !bCancelado">
+  <div class="gar-band gar-band--bloqueado" *ngIf="bBloqueado && !bCancelado && !bVueltaAnterior">
     <div class="gar-band-tit">
       <mat-icon>lock</mat-icon>
       <span><b>Folio bloqueado</b> — solo consulta</span>
@@ -320,7 +379,7 @@
            arranca vacío — el 0 es el placeholder, no un valor escrito. -->
       <div class="gar-band-precio">
         <mat-form-field appearance="outline" class="gar-band-precio-fld">
-          <mat-label>Precio al cliente</mat-label>
+          <mat-label>Precio al cliente{{ aVueltas.length > 1 ? ' (vuelta ' + tallerForm.iVuelta + ')' : '' }}</mat-label>
           <span matPrefix>$&nbsp;</span>
           <input matInput
                  type="text"
@@ -336,6 +395,14 @@
         <div class="gar-band-nota">
           Se captura a mano. <b>Puede quedarse en $0</b> — una garantía
           normalmente no se cobra. No paga comisión: el taller original ya la pagó.
+        </div>
+        <!-- Total por vuelta (analisis/034): lo pendiente de la vuelta
+             anterior se cobra en esta. -->
+        <div class="gar-band-saldos" *ngIf="aVueltas.length > 1">
+          <span *ngIf="tallerForm.saldoAnterior >= 0.01">Saldo anterior: <b>{{ tallerForm.saldoAnterior | currency }}</b> · </span>
+          Precio: <b>{{ tallerForm.saleTotal | currency }}</b> ·
+          Pagado: <b>{{ tallerForm.pagado | currency }}</b> ·
+          Saldo: <b>{{ tallerForm.pendingAmount | currency }}</b>
         </div>
       </div>
 
@@ -377,9 +444,8 @@
     <div class="gar-band-tit">
       <mat-icon>{{ idUserAutorizaEncabezado > 0 ? 'lock_open' : 'lock' }}</mat-icon>
       <span *ngIf="idUserAutorizaEncabezado === 0">
-        <b>Ya es pedido de taller</b>: se necesita autorización para cambiar
-        el cliente, el vendedor o la fecha de ingreso. La descripción y la
-        fecha prometida se siguen editando.
+        Se necesita autorización para cambiar el cliente, el vendedor o la
+        fecha de ingreso.
       </span>
       <span *ngIf="idUserAutorizaEncabezado > 0" class="gar-band-aviso">
         Autorización especial vigente: puede corregir el cliente, el
@@ -605,6 +671,73 @@
             </div>
         </div>
 
+        <!-- METAL ENTREGADO POR EL TÉCNICO (analisis/044): subgrid que va
+             bajo el nombre de cada técnico en Mano de Obra. Aquí se dice
+             qué metal entregó en la pieza; se le descuenta de su
+             inventario cuando el encargado acepta el folio (en una rápida,
+             al entregarse). Se captura con el folio en Encargado de taller
+             (en una rápida, en Pedido); en los demás estatus solo se lee. -->
+        <ng-template #tplMetalEntregado let-oMetal>
+            <div class="metal-entregado" [class.no-cubre]="oMetal.bNoCubre">
+                <div class="me-titulo">
+                    <mat-icon>scale</mat-icon>
+                    <span class="me-titulo-txt">Metal entregado<ng-container *ngIf="oMetal.bSinManoObra"> por {{ oMetal.tecnicoDesc }} (ya sin mano de obra en el folio)</ng-container></span>
+                    <span class="me-saldos" *ngIf="bMetalEntregadoPendiente">
+                        <span class="me-chip vacio" *ngIf="oMetal.resumen.length === 0">Sin metal en su inventario</span>
+                        <span *ngFor="let r of oMetal.resumen" class="me-chip" [class.no-cubre]="r.bNoCubre">
+                            {{ r.sDesc }}: tiene {{ r.saldo | number:'1.0-2' }} g<ng-container *ngIf="r.entregado > 0"> · entregó {{ r.entregado | number:'1.0-2' }} g</ng-container><ng-container *ngIf="r.bNoCubre"> · <b>faltan {{ r.faltante | number:'1.0-2' }} g</b></ng-container>
+                        </span>
+                    </span>
+                </div>
+
+                <div *ngFor="let m of oMetal.renglones" class="me-row" [class.no-cubre]="m.bNoCubre">
+                    <div class="metal-tipo">
+                        <mat-icon [style.color]="m.tipo === 'oro' ? 'gold' : 'silver'">circle</mat-icon>
+                        <span>{{ m.tipo | uppercase }}</span>
+                    </div>
+                    <div class="text-right">{{ m.gramos | number:'1.0-1' }} g</div>
+                    <div class="text-right">{{ m.sKilates }}</div>
+                    <div class="me-desc">{{ m.descripcion }}</div>
+                    <div class="metal-acciones">
+                        <mat-icon *ngIf="bMetalEntregadoEditable"
+                                  class="metal-action-icon delete"
+                                  matTooltip="Quitar"
+                                  (click)="fn_eliminarMetalEntregado(m)">delete_outline</mat-icon>
+                    </div>
+                </div>
+
+                <div class="me-form" *ngIf="bMetalEntregadoEditable && !oMetal.bSinManoObra">
+                    <select class="inline-input me-tipo" [(ngModel)]="oMetal.form.tipo" (change)="oMetal.form.kilates = 0">
+                        <option value="oro">Oro</option>
+                        <option value="plata">Plata</option>
+                    </select>
+                    <input class="inline-input text-right me-gramos"
+                           type="text" inputmode="decimal"
+                           [ngModel]="oMetal.form.gramos"
+                           (ngModelChange)="fn_onDecimalInputChange($event, oMetal.form, 'gramos', 1)"
+                           (blur)="fn_normalizeDecimalBlur(oMetal.form, 'gramos', 1)"
+                           (keyup.enter)="fn_agregarMetalEntregado(oMetal)"
+                           placeholder="Gramos">
+                    <select class="inline-input me-kilates" [(ngModel)]="oMetal.form.kilates">
+                        <option [ngValue]="0" disabled>{{ oMetal.form.tipo === 'plata' ? 'Ley...' : 'Kilataje...' }}</option>
+                        <option *ngFor="let kilate of ( oMetal.form.tipo === 'plata' ? kilatajes_plata : kilatajes_oro )" [ngValue]="kilate">
+                            {{ oMetal.form.tipo === 'plata' ? 'Ley ' + kilate : kilate + ' K' }}
+                        </option>
+                    </select>
+                    <input class="inline-input me-descripcion"
+                           type="text" maxlength="200"
+                           [(ngModel)]="oMetal.form.descripcion"
+                           (keyup.enter)="fn_agregarMetalEntregado(oMetal)"
+                           placeholder="Descripción (opcional)">
+                    <button mat-raised-button type="button" class="btn-agregar-mini"
+                            matTooltip="Agregar metal entregado"
+                            (click)="fn_agregarMetalEntregado(oMetal)">
+                        <mat-icon>add</mat-icon>
+                    </button>
+                </div>
+            </div>
+        </ng-template>
+
         <!-- SECCIÓN MANO DE OBRA: la tarjeta SIEMPRE se muestra (si el usuario
              puede agregar), pero el body interno se oculta cuando no hay
              registros Y el form está colapsado. Así solo queda visible el
@@ -629,14 +762,16 @@
 
                         <!-- Precio Mano de Obra inline en el header -->
                         <div class="header-refacciones-right">
-                                        <div *ngIf="tall_EditManoObraPrecio && !bIsReadOnly" class="header-refacciones-precio">
+                                        <!-- Con técnicos asignados el precio base no se usa
+                                             (el total sale de sus renglones): se oculta. -->
+                                        <div *ngIf="tall_EditManoObraPrecio && !bIsReadOnly && manoObraList.length === 0" class="header-refacciones-precio">
                                             <label>Precio Base:</label>
                                             <input #manoObraPrecioInput
                                                    type="number"
                                                    class="precio-input"
                                                    [(ngModel)]="tallerForm.manoObraPrecio"
                                                    min="0"
-                                                   placeholder="0.00"
+                                                   placeholder="0"
                                                    (keyup.enter)="fn_saveManoObraPrecio()"
                                                    (blur)="fn_saveManoObraPrecio()">
                                         </div>
@@ -647,7 +782,20 @@
 
                     <!-- BODY: solo se muestra si hay registros o el form está abierto.
                          Si no, queda solo el header compacto con el botón +. -->
-                    <div class="body-refacciones" *ngIf="manoObraList.length > 0 || bShowManoObraForm">
+                    <div class="body-refacciones" *ngIf="manoObraList.length > 0 || bShowManoObraForm || aMetalEntregadoSinManoObra.length > 0">
+
+                        <!-- T15 (analisis/044): un técnico no tiene en su inventario
+                             lo que entregó. Mientras no cuadre no se puede aceptar. -->
+                        <div *ngIf="bMetalEntregadoNoCubre" class="metal-inventario-alerta">
+                            <mat-icon>warning</mat-icon>
+                            <span><b>{{ bRapida ? 'LA ORDEN NO SE ENTREGARÁ AL LIQUIDARSE' : 'NO SE PUEDE ACEPTAR EL FOLIO' }}:</b>
+                                el técnico no tiene en su inventario el metal que entregó. {{ sMetalEntregadoNoCubre }}.
+                                Corrija la captura o traspásele metal en Inventario de Metal.</span>
+                            <button mat-icon-button type="button" matTooltip="Volver a revisar el inventario del técnico"
+                                    (click)="fn_loadMetalEntregado()">
+                                <mat-icon>refresh</mat-icon>
+                            </button>
+                        </div>
                         <ng-container *ngIf="tall_AddManoObra && !bIsReadOnly && bShowManoObraForm">
                                         <!-- FORMULARIO MANO DE OBRA: visible solo cuando bShowManoObraForm es true -->
                                         <div class="form-mano-obra-inline">
@@ -686,6 +834,15 @@
                                                     <span class="inline-suffix">$</span>
                                                 </div>
                                             </div>
+                                            <!-- Mismo efecto que Enter en el precio: el usuario
+                                                 no siempre recuerda que hay que dar Enter. -->
+                                            <button mat-raised-button
+                                                    type="button"
+                                                    class="btn-agregar btn-agregar-manoobra"
+                                                    [matTooltip]="manoObraForm.idManoObra > 0 ? 'Guardar cambio' : 'Agregar técnico'"
+                                                    (click)="fn_agregarManoObra()">
+                                                <mat-icon>{{ manoObraForm.idManoObra > 0 ? 'check' : 'add' }}</mat-icon>
+                                            </button>
                                         </div>
                                         </ng-container>
 
@@ -696,7 +853,8 @@
                                                         <div>Precio</div>
                                                         <div></div>
                                                     </div>
-                                                    <div *ngFor="let item of manoObraList" class="manoobra-row">
+                                                    <ng-container *ngFor="let item of manoObraList">
+                                                    <div class="manoobra-row">
                                 <div class="mo-tecnico">
                                     <mat-icon>engineering</mat-icon>
                                     <span>{{ item.tecnicoDesc }}</span>
@@ -713,6 +871,19 @@
                                                                       (click)="fn_eliminarManoObra(item)">delete_outline</mat-icon>
                                                         </div>
                             </div>
+                                                    <!-- Metal que entregó este técnico (analisis/044) -->
+                                                    <ng-container *ngIf="item._oMetal && ( bMetalEntregadoEditable || item._oMetal.renglones.length > 0 )">
+                                                        <ng-container *ngTemplateOutlet="tplMetalEntregado; context: { $implicit: item._oMetal }"></ng-container>
+                                                    </ng-container>
+                                                    </ng-container>
+                        </div>
+
+                        <!-- Metal capturado a un técnico que ya no tiene mano de obra
+                             en el folio: se sigue viendo para poder quitarlo. -->
+                        <div class="manoobra-grid" *ngIf="aMetalEntregadoSinManoObra.length > 0">
+                            <ng-container *ngFor="let oSinMO of aMetalEntregadoSinManoObra">
+                                <ng-container *ngTemplateOutlet="tplMetalEntregado; context: { $implicit: oSinMO }"></ng-container>
+                            </ng-container>
                         </div>
                     </div>
                 </div>
@@ -776,6 +947,7 @@
                                             (optionSelected)="cbxProducts_SelectedOption( $event )">
                             <mat-option *ngFor="let item of cbxProducts" [value]="item">
                                 <mat-icon matPrefix class="my-icon">qr_code</mat-icon>{{ item.nameConcat }}
+                                <span class="cbx-existencia" [class.cbx-existencia--cero]="fn_num( item.catInventary ) <= 0">{{ fn_existenciaDesc( item ) }}</span>
                             </mat-option>
                             <mat-option value="" *ngIf="cbxProducts.length == 0 && refaccionForm.productDesc">
                                 No se encontró nada...
@@ -795,6 +967,7 @@
                     </div>
                     <div class="col-6 col-md-2">
                         <label class="inline-label">Precio</label>
+                        <div class="inline-con-boton">
                         <div class="inline-wrap">
                             <input #refaccionProductoPrecioInput
                                    class="inline-input with-suffix text-right"
@@ -803,6 +976,14 @@
                                    (keyup.enter)="fn_agregarRefaccion()">
                             <span class="inline-suffix">$</span>
                         </div>
+                        <button mat-raised-button type="button" class="btn-agregar-mini"
+                                matTooltip="Agregar refacción" (click)="fn_agregarRefaccion()">
+                            <mat-icon>add</mat-icon>
+                        </button>
+                        </div>
+                    </div>
+                    <div class="col-12" *ngIf="sRefaccionInventarioNota">
+                        <small class="ref-inventario-nota">{{ sRefaccionInventarioNota }}</small>
                     </div>
                 </div>
 
@@ -830,12 +1011,18 @@
                     </div>
                     <div class="col-6 col-md-2">
                         <label class="inline-label">Precio</label>
+                        <div class="inline-con-boton">
                         <div class="inline-wrap">
                             <input #refaccionPorDefinirPrecioInput
                                    class="inline-input with-suffix text-right"
                                    type="number" [(ngModel)]="refaccionForm.precio" min="0" placeholder="0.00"
                                    (keyup.enter)="fn_agregarRefaccion()">
                             <span class="inline-suffix">$</span>
+                        </div>
+                        <button mat-raised-button type="button" class="btn-agregar-mini"
+                                matTooltip="Agregar refacción" (click)="fn_agregarRefaccion()">
+                            <mat-icon>add</mat-icon>
+                        </button>
                         </div>
                     </div>
                     <div class="col-6 col-md-2">
@@ -876,7 +1063,7 @@
                             <mat-icon *ngIf="tall_DeleteRefaccion && !bIsReadOnly"
                                       class="ref-action-icon delete"
                                       matTooltip="Eliminar"
-                                      (click)="fn_eliminarRefaccion(item.idRefaccion)">delete_outline</mat-icon>
+                                      (click)="fn_eliminarRefaccion(item)">delete_outline</mat-icon>
                         </div>
                     </div>
                 </div>
@@ -963,12 +1150,18 @@
                     </div>
                     <div class="col-6 col-md-2">
                         <label class="inline-label">Precio</label>
+                        <div class="inline-con-boton">
                         <div class="inline-wrap">
                             <input #servicioExternoPrecioInput
                                    class="inline-input with-suffix text-right"
                                    type="number" [(ngModel)]="servicioExternoForm.precio" min="0" placeholder="0.00"
                                    (keyup.enter)="fn_agregarServicioExterno()">
                             <span class="inline-suffix">$</span>
+                        </div>
+                        <button mat-raised-button type="button" class="btn-agregar-mini"
+                                matTooltip="Agregar servicio externo" (click)="fn_agregarServicioExterno()">
+                            <mat-icon>add</mat-icon>
+                        </button>
                         </div>
                     </div>
                 </div>
@@ -1025,10 +1218,13 @@
 
                             <div class="body-refacciones body-refacciones-metal">
 
-                <!-- ALERTA: sin inventario de fino en la sucursal para cubrir el metal del folio -->
-                <div *ngIf="metalAgranelFaltanteMsg" class="metal-inventario-alerta">
+                <!-- ADVERTENCIA (analisis/044): a la sucursal no le alcanza el
+                     fino para lo que el folio va a poner. Solo en Pedido y no
+                     bloquea; ya asignado no se muestra. -->
+                <div *ngIf="sAlertaMetalSucursal" class="metal-inventario-alerta metal-inventario-advertencia">
                     <mat-icon>warning</mat-icon>
-                    <span><b>SIN INVENTARIO EN LA SUCURSAL:</b> {{ metalAgranelFaltanteMsg }} No se podrá asignar el folio hasta surtir el metal.</span>
+                    <span><b>ADVERTENCIA:</b> la sucursal no tiene fino suficiente para lo que va a poner en este folio.
+                        {{ sAlertaMetalSucursal }} Se puede asignar de todos modos: al asignar se pedirá confirmación.</span>
                 </div>
 
                                 <ng-container *ngIf="bShowMetalAgranelForm && tall_AddMetalAgranel && !bIsReadOnly">
@@ -1093,6 +1289,7 @@
                     </div>
                     <div class="col-12" [ngClass]="tall_verCostos ? 'col-md-3' : 'col-md-4'">
                         <label class="inline-label">Valor del Metal</label>
+                        <div class="inline-con-boton">
                         <div class="inline-wrap">
                             <input #metalAgranelValorMetalInput
                                    class="inline-input with-suffix text-right"
@@ -1103,6 +1300,11 @@
                                    (blur)="fn_normalizeDecimalBlur(metalAgranelForm, 'valorMetal', 2); fn_validateMetalAgranel()"
                                    (keyup.enter)="fn_agregarMetalAgranel()">
                             <span class="inline-suffix">$</span>
+                        </div>
+                        <button mat-raised-button type="button" class="btn-agregar-mini"
+                                matTooltip="Agregar metal" (click)="fn_agregarMetalAgranel()">
+                            <mat-icon>add</mat-icon>
+                        </button>
                         </div>
                     </div>
                 </div>
@@ -1204,9 +1406,10 @@
                                         </div>
                     <!-- Sin costo ni valor: el metal es del cliente, no se cobra. -->
                     <div class="col-12 col-md-4">
-                        <button #metalClienteAgregarBtn mat-raised-button color="primary" type="button" (click)="fn_agregarMetalCliente()">
-                            <mat-icon matPrefix class="my-icon">add</mat-icon>
-                            {{ metalClienteForm.idMetalCliente > 0 ? 'Actualizar' : 'Agregar' }}
+                        <button #metalClienteAgregarBtn mat-raised-button type="button" class="btn-agregar-mini"
+                                [matTooltip]="metalClienteForm.idMetalCliente > 0 ? 'Actualizar metal' : 'Agregar metal'"
+                                (click)="fn_agregarMetalCliente()">
+                            <mat-icon>{{ metalClienteForm.idMetalCliente > 0 ? 'check' : 'add' }}</mat-icon>
                         </button>
                     </div>
                 </div>
@@ -1245,168 +1448,6 @@
                 </div>
             </div>
         </div>
-        <!-- SECCIÓN METAL FINAL: metal que quedó en la pieza terminada; se
-             cobra al cliente y se descuenta al técnico al entregar a mostrador.
-             OCULTA (analisis/023): el cliente no la va a usar por ahora y no
-             entra en la utilidad del folio. Se prende con bMostrarMetalFinal. -->
-        <ng-container *ngIf="bMostrarMetalFinal">
-        <div class="card-refacciones top30px" *ngIf="fn_mostrarSeccion( metalFinalList )">
-            <div class="header-refacciones">
-                <h3 class="header-refacciones-h3">
-                    <button *ngIf="!bIsReadOnly"
-                            mat-icon-button
-                            type="button"
-                            class="btn-toggle-manoobra-icon"
-                            [matTooltip]="bShowMetalFinalForm ? 'Cerrar' : 'Agregar metal final'"
-                            (click)="fn_toggleMetalFinalForm()">
-                        <mat-icon>{{ bShowMetalFinalForm ? 'close' : 'add' }}</mat-icon>
-                    </button>
-                    Metal Final
-                </h3>
-                <span class="total-metal" style="margin-left:auto;">Total: {{ totalMetalFinal | currency }}</span>
-                            </div>
-
-                            <div class="body-refacciones body-refacciones-metal">
-                                <ng-container *ngIf="bShowMetalFinalForm && !bIsReadOnly">
-                <!-- Radio Oro / Plata (compacto, inline) -->
-                <div class="refaccion-tabs-row">
-                    <mat-radio-group [(ngModel)]="metalFinalTipo" (change)="fn_changeMetalFinalTipo(metalFinalTipo)" class="radio-group-inline">
-                        <mat-radio-button value="oro" class="radio-option-inline">
-                            <mat-icon style="color: gold;">circle</mat-icon> Oro
-                        </mat-radio-button>
-                        <mat-radio-button value="plata" class="radio-option-inline">
-                            <mat-icon style="color: silver;">circle</mat-icon> Plata
-                        </mat-radio-button>
-                    </mat-radio-group>
-                </div>
-
-                <!-- FORMULARIO METAL FINAL (formato slim) -->
-                <div class="agregar-row row g-2 align-items-end top10px">
-                    <div class="col-12 col-md-3">
-                        <label class="inline-label">Técnico</label>
-                        <div class="inline-wrap">
-                            <select #metalFinalTecnicoSelect class="inline-input" [(ngModel)]="metalFinalForm.idUserTecnico"
-                                    (change)="fn_focusMetalFinal('descripcion')"
-                                    (keydown.enter)="fn_focusMetalFinal('descripcion')">
-                                <option [ngValue]="0" disabled>Selecciona...</option>
-                                <option *ngFor="let t of tecnicosDelFolio" [ngValue]="t.idUserTecnico">{{ t.tecnicoDesc }}</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-4">
-                        <label class="inline-label">Descripción</label>
-                        <div class="inline-wrap">
-                            <input #metalFinalDescripcionInput
-                                   class="inline-input"
-                                   type="text"
-                                   [(ngModel)]="metalFinalForm.descripcion"
-                                   (keydown.enter)="fn_focusMetalFinal('gramos')"
-                                   placeholder="Pieza / trabajo entregado">
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-2">
-                        <label class="inline-label">Gramos</label>
-                        <div class="inline-wrap">
-                            <input #metalFinalGramosInput
-                                   class="inline-input text-right"
-                                   type="text" inputmode="decimal"
-                                   [ngModel]="metalFinalForm.gramos"
-                                   (keydown.enter)="fn_focusMetalFinal('kilates')"
-                                   (ngModelChange)="fn_onDecimalInputChange($event, metalFinalForm, 'gramos', 1)"
-                                   (blur)="fn_normalizeDecimalBlur(metalFinalForm, 'gramos', 1); fn_calculateMetalFinalValue()"
-                                   placeholder="0.0">
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-3">
-                                            <label class="inline-label">{{ metalFinalTipo === 'plata' ? 'Ley' : 'Kilataje' }}</label>
-                                            <mat-form-field class="field-kilates-slim" subscriptSizing="dynamic">
-                                                <mat-select #metalFinalKilatesSelectRef
-                                                        placeholder="Seleccionar..."
-                                                        [(ngModel)]="metalFinalForm.kilates"
-                                                        (closed)="fn_focusMetalFinal(tall_verCostos ? 'costo' : 'precio')"
-                                                        (selectionChange)="fn_calculateMetalFinalValue(); fn_focusMetalFinal(tall_verCostos ? 'costo' : 'precio')">
-                                                    <mat-option *ngFor="let kilate of kilatajes_final" [value]="kilate">
-                                                        {{ metalFinalTipo === 'plata' ? 'Ley ' + kilate : kilate + ' Kilates' }}
-                                                    </mat-option>
-                                                </mat-select>
-                                            </mat-form-field>
-                                        </div>
-                    <div class="col-12 col-md-3" *ngIf="tall_verCostos">
-                        <label class="inline-label">Costo</label>
-                        <div class="inline-wrap">
-                            <input #metalFinalCostoInput
-                                   class="inline-input with-suffix text-right"
-                                   type="text" inputmode="decimal"
-                                   [ngModel]="metalFinalForm.costoMetal"
-                                   (keydown.enter)="fn_focusMetalFinal('precio')"
-                                   (ngModelChange)="fn_onDecimalInputChange($event, metalFinalForm, 'costoMetal', 2)"
-                                   placeholder="0.00"
-                                   (blur)="fn_normalizeDecimalBlur(metalFinalForm, 'costoMetal', 2)">
-                            <span class="inline-suffix">$</span>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-3">
-                        <label class="inline-label">Precio Final</label>
-                        <div class="inline-wrap">
-                            <input #metalFinalPrecioInput
-                                   class="inline-input with-suffix text-right"
-                                   type="text" inputmode="decimal"
-                                   [ngModel]="metalFinalForm.precioFinal"
-                                   (ngModelChange)="fn_onDecimalInputChange($event, metalFinalForm, 'precioFinal', 2)"
-                                   placeholder="0.00"
-                                   (blur)="fn_normalizeDecimalBlur(metalFinalForm, 'precioFinal', 2)"
-                                   (keydown.enter)="fn_agregarMetalFinal()">
-                            <span class="inline-suffix">$</span>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-3">
-                        <button mat-raised-button color="primary" type="button" (click)="fn_agregarMetalFinal()">
-                            <mat-icon matPrefix class="my-icon">add</mat-icon>
-                            {{ metalFinalForm.idMetalFinal > 0 ? 'Actualizar' : 'Agregar' }}
-                        </button>
-                    </div>
-                </div>
-                </ng-container>
-
-                <!-- GRID DE METAL FINAL -->
-                <div *ngIf="metalFinalList.length > 0" class="metal-grid top15px">
-                    <div class="metal-final-header" [class.with-costo]="tall_verCostos">
-                        <div>Técnico</div>
-                        <div>Descripción</div>
-                        <div>Tipo</div>
-                        <div class="text-right">Gramos</div>
-                        <div class="text-right">Kilataje / Ley</div>
-                        <div class="text-right" *ngIf="tall_verCostos">Costo</div>
-                        <div class="text-right">Precio</div>
-                        <div></div>
-                    </div>
-                    <div *ngFor="let item of metalFinalList" class="metal-final-row" [class.with-costo]="tall_verCostos">
-                        <div>{{ item.tecnicoDesc }}</div>
-                        <div>{{ item.descripcion }}</div>
-                        <div class="metal-tipo">
-                            <mat-icon [style.color]="item.tipo === 'oro' ? 'gold' : 'silver'">circle</mat-icon>
-                            <span>{{ item.tipo | uppercase }}</span>
-                        </div>
-                        <div class="text-right">{{ item.gramos | number:'1.0-1' }}</div>
-                        <div class="text-right">{{ item.tipo === 'plata' ? 'Ley ' + ( item.kilates * 1 ) : (item.kilates | number:'1.0-0') + ' K' }}</div>
-                        <div class="text-right" *ngIf="tall_verCostos">{{ item.costoMetal | currency }}</div>
-                        <div class="text-right">{{ item.precioFinal | currency }}</div>
-                        <div class="metal-acciones">
-                            <mat-icon *ngIf="!bIsReadOnly"
-                                      class="metal-action-icon edit"
-                                      matTooltip="Editar Metal Final"
-                                      (click)="editMetalFinalGrid(item)">edit</mat-icon>
-                            <mat-icon *ngIf="!bIsReadOnly"
-                                      class="metal-action-icon delete"
-                                      matTooltip="Eliminar"
-                                      (click)="fn_eliminarMetalFinal(item.idMetalFinal)">delete_outline</mat-icon>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        </ng-container>
-
         <!-- Botones de Acción -->
         <div class="row top30px">
             <div class="col-md-12" style="text-align: right;">

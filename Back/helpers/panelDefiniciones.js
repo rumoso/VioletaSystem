@@ -20,8 +20,10 @@
 // ══════════════════════════════════════════════════════════════
 
 // Exclusiones fijas: cotizaciones (idSaleType 6) no son ventas, y lo
-// cancelado no cuenta en ningún número.
-const _SQL_VENTA_VALIDA = `S.active = 1 AND S.idSaleType <> 6`;
+// cancelado no cuenta en ningún número. Tampoco los borradores internos
+// de taller (analisis/041): su tipo se resuelve por `sig`, no por número.
+const _SQL_VENTA_VALIDA = `S.active = 1 AND S.idSaleType <> 6
+    AND S.idSaleType NOT IN ( SELECT STI.idSaleType FROM sales_type AS STI WHERE STI.sig = 'INT' )`;
 
 // Los tipos que son taller, para separar mostrador de taller.
 const _TIPOS_TALLER = [5, 7];

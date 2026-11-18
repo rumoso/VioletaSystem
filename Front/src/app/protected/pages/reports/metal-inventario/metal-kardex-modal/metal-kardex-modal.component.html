@@ -1,0 +1,95 @@
+<div class="mkm-modal">
+
+  <div class="mkm-header">
+    <div class="mkm-header-tit">
+      <mat-icon class="mkm-ico" [style.color]="ODataP.tipoMetal === 'oro' ? 'gold' : 'silver'">circle</mat-icon>
+      <div>
+        <h2>{{ ODataP.productName }}</h2>
+        <div class="mkm-sub">Movimientos de {{ ODataP.origenDesc }}</div>
+      </div>
+    </div>
+    <button mat-icon-button type="button" (click)="fn_cerrar()"><mat-icon>close</mat-icon></button>
+  </div>
+
+  <div class="mkm-filtros">
+    <span class="mkm-chip" *ngIf="!bSucursal" [class.negativo]="ODataP.gramos < 0">Saldo: <b>{{ ODataP.gramos | number:'1.0-1' }} g</b></span>
+    <span class="mkm-chip" [class.negativo]="ODataP.gramosFino < 0">{{ bSucursal ? 'Saldo en fino' : 'Equiv. fino' }}: <b>{{ ODataP.gramosFino | number:'1.0-2' }} g</b></span>
+
+    <div class="mkm-field mkm-derecha">
+      <span class="mkm-label">Desde</span>
+      <input class="mkm-input" type="date" [(ngModel)]="parametersForm.startDate">
+    </div>
+    <div class="mkm-field">
+      <span class="mkm-label">Hasta</span>
+      <input class="mkm-input" type="date" [(ngModel)]="parametersForm.endDate">
+    </div>
+    <button mat-raised-button color="primary" type="button" (click)="fn_buscar()">
+      <mat-icon matPrefix class="my-icon">search</mat-icon>
+      Buscar</button>
+    <button mat-raised-button type="button" (click)="fn_limpiarFechas()">
+      <mat-icon matPrefix class="my-icon">clear</mat-icon>
+      Limpiar</button>
+  </div>
+
+  <div class="table-responsive mkm-tabla">
+    <table class="table table-hover mkm-table">
+      <thead>
+        <th class="textAlingCenter">Fecha</th>
+        <th class="textAlingCenter">Movimiento</th>
+        <th class="textAlingLeft">Origen</th>
+        <th class="textAlingLeft">Destino</th>
+        <th class="textAlingLeft" *ngIf="bSucursal">Entró / salió como</th>
+        <th class="textAlingRight" *ngIf="!bSucursal">Gramos</th>
+        <th class="textAlingRight">{{ bSucursal ? 'Fino' : 'Equiv. fino' }}</th>
+        <th class="textAlingCenter">Folio</th>
+        <th class="textAlingLeft">Referencia</th>
+        <th class="textAlingLeft">Usuario</th>
+        <th class="textAlingLeft">Firmó</th>
+      </thead>
+      <tbody>
+        <tr *ngFor="let item of trackList">
+          <td class="textAlingCenter">{{ item.createDateDesc }}</td>
+          <td class="textAlingCenter">
+            <span class="badge mkm-badge" [ngClass]="fn_claseMovimiento( item.tipoMovimiento )" [title]="item.tipoMovimiento">
+              {{ fn_etiquetaMovimiento( item.tipoMovimiento ) }}
+            </span>
+          </td>
+          <td class="textAlingLeft">{{ item.origenDesc }}</td>
+          <td class="textAlingLeft">{{ item.destinoDesc }}</td>
+          <td class="textAlingLeft" *ngIf="bSucursal">
+            <ng-container *ngIf="fn_esConversion(item); else comoFino">
+              {{ item.gramos | number:'1.0-2' }} g de {{ item.productName }}
+            </ng-container>
+            <ng-template #comoFino>{{ item.productName }}</ng-template>
+          </td>
+          <td class="textAlingRight" *ngIf="!bSucursal" [class.mkm-entra]="item.iSigno > 0" [class.mkm-sale]="item.iSigno < 0">
+            {{ item.iSigno > 0 ? '+' : '−' }}{{ item.gramos | number:'1.0-2' }} g
+          </td>
+          <td class="textAlingRight" [class.mkm-entra]="bSucursal && item.iSigno > 0" [class.mkm-sale]="bSucursal && item.iSigno < 0">
+            <ng-container *ngIf="bSucursal">{{ item.iSigno > 0 ? '+' : '−' }}</ng-container>{{ item.gramosFino | number:'1.0-2' }} g
+          </td>
+          <td class="textAlingCenter">{{ item.idSale || '-' }}</td>
+          <td class="textAlingLeft">{{ item.referencia || '-' }}</td>
+          <td class="textAlingLeft">{{ item.createUserDesc }}</td>
+          <td class="textAlingLeft">
+            <ng-container *ngIf="item.idUserFirma; else sinFirma">
+              {{ item.firmaUserDesc }}
+              <div class="mkm-firma-fecha">{{ item.firmaDateDesc }}</div>
+            </ng-container>
+            <ng-template #sinFirma>-</ng-template>
+          </td>
+        </tr>
+        <tr *ngIf="trackList.length === 0 && !bShowSpinner">
+          <td colspan="10" class="textAlingCenter mkm-vacio">Sin movimientos</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <app-pagination [IPagination]="pagination"
+                  (OPagination)="changePagination($event)">
+  </app-pagination>
+
+</div>
+
+<app-spinner [hidden]="!bShowSpinner"></app-spinner>

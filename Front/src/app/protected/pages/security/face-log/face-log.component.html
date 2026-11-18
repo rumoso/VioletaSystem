@@ -21,6 +21,8 @@
                     <option value="NO_DISPONIBLE">Sin cámara</option>
                     <option value="AUTORIZACION_MANUAL">Autorización manual</option>
                     <option value="SIN_VIDA">Prueba de vida fallida</option>
+                    <option value="REGISTRADO">Face ID registrado</option>
+                    <option value="BORRADO">Face ID quitado</option>
                 </select>
             </div>
 
@@ -72,8 +74,13 @@
                                 [class.bg-danger]="item.resultado === 'FALLO'"
                                 [class.bg-warning]="item.resultado === 'NO_DISPONIBLE'"
                                 [class.bg-primary]="item.resultado === 'AUTORIZACION_MANUAL'"
-                                [class.bg-dark]="item.resultado === 'SIN_VIDA'">
-                                {{ item.resultado === 'SIN_VIDA' ? 'PRUEBA DE VIDA FALLIDA' : item.resultado }}
+                                [class.bg-dark]="item.resultado === 'SIN_VIDA'"
+                                [class.bg-info]="item.resultado === 'REGISTRADO'"
+                                [class.bg-secondary]="item.resultado === 'BORRADO'">
+                                {{ item.resultado === 'SIN_VIDA' ? 'PRUEBA DE VIDA FALLIDA'
+                                    : item.resultado === 'REGISTRADO' ? 'FACE ID REGISTRADO'
+                                    : item.resultado === 'BORRADO' ? 'FACE ID QUITADO'
+                                    : item.resultado }}
                             </span>
                         </td>
                         <td class="textAlingLeft">{{ item.personaEsperadaDesc || '-' }}</td>

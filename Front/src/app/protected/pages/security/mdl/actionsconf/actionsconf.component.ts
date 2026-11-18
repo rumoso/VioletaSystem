@@ -40,7 +40,8 @@ export class ActionsconfComponent {
     async ngOnInit() {
       this.authService.checkSession();
       var oUser = await this.authService.getUserSession();
-      this.bAdminOrCeo = (oUser.roles.includes('1') || oUser.roles.includes('2')); // Verifica si es admin o CEO
+      const aRoles: string[] = String(oUser?.roles ?? '').split(',');
+      this.bAdminOrCeo = (aRoles.includes('1') || aRoles.includes('2')); // Verifica si es admin o CEO
 
       this.fn_getAllActionsByPermission();
     }

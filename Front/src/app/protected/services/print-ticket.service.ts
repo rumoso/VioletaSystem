@@ -2051,6 +2051,18 @@ export class PrintTicketService {
         oLines.push( oLine );
         oLinesP.push( { oLines: oLines } );
 
+        // Garantía reabierta (analisis/034): el ticket es de la vuelta
+        // actual, y lo que quedó pendiente de la anterior se cobra aquí.
+        const nSaldoAnterior = Number( sale.saldoAnterior ) || 0;
+        if( nSaldoAnterior >= 0.01 ){
+          oLines = [];
+          var oLine: any = { aling: "Right", size: 7, style: "Bold", text: "SALDO ANTERIOR:", iWith: 75 }
+          oLines.push( oLine );
+          var oLine: any = { aling: "Right", size: 7, style: "Bold", text: USDollar.format( nSaldoAnterior ), iWith: 25 }
+          oLines.push( oLine );
+          oLinesP.push( { oLines: oLines } );
+        }
+
         oLines = [];
         var oLine: any = { aling: "Right", size: 7, style: "Bold", text: "ABONADO:", iWith: 75 }
         oLines.push( oLine );

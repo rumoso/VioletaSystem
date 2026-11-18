@@ -42,6 +42,22 @@ const fn_getConstanteEntero = async (sKey, iDefault, iMin = Number.MIN_SAFE_INTE
 
 };
 
+// Decimal dentro de [nMin, nMax]; fuera de rango o no numérico → default
+// (analisis/042: umbrales del facial).
+const fn_getConstanteNumero = async (sKey, nDefault, nMin = -Infinity, nMax = Infinity) => {
+
+    const sValor = await fn_getConstante(sKey, null);
+
+    if (sValor === null || !/^-?(\d+\.?\d*|\.\d+)$/.test(sValor)) {
+        return nDefault;
+    }
+
+    const nValor = Number(sValor);
+
+    return Number.isFinite(nValor) && nValor >= nMin && nValor <= nMax ? nValor : nDefault;
+
+};
+
 // Sí/no: 1/0, SI/NO, TRUE/FALSE. Cualquier otra cosa → default.
 const fn_getConstanteBool = async (sKey, bDefault) => {
 
@@ -68,5 +84,6 @@ const fn_getConstanteBool = async (sKey, bDefault) => {
 module.exports = {
     fn_getConstante,
     fn_getConstanteEntero,
+    fn_getConstanteNumero,
     fn_getConstanteBool
 };

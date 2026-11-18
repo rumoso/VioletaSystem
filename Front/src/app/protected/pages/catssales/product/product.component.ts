@@ -130,6 +130,7 @@ export class ProductComponent implements OnInit {
       supplierDesc: '',
       noEntrada: '',
       active: true,
+      bSalable: true,
       addInv: 1,
       idUser: 0,
       bImprimir: true,
@@ -193,6 +194,7 @@ export class ProductComponent implements OnInit {
                 idSupplier: resp.data.idSupplier,
                 supplierDesc: resp.data.supplierDesc,
                 active: resp.data.active,
+                bSalable: Number( resp.data.bSalable ?? 1 ) !== 0,
                 addInv: 1,
                 idUser: this.idUserLogON,
                 bAutorizado: resp.data.bAutorizado
@@ -245,6 +247,7 @@ export class ProductComponent implements OnInit {
       this.productForm.idOrigin = 0;
       this.productForm.originDesc = '';
       this.productForm.active = true;
+      this.productForm.bSalable = true;
       this.productForm.addInv = 1;
       this.productForm.bImprimir = true;
       this.productForm.bAutorizado = false;

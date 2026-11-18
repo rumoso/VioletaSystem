@@ -62,8 +62,26 @@ export class SeleccionarProductoModalComponent implements OnInit {
       });
   }
 
+  // Lo que necesita el renglón que se convierte (analisis/033).
+  get nCantidadNecesaria(): number {
+    return Math.round((parseFloat(this.refaccionActual?.cantidad) || 1) * 100) / 100;
+  }
+
+  fn_existencia(producto: any): number {
+    return Math.round((parseFloat(producto?.catInventary) || 0) * 100) / 100;
+  }
+
   cbxProducts_SelectedOption(event: MatAutocompleteSelectedEvent) {
     const producto = event.option.value;
+
+    // Sin existencia suficiente para la cantidad del renglón no se escoge.
+    if (this.fn_existencia(producto) < this.nCantidadNecesaria) {
+      this.servicesGServ.showAlert('W', 'Alerta!', `Solo hay ${ this.fn_existencia(producto) } en existencia de ${ producto.name }; el renglón pide ${ this.nCantidadNecesaria }.`, true);
+      this.selectedProducto = null;
+      this.productDesc = '';
+      return;
+    }
+
     this.selectedProducto = producto;
     this.productDesc = producto.name;
     this.cbxProductos = [];

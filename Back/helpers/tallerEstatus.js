@@ -87,6 +87,14 @@ const fn_destinoRegresoValido = (idTallerStatusDestino) => {
     return d === ESTATUS.PEDIDO || d === ESTATUS.ASIGNADO || d === ESTATUS.ENCARGADO;
 };
 
+// La única excepción a "entregado ya no se toca" (analisis/034): una
+// GARANTÍA entregada se puede reabrir en una vuelta nueva, porque a
+// veces la pieza regresa otra vez. Un taller normal entregado no: si
+// regresa con una falla, se le levanta una garantía.
+const fn_puedeReabrirGarantia = (oTaller) => !!oTaller
+    && Number(oTaller.idTallerStatus) === ESTATUS.ENTREGADO
+    && !!oTaller.idTallerOrigen;
+
 module.exports = {
     ESTATUS
     , ORDEN
@@ -96,4 +104,5 @@ module.exports = {
     , fn_esEditablePorEncargado
     , fn_puedeRegresarEstatus
     , fn_destinoRegresoValido
+    , fn_puedeReabrirGarantia
 };

@@ -138,6 +138,18 @@ const validarTallerEditable = async(req, res = response, next) => {
 
         const talleres = await _fn_getTalleres(body);
 
+        // Un borrador de taller que ya se limpió por antigüedad mientras
+        // seguía abierto (analisis/041): se avisa sin hablar de folios.
+        if (Number(body.idTaller) > 0) {
+            const aExiste = await dbConnection.query(
+                `SELECT 1 AS ok FROM taller WHERE idTaller = :idTaller LIMIT 1`,
+                { replacements: { idTaller: Number(body.idTaller) }, type: dbConnection.QueryTypes.SELECT }
+            );
+            if (aExiste.length === 0) {
+                return res.json({ status: 1, message: 'La captura expiró, vuelve a abrirla.', data: { bCapturaExpirada: true } });
+            }
+        }
+
         if (talleres.some(t => Number(t.idTallerStatus) === ESTATUS.CANCELADO)) {
             return res.json({ status: 1, message: 'El taller está cancelado, solo se puede consultar.' });
         }

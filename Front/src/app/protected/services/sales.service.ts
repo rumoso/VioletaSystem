@@ -766,6 +766,37 @@ export class SalesService {
 
   }
 
+  // ── Borrador interno de taller (analisis/041) ──
+  CCrearTallerInterno( data: any ): Observable<ResponseGet> {
+
+    data.idUserLogON = this.authServ.getIdUserSession();
+    data.idSucursalLogON = this.idSucursal;
+
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/crearTallerInterno`, data );
+
+  }
+
+  CConvertirTallerInterno( data: any ): Observable<ResponseGet> {
+
+    data.idUserLogON = this.authServ.getIdUserSession();
+    data.idSucursalLogON = this.idSucursal;
+
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/convertirTallerInterno`, data );
+
+  }
+
+  CDescartarTallerInterno( idTaller: number ): Observable<ResponseDB_CRUD> {
+
+    const data: any = {
+      idTaller,
+      idUserLogON: this.authServ.getIdUserSession(),
+      idSucursalLogON: this.idSucursal
+    };
+
+    return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/descartarTallerInterno`, data );
+
+  }
+
   // ── Encargado de taller y desbloqueo (analisis/029) ──
   // El servidor resuelve quién es el encargado a partir de la sucursal
   // DEL FOLIO, no de la sucursal del usuario conectado: un encargado
@@ -804,6 +835,16 @@ export class SalesService {
     data.idSucursalLogON = this.idSucursal;
 
     return this.http.post<any>( `${ this.baseURL }/${ this._api }/regresarEstatusTaller`, data );
+
+  }
+
+  // Reabrir una garantía entregada en una vuelta nueva (analisis/034).
+  CReabrirGarantiaTaller( data: any ): Observable<any> {
+
+    data.idUserLogON = this.authServ.getIdUserSession();
+    data.idSucursalLogON = this.idSucursal;
+
+    return this.http.post<any>( `${ this.baseURL }/${ this._api }/reabrirGarantiaTaller`, data );
 
   }
 
@@ -879,6 +920,19 @@ export class SalesService {
 
   }
 
+  // Advertencia de "Poner metal" (analisis/044): fino que el folio
+  // necesita contra el fino de su sucursal. Solo lectura.
+  CGetTallerAlertaMetalSucursal( data: any ): Observable<ResponseGet> {
+
+    data.idUserLogON = this.authServ.getIdUserSession();
+    data.idSucursalLogON = this.idSucursal;
+
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getTallerAlertaMetalSucursal`, data );
+
+  }
+
+  // Metal entregado por el técnico (analisis/044): se guarda en
+  // taller_metal_final, sin costo ni precio.
   CAddMetalFinal( data: any ): Observable<ResponseGet> {
 
     data.idUserLogON = this.authServ.getIdUserSession();

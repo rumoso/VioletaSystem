@@ -17,6 +17,31 @@
 
                     <div class="ucm-grid">
 
+                        <!-- Foto de perfil (analisis/042): checador y "Identificamos a…" -->
+                        <div class="ucm-slim-field ucm-col-2" *ngIf="idUser > 0">
+                            <label class="ucm-slim-label">Foto de perfil</label>
+                            <div class="ucm-foto">
+                                <img *ngIf="imgFoto" class="ucm-foto-img" [src]="imgFoto" alt="Foto de perfil">
+                                <div *ngIf="!imgFoto" class="ucm-foto-vacia">
+                                    <mat-icon>account_circle</mat-icon>
+                                </div>
+                                <div class="ucm-foto-datos">
+                                    <div class="ucm-foto-acciones" *ngIf="hasPermissionAction('users_CrearModificar')">
+                                        <button mat-stroked-button type="button" [disabled]="bCargandoFoto" (click)="fn_cambiarFoto()">
+                                            <mat-icon matPrefix class="my-icon">photo_camera</mat-icon>
+                                            {{ imgFoto ? 'Cambiar' : 'Agregar foto' }}</button>
+                                        <button mat-stroked-button color="warn" type="button" *ngIf="imgFoto"
+                                            [disabled]="bCargandoFoto" (click)="fn_quitarFoto()">
+                                            <mat-icon matPrefix class="my-icon">delete_outline</mat-icon>
+                                            Quitar</button>
+                                    </div>
+                                    <span class="ucm-foto-hint">
+                                        Se muestra en el checador y al identificarse con Face ID.
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="ucm-nombre-pendiente ucm-col-2" *ngIf="sNombreAnterior && !userForm.nombre">
                             <mat-icon>info</mat-icon>
                             <span>

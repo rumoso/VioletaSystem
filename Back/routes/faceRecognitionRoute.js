@@ -16,6 +16,10 @@ const {
     , verificarRostro
     , pedirReto
     , getFaceEvidencia
+    , saveFaceConsentimiento
+    , getUserFoto
+    , saveUserFoto
+    , deleteUserFoto
 
    } = require('../controllers/faceRecognitionController');
 
@@ -56,6 +60,49 @@ router.post('/deleteFaceReference', [
 
   validarCampos
 ], deleteFaceReference);
+
+// Autorización de la persona para usar su rostro (analisis/042).
+router.post('/saveFaceConsentimiento', [
+
+  validarSesion,
+
+  check('tipoPersona','tipoPersona obligatorío').isIn(['USUARIO', 'CLIENTE']),
+  check('idPersona','idPersona obligatorío').isInt({ gt: 0 }),
+  check('bAutorizado','bAutorizado obligatorío').isBoolean(),
+
+  validarCampos
+], saveFaceConsentimiento);
+
+// Foto de perfil del usuario (analisis/042). Guardar y quitar revisan en
+// el controller la acción users_CrearModificar. El body de saveUserFoto
+// se lee con su propio límite de 1 MB (models/server.js).
+router.post('/getUserFoto', [
+
+  validarSesion,
+
+  check('idUser','idUser obligatorío').isInt({ gt: 0 }),
+
+  validarCampos
+], getUserFoto);
+
+router.post('/saveUserFoto', [
+
+  validarSesion,
+
+  check('idUser','idUser obligatorío').isInt({ gt: 0 }),
+  check('imgFoto','La foto es obligatoria').isString().not().isEmpty(),
+
+  validarCampos
+], saveUserFoto);
+
+router.post('/deleteUserFoto', [
+
+  validarSesion,
+
+  check('idUser','idUser obligatorío').isInt({ gt: 0 }),
+
+  validarCampos
+], deleteUserFoto);
 
 // Identificar / verificar un rostro: la comparación ocurre en el servidor
 // y, si coincide, se entrega un comprobante de un solo uso. Públicas a

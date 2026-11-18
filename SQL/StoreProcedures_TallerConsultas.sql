@@ -299,6 +299,7 @@ END$$
 
 DELIMITER ;
 
+-- Version vigente: SQL/taller_refacciones_inventario.sql (analisis/033).
 DROP PROCEDURE IF EXISTS `getTallerRefaccciones`;
 
 DELIMITER $$
@@ -313,17 +314,27 @@ BEGIN
 	, DATE_FORMAT( SD.createDate, '%d-%m-%Y %h:%i:%s %p') AS createDateString
 	, DATE_FORMAT( SD.createDate, '%d-%m-%Y') AS createDateDate
 	, DATE_FORMAT( SD.createDate, '%h:%i:%s %p') AS createDateHours
-	
+
 	, SD.idSale
 	, IFNULL( SD.idProduct ,0) AS idProduct
+	, IF( SD.idProduct > 0, 'producto', 'porDefinir' ) AS tipo
 	, IF( SD.idProduct > 0, CONCAT( p.barCode, ' - ', P.name ), IFNULL( SD.descripcion ,'') ) AS productDesc
 	, IFNULL( SD.cantidad ,0) AS cantidad
 	, IFNULL( SD.costo ,0) AS costo
 	, IFNULL( SD.precio ,0) AS precio
 	, IFNULL( SD.cantidad ,0) * IFNULL( SD.precio ,0) AS total
-	
+	, IFNULL( SD.bAfectoInventario ,0) AS bAfectoInventario
+	, IF( SD.idProduct > 0, IFNULL((
+		SELECT ROUND( SUM( IL.cantidad ) ,2)
+		FROM inventarylog AS IL
+		WHERE IL.idProduct = SD.idProduct
+		  AND IL.active = 1
+		  AND IL.firmaVer = 1
+		  AND IL.firmaMost = 1
+	), 0), 0 ) AS catInventary
+
 	, SD.idCreateUser
-	
+
 	FROM taller_refacciones AS SD
 	INNER JOIN sales AS S ON S.active = 1 AND SD.idSale = S.idSale
 	INNER JOIN products AS P ON P.active = 1 AND SD.idProduct = P.idProduct

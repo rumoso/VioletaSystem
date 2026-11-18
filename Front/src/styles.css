@@ -343,6 +343,14 @@ body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
     pointer-events: auto !important;
   }
 
+/* El aviso de abajo (snackbar) no tiene fondo oscuro: con la regla de
+   arriba, su contenedor de pantalla completa se tragaba los clics y la
+   página quedaba bloqueada mientras se veía el aviso. Aquí el contenedor
+   deja pasar los clics; el aviso mismo sigue respondiendo (botón Close). */
+.cdk-global-overlay-wrapper:has(.mat-mdc-snack-bar-container) {
+    pointer-events: none !important;
+}
+
 .divSection {
     width: auto;
     background-color: white;

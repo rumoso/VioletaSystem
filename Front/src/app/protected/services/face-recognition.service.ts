@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import * as faceapi from '@vladmandic/face-api';
+import type * as FaceApi from '@vladmandic/face-api';
 
 // Reconocimiento facial (analisis/004, 020 y 037): aquí, en el
 // navegador, se detecta el rostro y se extraen sus puntos y su descriptor
@@ -10,18 +10,16 @@ import * as faceapi from '@vladmandic/face-api';
 // recibe la secuencia completa de la captura y decide
 // (Back/helpers/faceLiveness.js). Las medidas de este servicio solo
 // sirven para guiar al usuario en pantalla.
+//
+// `@vladmandic/face-api` pesa más de 1 MB: se carga con import() dinámico
+// junto con los modelos, la primera vez que se usa algo facial, nunca al
+// entrar al sistema (analisis/042).
 
 const MODEL_URL = 'assets/models/face';
 
 // Puntos que se mandan al servidor (de los 68): ojos (36–47) y punta de
 // la nariz (30). Mismo orden que espera Back/helpers/faceLiveness.js.
 const INDICES_PUNTOS = [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 30];
-
-// Medida promedio entre pupilas de un adulto, para estimar la distancia
-// a la cámara. Junto con un campo de visión supuesto: la estimación es
-// aproximada y solo orienta al usuario.
-const IPD_PROMEDIO_CM = 6.3;
-const FOV_HORIZONTAL_GRADOS = 65;
 
 // Mismos umbrales que el servidor (faceLiveness.js), solo para avisar en
 // pantalla cuándo ya se cumplió un giro.
@@ -57,23 +55,31 @@ export interface FaceMedida {
 })
 export class FaceRecognitionService {
 
-  private bModelsLoaded: boolean = false;
+  private faceapi: typeof FaceApi | null = null;
   private modelsLoadingPromise: Promise<void> | null = null;
 
   async loadModels(): Promise<void> {
 
-    if (this.bModelsLoaded) {
+    if (this.faceapi) {
       return;
     }
 
     if (!this.modelsLoadingPromise) {
-      this.modelsLoadingPromise = Promise.all([
-        faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-        faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-        faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
-      ]).then(() => {
-        this.bModelsLoaded = true;
-      });
+      this.modelsLoadingPromise = import('@vladmandic/face-api')
+        .then(async (mod: any) => {
+          const api: typeof FaceApi = mod.default?.nets ? mod.default : mod;
+          await Promise.all([
+            api.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+            api.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+            api.nets.faceRecognitionNet.loadFromUri(MODEL_URL)
+          ]);
+          this.faceapi = api;
+        })
+        .catch((ex) => {
+          // Sin red al descargar: el siguiente intento vuelve a probar.
+          this.modelsLoadingPromise = null;
+          throw ex;
+        });
     }
 
     return this.modelsLoadingPromise;
@@ -126,7 +132,9 @@ export class FaceRecognitionService {
   // caro: se calcula solo en algunos cuadros de la secuencia).
   async detectar(videoEl: HTMLVideoElement, bConDescriptor: boolean, iTamDetector: number = DETECTOR_ENCUADRE): Promise<FaceDeteccion | null> {
 
-    if (!videoEl.videoWidth) {
+    const faceapi = this.faceapi;
+
+    if (!videoEl.videoWidth || !faceapi) {
       return null;
     }
 
@@ -155,23 +163,6 @@ export class FaceRecognitionService {
       // límite del servidor.
       descriptor: bConDescriptor ? Array.from(deteccion.descriptor as Float32Array).map(n => Math.round(n * 10000) / 10000) : undefined
     };
-  }
-
-  // ── Distancia a la cámara ──
-
-  // Distancia focal aproximada en pixeles para el ancho del video.
-  fn_focalPx(videoWidth: number): number {
-    return (videoWidth / 2) / Math.tan((FOV_HORIZONTAL_GRADOS / 2) * Math.PI / 180);
-  }
-
-  // Distancia estimada (cm) a la que está una cara con ese ipd.
-  fn_distanciaCm(ipdPx: number, videoWidth: number): number {
-    return this.fn_focalPx(videoWidth) * IPD_PROMEDIO_CM / ipdPx;
-  }
-
-  // ipd (px) que tendría una cara a esa distancia (cm).
-  fn_ipdADistancia(distanciaCm: number, videoWidth: number): number {
-    return this.fn_focalPx(videoWidth) * IPD_PROMEDIO_CM / distanciaCm;
   }
 
   // ── Medidas de la prueba de vida (para guiar; decide el servidor) ──

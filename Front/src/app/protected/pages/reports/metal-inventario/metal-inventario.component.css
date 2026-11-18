@@ -35,6 +35,11 @@
     margin-right: 2px;
 }
 
+/* Botón de movimiento manual, a la derecha del encabezado */
+.mi-header-btn {
+    margin-left: auto;
+}
+
 /* ---------- Tarjetas ---------- */
 
 .saldo-card {
@@ -216,23 +221,83 @@
 .field-tecnico .inline-input { min-width: 300px; }
 .field-producto .inline-input { min-width: 260px; }
 
-/* ---------- Kardex ---------- */
+/* ---------- Sumarizado por producto (035) ---------- */
 
-.kardex-table {
-    font-size: 13px;
-    margin-bottom: 0;
+.campo-requerido {
+    border-color: #8e24aa;
 }
 
-.kardex-table th {
+.kardex-vacio {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #757575;
+}
+
+.kardex-vacio mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+}
+
+.resumen-wrap {
+    max-width: 620px;
+}
+
+.resumen-table {
+    font-size: 13px;
+    margin: 4px 0 0;
+}
+
+.resumen-table th {
     padding: 6px 8px;
     font-size: 12px;
 }
 
-.kardex-table td {
-    padding: 4px 8px;
+.resumen-table td {
+    padding: 2px 8px;
     vertical-align: middle;
 }
 
-.mov-badge {
-    font-size: 11px;
+/* Botón de detalle compacto: el mat-icon-button de 48px era lo que engordaba el renglón */
+.resumen-table .btn-detalle.mat-mdc-icon-button {
+    --mdc-icon-button-state-layer-size: 24px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.resumen-table .btn-detalle mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    line-height: 18px;
+}
+
+.resumen-table td.negativo {
+    color: #d32f2f;
+}
+
+.resumen-table .metal-dot {
+    font-size: 12px;
+    width: 12px;
+    height: 12px;
+    vertical-align: middle;
+    margin-right: 4px;
+}
+
+.resumen-total td {
+    font-weight: 600;
+    border-top: 2px solid #e0e0e0;
+    padding: 6px 8px;
+}
+
+/* Gramos disponibles junto al producto en el combo del movimiento */
+.opt-disponible {
+    color: #757575;
+    font-size: 12px;
 }

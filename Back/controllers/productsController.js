@@ -111,10 +111,16 @@ const getProductByID = async(req, res = response) => {
         }
         else{
 
+            // `bSalable` no viene en el SP: se lee aparte.
+            const [oSalable] = await dbConnection.query(
+                `SELECT bSalable FROM products WHERE idProduct = :idProduct LIMIT 1`,
+                { replacements: { idProduct }, type: dbConnection.QueryTypes.SELECT }
+            );
+
             res.json({
                 status: 0,
                 message: "Ejecutado correctamente.",
-                data: OSQL[0]
+                data: { ...OSQL[0], bSalable: oSalable ? Number(oSalable.bSalable) : 1 }
             });
 
         }
@@ -129,6 +135,23 @@ const getProductByID = async(req, res = response) => {
 
     }
 
+};
+
+// "Se vende" del catálogo de productos. Un producto que no se vende
+// (los de metal, que solo llevan el control del inventario) no sale en
+// los combos de producto. Sin el dato, se vende.
+const _fn_guardarSalable = async(idProduct, bSalable) => {
+
+    if (!(Number(idProduct) > 0) || bSalable === undefined || bSalable === null) {
+        return;
+    }
+
+    const bVende = !( bSalable === false || bSalable === 'false' || Number(bSalable) === 0 );
+
+    await dbConnection.query(
+        `UPDATE products SET bSalable = :bSalable WHERE idProduct = :idProduct`,
+        { replacements: { bSalable: bVende ? 1 : 0, idProduct }, type: dbConnection.QueryTypes.UPDATE }
+    );
 };
 
 const insertProduct = async(req, res) => {
@@ -181,6 +204,10 @@ const insertProduct = async(req, res) => {
             });
 
         }else{
+
+            if (OSQL[0].out_id > 0) {
+                await _fn_guardarSalable(OSQL[0].out_id, req.body.bSalable);
+            }
 
             res.json({
                 status: OSQL[0].out_id > 0 ? 0 : 1,
@@ -235,6 +262,10 @@ const updateProduct = async(req, res) => {
             )`,
             { replacements: { idProduct, idSucursal, idFamily, idGroup, idQuality, idOrigin, idSupplier, barCode, name, gramos, cost, price, active }, type: dbConnection.QueryTypes.RAW }
         );
+
+        if (OSQL[0].out_id > 0) {
+            await _fn_guardarSalable(idProduct, req.body.bSalable);
+        }
 
         res.json({
             status: OSQL[0].out_id > 0 ? 0 : 1,
@@ -325,6 +356,27 @@ const getProductByBarCode = async(req, res = response) => {
 
         }
         else{
+
+            // En la venta (bSoloVendibles) un producto que no se vende se
+            // rechaza aunque se teclee o escanee su código. El catálogo y
+            // las entradas de inventario lo siguen encontrando.
+            const bSoloVendibles = req.body.bSoloVendibles === true || Number(req.body.bSoloVendibles) === 1;
+
+            if (bSoloVendibles) {
+
+                const [oSalable] = await dbConnection.query(
+                    `SELECT bSalable FROM products WHERE idProduct = :idProduct LIMIT 1`,
+                    { replacements: { idProduct: OSQL[0].idProduct }, type: dbConnection.QueryTypes.SELECT }
+                );
+
+                if (oSalable && Number(oSalable.bSalable) === 0) {
+                    return res.json({
+                        status: 1,
+                        message: "Este producto no se vende.",
+                        data: null
+                    });
+                }
+            }
 
             res.json({
                 status: 0,

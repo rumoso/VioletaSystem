@@ -1,0 +1,72 @@
+CERTIFICADO HTTPS PARA LAS PCs DE LA JOYERIA
+============================================
+
+Para que el navegador deje usar la camara (checador y login por rostro),
+el sistema tiene que abrirse por https. El certificado del servidor lo
+firma una CA propia hecha con mkcert, y cada PC tiene que confiar en esa
+CA una sola vez.
+
+EN EL SERVIDOR (una vez)
+------------------------
+Doble clic en configurar-https-servidor.bat (pide administrador) y
+opcion 1. Hace todo solo:
+  - baja mkcert y Caddy a C:\VioletaHttps (Caddy verificado con su
+    SHA-512 oficial; sin internet, pon el .exe de mkcert y el zip de
+    Caddy junto al script),
+  - crea la CA en C:\VioletaHttps\ca y el certificado para 192.168.1.2,
+  - deja rootCA.pem en esta carpeta para las PCs,
+  - instala el servicio "VioletaHttps" (arranca solo con Windows) que
+    recibe https en el 443 y lo pasa sin tocar nada:
+        /VioletaSystem  -> Front en 127.0.0.1:8089
+        /api, /uploads  -> Back  en 127.0.0.1:8092
+  - abre el 443 en el firewall y prueba las dos rutas.
+Opcion 2: estado. Opcion 3: regenerar certificado. Opcion 4: quitarlo.
+Otros puertos o IP: configurar-https-servidor.bat -IP x.x.x.x -PuertoFront N -PuertoBack N
+
+NUNCA copiar C:\VioletaHttps\ca\rootCA-key.pem fuera del servidor.
+
+IP REAL DE CADA PC: el proxy manda X-Forwarded-For y el Back solo lo
+cree si la conexion viene del mismo servidor (trust proxy 'loopback').
+Si algun dia el proxy se pone en OTRA maquina, hay que cambiar esa
+linea de Back/models/server.js o todas las PCs saldran con la IP del
+proxy en la bitacora facial.
+
+EL FRONT: environment.prod.ts pide la API al mismo origen cuando entra
+por https (https://192.168.1.2/api) y al 8092 cuando entra por http.
+Hay que compilar e instalar el Front con ese cambio.
+
+EN CADA PC
+----------
+1. Copiar esta carpeta "https" completa (con rootCA.pem adentro).
+2. Doble clic en instalar-ca-violeta.bat (pide administrador).
+3. Cerrar y abrir el navegador, entrar a https://192.168.1.2
+
+Para varias PCs a la vez: poner la carpeta en un recurso compartido de
+red y correr el .bat desde cada PC, o mandarlo por Active Directory
+(directiva de grupo) si las PCs estan en dominio.
+
+Para quitarla: desinstalar-ca-violeta.bat
+
+DURACION
+--------
+- La CA dura 10 anios: no se reinstala en las PCs.
+- El certificado del servidor dura unos 2 anios. Cuando venza (o si
+  cambia la IP) se regenera SOLO en el servidor (mkcert 192.168.1.2) y
+  se reinicia el proxy. Las PCs no se tocan.
+
+IP REAL DE CADA PC (Bitacora Facial, analisis/039)
+-------------------------------------------------
+Con el proxy https delante del Back, el Back ya no ve la IP de cada PC
+sino la del proxy. Para que la Bitacora Facial (columna "Equipo (IP)") y
+la regla de "login fallido desde el mismo equipo" sigan funcionando:
+
+1. El proxy tiene que correr EN EL MISMO SERVIDOR que el Back. El Back
+   solo confia en el encabezado X-Forwarded-For cuando la conexion viene
+   del propio servidor (Back/models/server.js: trust proxy = 'loopback').
+2. El proxy tiene que mandar la IP original en X-Forwarded-For:
+   - Caddy: lo hace solo con "reverse_proxy localhost:<puerto>".
+   - nginx: proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+   - IIS (ARR): activar "Preserve client IP" en Application Request
+     Routing (agrega X-Forwarded-For).
+3. Prueba: entrar desde dos PCs, hacer un intento facial en cada una y
+   revisar en la Bitacora Facial que salgan IPs distintas (no 127.0.0.1).

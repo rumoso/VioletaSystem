@@ -4,6 +4,7 @@ const moment = require('moment');
 const { dbConnection } = require('../database/config');
 const { fn_validarComprobante, fn_gastarComprobante } = require('../helpers/faceTicket');
 const { fn_logExitoComprobante } = require('../helpers/faceBitacora');
+const { fn_imgPersona } = require('../helpers/facePersona');
 const { ID_ROL_EMPLEADO } = require('../helpers/constantes');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
 
@@ -588,6 +589,9 @@ const getEstadoTimecard = async(req, res = response) => {
                 bEsEmpleado: true,
                 idEmpleado: empleado.idEmpleado,
                 nombre: empleado.nombre,
+                // Foto de perfil o miniatura del Face ID (analisis/042): solo
+                // con el comprobante válido, nunca por id suelto.
+                imgPersona: await fn_imgPersona(idUser),
                 marcajesHoy: porTipo,
                 ultimoTipo: ultimoMarcaje?.tipo || null,
                 tiposValidos,
@@ -694,7 +698,7 @@ const insertMarcaje = async(req, res = response) => {
             return res.json({
                 status: 0,
                 message: "Ya habías registrado ese marcaje hace un momento.",
-                data: { bDuplicado: true, nombre: empleado.nombre }
+                data: { bDuplicado: true, nombre: empleado.nombre, imgPersona: await fn_imgPersona(idUser) }
             });
         }
 
@@ -730,7 +734,7 @@ const insertMarcaje = async(req, res = response) => {
         res.json({
             status: 0,
             message: "Marcaje registrado con éxito.",
-            data: { nombre: empleado.nombre, tipo, fechaHora: oGetDateNow }
+            data: { nombre: empleado.nombre, imgPersona: await fn_imgPersona(idUser), tipo, fechaHora: oGetDateNow }
         });
 
     } catch (error) {

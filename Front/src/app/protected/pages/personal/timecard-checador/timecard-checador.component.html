@@ -29,7 +29,8 @@
 
     <!-- CERRADA: ya marcó salida de jornada hoy -->
     <div *ngIf="estado === 'CERRADA'" class="tc-estado">
-      <mat-icon class="tc-icono-grande tc-icono-ok">check_circle</mat-icon>
+      <img *ngIf="imgPersona" class="tc-foto tc-foto-ok" [src]="imgPersona" alt="">
+      <mat-icon *ngIf="!imgPersona" class="tc-icono-grande tc-icono-ok">check_circle</mat-icon>
       <h2>Hola {{ nombre }}</h2>
       <p>Ya cerraste tu jornada de hoy.</p>
       <button mat-raised-button color="primary" (click)="fn_otroEmpleado()">
@@ -39,6 +40,7 @@
 
     <!-- OPCIONES -->
     <div *ngIf="estado === 'OPCIONES'" class="tc-estado">
+      <img *ngIf="imgPersona" class="tc-foto" [src]="imgPersona" alt="">
       <h2>Hola {{ nombre }}</h2>
       <p>¿Qué quieres marcar?</p>
 
@@ -63,7 +65,8 @@
 
     <!-- CONFIRMADO -->
     <div *ngIf="estado === 'CONFIRMADO'" class="tc-estado">
-      <mat-icon class="tc-icono-grande tc-icono-ok">check_circle</mat-icon>
+      <img *ngIf="imgPersona" class="tc-foto tc-foto-ok" [src]="imgPersona" alt="">
+      <mat-icon *ngIf="!imgPersona" class="tc-icono-grande tc-icono-ok">check_circle</mat-icon>
       <h2>Hola {{ nombre }}</h2>
       <p *ngIf="!bDuplicado">{{ etiquetas[tipoConfirmado] }} registrada, {{ horaConfirmada }}</p>
       <p *ngIf="bDuplicado">Ya habías registrado {{ etiquetas[tipoConfirmado] }} hace un momento.</p>

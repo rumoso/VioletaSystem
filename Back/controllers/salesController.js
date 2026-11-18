@@ -17,8 +17,17 @@ const {
     , fn_estaBloqueado
     , fn_puedeRegresarEstatus
     , fn_destinoRegresoValido
+    , fn_puedeReabrirGarantia
 } = require('../helpers/tallerEstatus');
+const {
+    MSG_VUELTA_ANTERIOR
+    , sqlDeVueltaActual
+    , fn_esDeVueltaAnterior
+    , fn_precioVueltasAnteriores
+    , fn_getVentanaVuelta
+} = require('../helpers/tallerVueltas');
 const { fn_recalcularUtilidadVenta } = require('../helpers/ventaUtilidad');
+const { fn_ajustarInventarioRenglon, fn_aplicarRefaccionesPendientes, fn_regresarRefaccionesTaller } = require('../helpers/tallerRefaccionesInventario');
 
 const insertSale = async(req, res) => {
 
@@ -347,6 +356,22 @@ const insertPayments = async(req, res) => {
 
     try{
 
+        // Un borrador de taller (analisis/041) no recibe abonos: todavía no
+        // es cotización ni pedido.
+        const aFolios = ( Array.isArray(paymentList) ? paymentList : [] )
+            .map(p => p && p.idRelation)
+            .filter(Boolean);
+
+        if (aFolios.length > 0) {
+            const [oBorrador] = await dbConnection.query(
+                `SELECT 1 AS ok FROM taller WHERE idSale IN (:aFolios) AND bInterno = 1 LIMIT 1`,
+                { replacements: { aFolios }, type: dbConnection.QueryTypes.SELECT }
+            );
+            if (oBorrador) {
+                return res.json({ status: 1, message: 'Primero crea la cotización o el pedido; todavía no se puede abonar.' });
+            }
+        }
+
         for( var i = 0; i < paymentList.length; i++){
 
             var OPayment = paymentList[i];
@@ -436,6 +461,14 @@ const insertPayments = async(req, res) => {
                     await fn_registrarComisionVentaSiPagada( idSaleTocada, idUserLogON );
                 } catch (comisionError) {
                     console.log('No se pudo generar la comisión de venta:', comisionError.message);
+                }
+
+                // Una orden rápida queda entregada al liquidarse su saldo.
+                // Va antes de la utilidad para que esta ya vea el destajo.
+                try {
+                    await _fn_entregarRapidaSiPagada( idSaleTocada, idUserLogON );
+                } catch (rapidaError) {
+                    console.log('No se pudo entregar la orden rápida al pagar:', rapidaError.message);
                 }
 
                 // Si la venta es un folio de taller, su utilidad cobrada
@@ -2514,6 +2547,7 @@ const getRepPagosWithPage = async(req, res = response) => {
         , idSale = ''
         , idPayment = ''
         , idCorteCaja = ''
+        , idSeller = 0
 
         , search = ''
         , limiter = 10
@@ -2529,6 +2563,10 @@ const getRepPagosWithPage = async(req, res = response) => {
     //const dbConnectionNEW = await createConexion();
 
     try{
+
+        // Vendedor de la venta: entra a la consulta como número, nunca como
+        // texto, para que no se pueda colar nada en el CALL.
+        const idSellerFiltro = Number( idSeller ) > 0 ? Number( idSeller ) : 0;
 
         // var OSQL_Sum = await dbConnection.query(`call getRepVentasSumByIdSaleType(
         //     ${idUserLogON}
@@ -2558,7 +2596,7 @@ const getRepPagosWithPage = async(req, res = response) => {
             , '${ idSale }'
             , '${ idPayment }'
             , '${ idCorteCaja }'
-
+            , ${ idSellerFiltro }
 
             , '${ search }'
             , ${ start }
@@ -2577,7 +2615,7 @@ const getRepPagosWithPage = async(req, res = response) => {
             , '${ idSale }'
             , '${ idPayment }'
             , '${ idCorteCaja }'
-
+            , ${ idSellerFiltro }
 
             , '${ search }'
             , ${ start }
@@ -2635,16 +2673,20 @@ const getRepPagosWithPage = async(req, res = response) => {
 // ── Recalcula precioTotal en `taller` y total en `sales` tras cada operación ─
 const _fn_recalcularTotalSaleTaller = async (idSale, idTaller) => {
     try {
+        // Solo los renglones de la vuelta actual, más lo que ya valen las
+        // vueltas cerradas de una garantía reabierta (analisis/034):
+        // precioTotal es lo que vale la venta del folio completo.
         const [totalResult] = await dbConnection.query(`
             SELECT ROUND(
-                  IFNULL((SELECT SUM(R.precio  * R.cantidad)  FROM taller_refacciones       R  WHERE R.idTaller  = :idTaller), 0)
-                + IFNULL((SELECT SUM(SE.precio * SE.cantidad) FROM taller_servicios_externos SE WHERE SE.idTaller = :idTaller), 0)
-                + IFNULL((SELECT SUM(MA.valorMetal)           FROM taller_metal_agranel      MA WHERE MA.idTaller = :idTaller), 0)
+                  IFNULL((SELECT SUM(R.precio  * R.cantidad)  FROM taller_refacciones       R  WHERE R.idTaller  = :idTaller AND ${ sqlDeVueltaActual('R') }), 0)
+                + IFNULL((SELECT SUM(SE.precio * SE.cantidad) FROM taller_servicios_externos SE WHERE SE.idTaller = :idTaller AND ${ sqlDeVueltaActual('SE') }), 0)
+                + IFNULL((SELECT SUM(MA.valorMetal)           FROM taller_metal_agranel      MA WHERE MA.idTaller = :idTaller AND ${ sqlDeVueltaActual('MA') }), 0)
                 + CASE
-                    WHEN (SELECT COUNT(*) FROM taller_mano_obra TMO WHERE TMO.idTaller = :idTaller) > 0
-                    THEN IFNULL((SELECT SUM(TMO2.precio) FROM taller_mano_obra TMO2 WHERE TMO2.idTaller = :idTaller), 0)
+                    WHEN (SELECT COUNT(*) FROM taller_mano_obra TMO WHERE TMO.idTaller = :idTaller AND ${ sqlDeVueltaActual('TMO') }) > 0
+                    THEN IFNULL((SELECT SUM(TMO2.precio) FROM taller_mano_obra TMO2 WHERE TMO2.idTaller = :idTaller AND ${ sqlDeVueltaActual('TMO2') }), 0)
                     ELSE IFNULL((SELECT manoObraPrecio FROM taller WHERE idTaller = :idTaller), 0)
                   END
+                + IFNULL((SELECT SUM(TV.precioTotal) FROM taller_vueltas TV WHERE TV.idTaller = :idTaller), 0)
             , 2) AS nuevoTotal
         `, { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT });
 
@@ -2665,56 +2707,153 @@ const _fn_recalcularTotalSaleTaller = async (idSale, idTaller) => {
     }
 };
 
+// Refacciones con inventario (analisis/033): el renglón y su movimiento
+// de inventario van en la misma transacción. Antes esto eran dos SPs
+// (`insertUpdateTallerRefacciones` / `deleteRefaccionTaller`) que no
+// tocaban el inventario; ya no se usan.
+const _COLUMNAS_LOG_REFACCION = `idRefaccion, createDate, idTaller, idSale, idProduct, descripcion,
+                cantidad, costo, precio, bAfectoInventario, idCreateUser`;
+
+const _fn_logRefaccion = async(idRefaccion, sTipoLog, oGetDateNow, idUserLogON, transaction) => {
+    await dbConnection.query(
+        `INSERT INTO taller_refacciones_log ( ${ _COLUMNAS_LOG_REFACCION }, tipoLog, logDate, idCreateUserLog )
+         SELECT ${ _COLUMNAS_LOG_REFACCION }, :sTipoLog, :oGetDateNow, :idUserLogON
+         FROM taller_refacciones
+         WHERE idRefaccion = :idRefaccion`,
+        { replacements: { idRefaccion, sTipoLog, oGetDateNow, idUserLogON }, type: dbConnection.QueryTypes.INSERT, transaction }
+    );
+};
+
 const addRefaccionTaller = async(req, res) => {
 
-    var {
+    const {
         idTaller,
         idSale,
-        refaccion,
-        idUserLogON,
-        idSucursalLogON
+        refaccion = {},
+        idUserLogON
     } = req.body;
-    console.log(req.body)
 
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
 
-    var bOK = false;
+    if (!( ( idSale && String(idSale).length > 0 ) && Number(idTaller) > 0 )) {
+        return res.json({ status: 1, message: 'Faltan los datos del taller.' });
+    }
+
+    const idRefaccion = Number(refaccion.idRefaccion) || 0;
+    const idProduct = Number(refaccion.idProduct) || 0;
+    const descripcion = String(refaccion.productDesc || '').substring(0, 500);
+    const cantidad = Math.round((parseFloat(refaccion.cantidad) || 0) * 100) / 100;
+    const costo = parseFloat(refaccion.costo) || 0;
+    const precio = parseFloat(refaccion.precio) || 0;
+
+    if (cantidad <= 0) {
+        return res.json({ status: 1, message: 'La cantidad debe ser mayor a 0.' });
+    }
+
+    const transaction = await dbConnection.transaction();
 
     try {
 
-        // Ahora insertar la refacción como detalle de la venta
-        if ( ( idSale.length > 0 || idSale > 0 ) && idTaller > 0) {
+        const [oTaller] = await dbConnection.query(
+            `SELECT idTaller, idSale, idTallerStatus FROM taller WHERE idTaller = :idTaller FOR UPDATE`,
+            { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
 
-            var idRefaccion = refaccion.idRefaccion || 0;
-            var idProduct = refaccion.idProduct || 0;
-            var productDesc = refaccion.productDesc || '';
-            var cantidad = refaccion.cantidad || 1;
-            var precio = refaccion.precio || 0;
-            var costo = refaccion.costo || 0;
-            var tipoRefaccion = refaccion.tipo || 'porDefinir';
-
-            var OSQL_InsertRefaccion = await dbConnection.query(`call insertUpdateTallerRefacciones(
-                ${ idRefaccion }
-                , '${ oGetDateNow }'
-                , ${ idTaller }
-                , '${ idSale }'
-                , ${ idProduct }
-                , '${ productDesc }'
-                , '${ cantidad }'
-                , '${ costo }'
-                , '${ precio }'
-                , ${ idUserLogON }
-            )`);
-
-            if (OSQL_InsertRefaccion[0].out_id > 0) {
-                await _fn_recalcularTotalSaleTaller(idSale, idTaller);
-                res.json({ status: 0, message: OSQL_InsertRefaccion[0].message });
-            } else {
-                res.json({ status: 1, message: OSQL_InsertRefaccion[0].message });
-            }
+        if (!oTaller) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se encontró el taller.' });
         }
 
+        // El renglón que se modifica: el que mandan, o el del mismo
+        // producto si ya está en el folio (agregarlo otra vez sustituye
+        // la cantidad, como siempre). Una "Por definir" no sustituye a
+        // otra: antes el SP borraba todas las del folio al agregar una.
+        let oAntes = null;
+
+        if (idRefaccion > 0) {
+            [oAntes] = await dbConnection.query(
+                `SELECT idRefaccion, idProduct, cantidad, bAfectoInventario
+                 FROM taller_refacciones WHERE idRefaccion = :idRefaccion AND idTaller = :idTaller FOR UPDATE`,
+                { replacements: { idRefaccion, idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+            );
+
+            if (!oAntes) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: 'La refacción ya no existe en el folio.' });
+            }
+
+            if (await fn_esDeVueltaAnterior('taller_refacciones', idRefaccion, transaction)) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+            }
+        } else if (idProduct > 0) {
+            // Solo un renglón de esta vuelta (analisis/034): el mismo
+            // producto en una vuelta anterior ya está en la pieza.
+            [oAntes] = await dbConnection.query(
+                `SELECT R.idRefaccion, R.idProduct, R.cantidad, R.bAfectoInventario
+                 FROM taller_refacciones AS R
+                 WHERE R.idTaller = :idTaller AND R.idProduct = :idProduct AND ${ sqlDeVueltaActual('R') }
+                 ORDER BY R.idRefaccion LIMIT 1 FOR UPDATE`,
+                { replacements: { idTaller, idProduct }, type: dbConnection.QueryTypes.SELECT, transaction }
+            );
+        }
+
+        // En Cotización solo se valida: las piezas salen al pasar a Pedido.
+        const oAjuste = await fn_ajustarInventarioRenglon({
+            oAntes: oAntes || null,
+            oDespues: { idProduct, cantidad },
+            bMueveInventario: Number(oTaller.idTallerStatus) !== EST_TALLER.COTIZACION,
+            idSale: oTaller.idSale,
+            sMotivoRegreso: 'se cambió la refacción',
+            oGetDateNow,
+            idUser: idUserLogON,
+            transaction
+        });
+
+        if (!oAjuste.bOK) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: oAjuste.message });
+        }
+
+        if (oAntes) {
+
+            await _fn_logRefaccion(oAntes.idRefaccion, 'UPDATE', oGetDateNow, idUserLogON, transaction);
+
+            await dbConnection.query(
+                `UPDATE taller_refacciones
+                 SET idProduct = :idProduct, descripcion = :descripcion, cantidad = :cantidad,
+                     costo = :costo, precio = :precio, bAfectoInventario = :bAfectoInventario
+                 WHERE idRefaccion = :idRefaccion`,
+                {
+                    replacements: { idProduct, descripcion, cantidad, costo, precio, bAfectoInventario: oAjuste.bAfectoInventario, idRefaccion: oAntes.idRefaccion },
+                    type: dbConnection.QueryTypes.UPDATE, transaction
+                }
+            );
+
+        } else {
+
+            await dbConnection.query(
+                `INSERT INTO taller_refacciones
+                    ( createDate, idTaller, idSale, idProduct, descripcion, cantidad, costo, precio, bAfectoInventario, idCreateUser )
+                 VALUES ( :oGetDateNow, :idTaller, :idSale, :idProduct, :descripcion, :cantidad, :costo, :precio, :bAfectoInventario, :idUserLogON )`,
+                {
+                    replacements: { oGetDateNow, idTaller, idSale: oTaller.idSale, idProduct, descripcion, cantidad, costo, precio, bAfectoInventario: oAjuste.bAfectoInventario, idUserLogON },
+                    type: dbConnection.QueryTypes.INSERT, transaction
+                }
+            );
+
+        }
+
+        await transaction.commit();
+
+        await _fn_recalcularTotalSaleTaller(oTaller.idSale, idTaller);
+
+        res.json({ status: 0, message: 'Refacción guardada.' });
+
     } catch (error) {
+
+        await transaction.rollback();
+
         res.json({
             status: 2,
             message: "Sucedió un error inesperado",
@@ -2728,36 +2867,68 @@ const deleteRefaccionTaller = async(req, res = response) => {
 
     const {
         idRefaccion,
-        idUserLogON,
-        idSucursalLogON
+        idUserLogON
     } = req.body;
+
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+
+    const transaction = await dbConnection.transaction();
 
     try {
 
-        const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
-
-        const oRefInfo = await dbConnection.query(
-            `SELECT idTaller, idSale FROM taller_refacciones WHERE idRefaccion = :idRefaccion LIMIT 1`,
-            { replacements: { idRefaccion }, type: dbConnection.QueryTypes.SELECT }
+        const [oRef] = await dbConnection.query(
+            `SELECT R.idRefaccion, R.idTaller, R.idProduct, R.cantidad, R.bAfectoInventario, T.idSale
+             FROM taller_refacciones AS R
+             INNER JOIN taller AS T ON T.idTaller = R.idTaller
+             WHERE R.idRefaccion = :idRefaccion
+             FOR UPDATE`,
+            { replacements: { idRefaccion }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
-        var OSQL = await dbConnection.query(`call deleteRefaccionTaller(
-            ${ idRefaccion }
-            , '${ oGetDateNow }'
-            , ${ idUserLogON }
-        )`);
-        console.log(OSQL)
-
-        if (OSQL[0].out_id > 0 && oRefInfo.length > 0) {
-            await _fn_recalcularTotalSaleTaller(oRefInfo[0].idSale, oRefInfo[0].idTaller);
+        if (!oRef) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se pudo eliminar' });
         }
 
+        if (await fn_esDeVueltaAnterior('taller_refacciones', oRef.idRefaccion, transaction)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+        }
+
+        // Regresa sus piezas solo si las había sacado.
+        await fn_ajustarInventarioRenglon({
+            oAntes: oRef,
+            oDespues: null,
+            bMueveInventario: true,
+            idSale: oRef.idSale,
+            sMotivoRegreso: 'se quitó la refacción',
+            oGetDateNow,
+            idUser: idUserLogON,
+            transaction
+        });
+
+        await _fn_logRefaccion(oRef.idRefaccion, 'DELETE', oGetDateNow, idUserLogON, transaction);
+
+        await dbConnection.query(
+            `DELETE FROM taller_refacciones WHERE idRefaccion = :idRefaccion`,
+            { replacements: { idRefaccion: oRef.idRefaccion }, type: dbConnection.QueryTypes.DELETE, transaction }
+        );
+
+        await transaction.commit();
+
+        await _fn_recalcularTotalSaleTaller(oRef.idSale, oRef.idTaller);
+
         res.json({
-            status: OSQL[0].out_id > 0 ? 0 : 1,
-            message: OSQL[0].message
+            status: 0,
+            message: Number(oRef.bAfectoInventario) === 1
+                ? 'Eliminado correctamente: las piezas regresaron al inventario.'
+                : 'Eliminado correctamente'
         });
 
     } catch (error) {
+
+        await transaction.rollback();
+
         res.json({
             status: 2,
             message: "Sucedió un error inesperado",
@@ -2793,6 +2964,10 @@ const addServicioExternoTaller = async(req, res) => {
             var cantidad = servicioExterno.cantidad || 1;
             var precio = servicioExterno.precio || 0;
             var costo = servicioExterno.costo || 0;
+
+            if (await fn_esDeVueltaAnterior('taller_servicios_externos', idServicioExternoDetalle)) {
+                return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+            }
 
             var OSQL_InsertServicioExterno = await dbConnection.query(`call insertUpdateTallerServiciosExternos(
                 ${ idServicioExternoDetalle }
@@ -2834,6 +3009,10 @@ const deleteServicioExternoTaller = async(req, res = response) => {
     try {
 
         const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+
+        if (await fn_esDeVueltaAnterior('taller_servicios_externos', idServicioExternoDetalle)) {
+            return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+        }
 
         const oServInfo = await dbConnection.query(
             `SELECT idTaller, idSale FROM taller_servicios_externos WHERE idServicioExternoDetalle = :idServicioExternoDetalle LIMIT 1`,
@@ -2897,76 +3076,16 @@ const saveTallerHeader = async(req, res) => {
 
     try {
 
-        if (!idSale || idSale.toString().trim().length === 0) {
+        // Un taller ya no nace por aquí (analisis/041): nace como borrador
+        // con `crearTallerInterno` y se vuelve folio real con
+        // `convertirTallerInterno`. Este endpoint solo actualiza el
+        // encabezado de un folio que ya existe.
+        if (!idSale || idSale.toString().trim().length === 0 || !(Number(idTaller) > 0)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se encontró el taller.' });
+        }
 
-            // ── INSERT: generar folio y crear taller nuevo ──────────────────────
-
-            // 1. Obtener siguiente ID secuencial (idSaleType = 6 = Cotización)
-            await dbConnection.query(
-                `CALL getIDs_BySucursal(:idUserC, :idSucursal, 6, @idSaleNew)`,
-                { replacements: { idUserC: idUserLogON, idSucursal: idSucursalLogON }, type: dbConnection.QueryTypes.RAW }
-            );
-            const [seqResult] = await dbConnection.query(
-                `SELECT @idSaleNew AS idSaleNew`,
-                { type: dbConnection.QueryTypes.SELECT }
-            );
-            const idSaleNew = seqResult.idSaleNew;
-
-            // 2. Obtener prefijo del folio desde sales_type (ej: 'Cot1-')
-            const [sigResult] = await dbConnection.query(
-                `SELECT CONCAT(sig, :idSucursal, '-') AS sig FROM sales_type WHERE idSaleType = 6 LIMIT 1`,
-                { replacements: { idSucursal: idSucursalLogON }, type: dbConnection.QueryTypes.SELECT }
-            );
-            const sig = sigResult?.sig || 'V';
-
-            // 3. Folio resultante: 'Cot1-000123'
-            idSale = `${sig}${idSaleNew}`;
-
-            // 4. INSERT en sales
-            await dbConnection.query(
-                `INSERT INTO sales (idSale, createDate, idSucursal, idSeller_idUser, idCustomer, idSaleType, active)
-                 VALUES (:idSale, :createDate, :idSucursal, :idSeller_idUser, :idCustomer, 5, 1)`,
-                {
-                    replacements: {
-                        idSale,
-                        createDate:      oGetDateNow,
-                        idSucursal:      idSucursalLogON,
-                        idSeller_idUser: idSeller_idUser,
-                        idCustomer:      idCustomer
-                    },
-                    type: dbConnection.QueryTypes.INSERT,
-                    transaction
-                }
-            );
-
-            // 5. INSERT en taller (idTallerStatus = 1 = Cotización)
-            await dbConnection.query(
-                `INSERT INTO taller (idSale, createDate, descripcion, fechaIngreso, fechaPrometida, fechaEntrega, idCustomer, idSucursal, idSeller_idUser, active, idTallerStatus, idCotizacion, bRapida)
-                 VALUES (:idSale, :createDate, :descripcion, :fechaIngreso, :fechaPrometida, NULL, :idCustomer, :idSucursal, :idSeller_idUser, 1, 1, :idSale, :bRapida)`,
-                {
-                    replacements: {
-                        idSale,
-                        createDate:      oGetDateNow,
-                        descripcion:     descripcion,
-                        fechaIngreso:    fIngreso,
-                        fechaPrometida:  fPrometida,
-                        idCustomer:      idCustomer,
-                        idSucursal:      idSucursalLogON,
-                        idSeller_idUser: idSeller_idUser,
-                        bRapida:         bRapida ? 1 : 0
-                    },
-                    type: dbConnection.QueryTypes.INSERT,
-                    transaction
-                }
-            );
-
-            const [tallerRow] = await dbConnection.query(
-                `SELECT LAST_INSERT_ID() AS idTaller`,
-                { type: dbConnection.QueryTypes.SELECT, transaction }
-            );
-            idTaller = tallerRow.idTaller;
-
-        } else {
+        {
 
             // ── UPDATE: modificar encabezado existente ──────────────────────────
 
@@ -3044,7 +3163,11 @@ const saveTallerHeader = async(req, res) => {
                     return res.json({ status: 1, message: 'El precio de la garantía no es válido.' });
                 }
 
-                sPrecio = `, precioTotal = ${ Math.round( nPrecio * 100 ) / 100 }`;
+                // Se captura el precio de la vuelta actual; el folio vale
+                // además lo de sus vueltas cerradas (analisis/034).
+                const nAnteriores = await fn_precioVueltasAnteriores( idTaller, transaction );
+
+                sPrecio = `, precioTotal = ${ Math.round( ( nPrecio + nAnteriores ) * 100 ) / 100 }`;
 
             }
 
@@ -3138,6 +3261,16 @@ const updateTallerStatus = async(req, res) => {
 
         const bEsRapida = Number( tallerInfo.bRapida ) === 1;
 
+        // Una rápida ya no se entrega a mano: queda entregada cuando el
+        // cajero cobra todo su saldo (insertPayments).
+        if (bEsRapida && idTallerStatus === EST_TALLER.ENTREGADO) {
+            await transaction.rollback();
+            return res.json({
+                status: 1,
+                message: 'La orden rápida se marca como entregada al liquidar su saldo en caja.'
+            });
+        }
+
         if (!fn_transicionValida(tallerInfo.idTallerStatus, idTallerStatus, bEsRapida)) {
             await transaction.rollback();
             return res.json({
@@ -3162,94 +3295,36 @@ const updateTallerStatus = async(req, res) => {
         // folio TALLR del tipo 7 y un taller normal el TALL del 5
         // (analisis/031).
         if (idTallerStatus === 2) {
-            // Tipo solo para la serie del folio.
-            var idSaleTypeID = bEsRapida ? 7 : 5;
-            if (!tallerInfo) {
+
+            // El camino a Pedido es el mismo que usa el borrador interno
+            // al crear el pedido directo (analisis/041).
+            const oPedido = await _fn_pasarAPedido({
+                idTaller,
+                oldIdSale: tallerInfo.idSale,
+                idSucursal: tallerInfo.idSucursal,
+                bEsRapida,
+                oGetDateNow,
+                idUserLogON,
+                transaction
+            });
+
+            if (!oPedido.bOK) {
                 await transaction.rollback();
-                return res.json({ status: 1, message: 'No se encontró el taller.' });
-            }
-            const oldIdSale = tallerInfo.idSale;
-            const idSucursal = tallerInfo.idSucursal;
-
-            // Rastro de quién generó la rápida. Va firmada de entrada:
-            // nadie tiene que autorizarla, y una firma pendiente dejaría
-            // el folio en solo lectura, sin poder capturarle mano de obra
-            // ni refacciones.
-            if (bEsRapida) {
-                await _fn_firmarRapida(idTaller, idTallerStatus, idUserLogON, oGetDateNow, 'Orden rápida: folio generado', transaction);
+                return res.json({ status: 1, message: oPedido.message });
             }
 
-            await dbConnection.query(
-                `CALL getIDs_BySucursal(:idUserC, :idSucursal, :idSaleTypeID, @idSaleNew)`,
-                { replacements: { idUserC: idUserLogON, idSucursal, idSaleTypeID }, type: dbConnection.QueryTypes.RAW }
-            );
-            const [seqResult] = await dbConnection.query(
-                `SELECT @idSaleNew AS idSaleNew`,
-                { type: dbConnection.QueryTypes.SELECT }
-            );
-            const idSaleSeq = seqResult.idSaleNew;
-
-            const [sigResult] = await dbConnection.query(
-                `SELECT CONCAT(sig, :idSucursal, '-') AS sig FROM sales_type WHERE idSaleType = :idSaleTypeID LIMIT 1`,
-                { replacements: { idSucursal, idSaleTypeID }, type: dbConnection.QueryTypes.SELECT }
-            );
-            const sig = sigResult?.sig || 'T';
-            newIdSale = `${sig}${idSaleSeq}`;
-
-            await dbConnection.query(`SET FOREIGN_KEY_CHECKS = 0`, { transaction, type: dbConnection.QueryTypes.RAW });
-            await dbConnection.query(
-                // La nota venía como cotización (6) y al generar el folio
-                // pasa a ser taller. Se guarda **5 siempre**, también en
-                // las rápidas: el 7 solo da la serie TALLR. Todo el
-                // sistema reconoce un folio de taller por `idSaleType = 5`
-                // — el cobro, la consulta de ventas, el panel del director
-                // y los reportes — y las garantías hacen exactamente lo
-                // mismo con su 8. Lo que distingue a una rápida es
-                // `taller.bRapida`, no el tipo de venta.
-                `UPDATE sales SET idSale = :newIdSale, idSaleType = 5 WHERE idSale = :oldIdSale`,
-                { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
-            );
-            await dbConnection.query(
-                `UPDATE taller SET idSale = :newIdSale WHERE idTaller = :idTaller`,
-                { replacements: { newIdSale, idTaller }, type: dbConnection.QueryTypes.UPDATE, transaction }
-            );
-            await dbConnection.query(
-                `UPDATE taller_refacciones SET idSale = :newIdSale WHERE idSale = :oldIdSale`,
-                { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
-            );
-            await dbConnection.query(
-                `UPDATE taller_servicios_externos SET idSale = :newIdSale WHERE idSale = :oldIdSale`,
-                { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
-            );
-            await dbConnection.query(
-                `UPDATE taller_mano_obra SET idSale = :newIdSale WHERE idSale = :oldIdSale`,
-                { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
-            );
-            await dbConnection.query(
-                `UPDATE taller_metal_agranel SET idSale = :newIdSale WHERE idSale = :oldIdSale`,
-                { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
-            );
-            await dbConnection.query(
-                `UPDATE taller_metal_cliente SET idSale = :newIdSale WHERE idSale = :oldIdSale`,
-                { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
-            );
-            await dbConnection.query(
-                `UPDATE taller_metal_final SET idSale = :newIdSale WHERE idSale = :oldIdSale`,
-                { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
-            );
-            await dbConnection.query(
-                `UPDATE payments SET idRelation = :newIdSale WHERE idRelation = :oldIdSale`,
-                { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
-            );
-            await dbConnection.query(`SET FOREIGN_KEY_CHECKS = 1`, { transaction, type: dbConnection.QueryTypes.RAW });
+            newIdSale = oPedido.newIdSale;
         }
 
         // Status 3 (Asignado): validar que el taller tenga al menos un técnico
         if (idTallerStatus === 3) {
+            // De esta vuelta: en una garantía reabierta los técnicos de la
+            // vuelta anterior ya no cuentan (analisis/034).
             const [tecnico] = await dbConnection.query(`
                 SELECT 1 AS ok
-                FROM taller_mano_obra
-                WHERE idTaller = :idTaller
+                FROM taller_mano_obra AS TMO
+                WHERE TMO.idTaller = :idTaller
+                  AND ${ sqlDeVueltaActual('TMO') }
                 LIMIT 1
             `, {
                 replacements: { idTaller },
@@ -3265,41 +3340,8 @@ const updateTallerStatus = async(req, res) => {
                 });
             }
 
-            // Validar (SIN mover) que la sucursal cubra el fino del metal del
-            // folio: el movimiento real se hace cuando el técnico ACEPTA la
-            // asignación (firma del status 3). Si ya se movió antes
-            // (re-asignación), no se vuelve a exigir.
-            const [yaMovido] = await dbConnection.query(
-                `SELECT 1 AS ok FROM metal_inventario_track WHERE idTaller = :idTaller AND tipoMovimiento = 'ASIGNACION' LIMIT 1`,
-                { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
-            );
-
-            if (!yaMovido) {
-                const [necesario] = await dbConnection.query(`
-                    SELECT
-                        IFNULL( SUM( CASE WHEN tipo = 'oro' THEN ROUND( gramos * kilates / 24, 2 ) ELSE 0 END ), 0 ) AS finoOro,
-                        IFNULL( SUM( CASE WHEN tipo = 'plata' THEN ROUND( gramos * kilates / 1000, 2 ) ELSE 0 END ), 0 ) AS finoPlata
-                    FROM taller_metal_agranel WHERE idTaller = :idTaller`,
-                    { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
-                );
-
-                const finoOroNecesario = parseFloat(necesario.finoOro) || 0;
-                const finoPlataNecesario = parseFloat(necesario.finoPlata) || 0;
-                const finoOroDisponible = await _fn_getSaldoFinoSucursal('oro', tallerInfo.idSucursal, transaction);
-                const finoPlataDisponible = await _fn_getSaldoFinoSucursal('plata', tallerInfo.idSucursal, transaction);
-
-                if (finoOroDisponible < finoOroNecesario || finoPlataDisponible < finoPlataNecesario) {
-                    await transaction.rollback();
-                    let msg = 'No se puede asignar: inventario de la sucursal insuficiente. ';
-                    if (finoOroDisponible < finoOroNecesario) {
-                        msg += `Oro fino: necesita ${ finoOroNecesario } g y hay ${ finoOroDisponible } g. `;
-                    }
-                    if (finoPlataDisponible < finoPlataNecesario) {
-                        msg += `Plata fina: necesita ${ finoPlataNecesario } g y hay ${ finoPlataDisponible } g.`;
-                    }
-                    return res.json({ status: 1, message: msg });
-                }
-            }
+            // Asignar ya no mueve metal ni se frena por el fino de la
+            // sucursal (analisis/044): la pantalla solo lo advierte.
         }
 
         // Status 4 (Finalizado/Mostrador): descontar el metal final del inventario del técnico
@@ -3340,45 +3382,19 @@ const updateTallerStatus = async(req, res) => {
         // no se cobran). Un taller normal se comporta igual que antes.
         const bEsGarantiaFolio = !!( tallerInfo && tallerInfo.idTallerOrigen );
 
-        if (idTallerStatus === 2 || ( bEsGarantiaFolio && idTallerStatus === 4 ) || ( bEsRapida && idTallerStatus === 5 )) {
+        if (idTallerStatus === 2 || ( bEsGarantiaFolio && idTallerStatus === 4 )) {
+            // La pantalla manda el precio de la vuelta que se captura; el
+            // folio vale además lo de sus vueltas cerradas (analisis/034).
+            const nAnteriores = bEsGarantiaFolio ? await fn_precioVueltasAnteriores(idTaller, transaction) : 0;
             updateQuery += `, precioTotal = :precioTotal`;
-            oUpdateRepl.precioTotal = precioTotal;
+            oUpdateRepl.precioTotal = Math.round( ( ( Number(precioTotal) || 0 ) + nAnteriores ) * 100 ) / 100;
         }
         
         // Actualizar fechaEntrega cuando se pasa a status 5 — y, ya que
         // el taller vive en `sales` (analisis de entrega de apartados),
-        // reflejar ahí también quién y cuándo se entregó. idSale puede
-        // haber cambiado arriba (taller rápida, status 1 -> 5): usar
-        // siempre el folio vigente (newIdSale si se generó uno nuevo).
-        // Una rápida no pasa por Mostrador, que es donde un taller normal
-        // descuenta el metal final del técnico y genera el destajo. En una
-        // rápida ese momento es la ENTREGA: el trabajo ya se hizo
-        // (analisis/031). Lo que no entra aquí es la comisión del
-        // vendedor, que va cuando el folio se paga, igual que en un taller
-        // normal.
-        if (idTallerStatus === 5 && bEsRapida) {
-            // Rastro de quién la entregó: la rápida se entrega sin
-            // autorización, pero tiene que quedar registrado.
-            await _fn_firmarRapida(idTaller, idTallerStatus, idUserLogON, oGetDateNow, 'Orden rápida: entregada en mostrador', transaction);
-
-            const OSQL_MetalRapida = await dbConnection.query(
-                `CALL entregarMetalFinalByTaller(:oGetDateNow, :idTaller, :idUserLogON)`,
-                { replacements: { oGetDateNow, idTaller, idUserLogON }, type: dbConnection.QueryTypes.RAW, transaction }
-            );
-
-            // out_id 0 con "no tiene metal final" no es un error: la mayoría
-            // de las rápidas no llevan metal.
-            if (OSQL_MetalRapida[0].out_id == 0 && !/no tiene metal final/i.test(OSQL_MetalRapida[0].message || '')) {
-                await transaction.rollback();
-                return res.json({ status: 1, message: OSQL_MetalRapida[0].message });
-            }
-
-            // Destajo de cada técnico con mano de obra en el folio, en la
-            // misma transacción que la entrega: o pasan juntos, o no pasa
-            // ninguno.
-            await fn_registrarDestajoByTaller(idTaller, oGetDateNow, idUserLogON, transaction);
-        }
-
+        // reflejar ahí también quién y cuándo se entregó. Una rápida no
+        // pasa por aquí: se entrega sola al liquidarse su saldo
+        // (_fn_entregarRapidaSiPagada).
         if (idTallerStatus === 5) {
             updateQuery += `, fechaEntrega = :fechaEntrega`;
             oUpdateRepl.fechaEntrega = oGetDateNow;
@@ -3395,6 +3411,16 @@ const updateTallerStatus = async(req, res) => {
         updateQuery += ` WHERE idTaller = :idTaller`;
 
         const oSQLUpdate = await dbConnection.query(updateQuery, { replacements: oUpdateRepl, transaction });
+
+        // La cotización se vuelve pedido: su metal del cliente entra a la
+        // sucursal, en el mismo commit que el folio (analisis/044).
+        if (idTallerStatus === EST_TALLER.PEDIDO) {
+            const oMetalCliente = await _fn_aplicarMetalClienteTaller(idTaller, oGetDateNow, idUserLogON, transaction);
+            if (!oMetalCliente.bOK) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: oMetalCliente.message });
+            }
+        }
 
         await transaction.commit();
 
@@ -3428,15 +3454,41 @@ const updateTallerStatus = async(req, res) => {
 
 };
 
+// Deja solo los renglones de una vuelta del folio (analisis/034). Los
+// SPs de consulta regresan todo el folio; la ventana se aplica aquí, por
+// id, para no comparar fechas en JS. Un folio sin reaperturas tiene una
+// sola vuelta y no se filtra nada.
+const _fn_filtrarPorVuelta = async (aFilas, sTabla, sColId, idTaller, oVentana) => {
+
+    if (!Array.isArray(aFilas) || aFilas.length === 0 || oVentana.iVueltaActual === 1) {
+        return aFilas;
+    }
+
+    const aIds = await dbConnection.query(
+        `SELECT ${ sColId } AS id FROM ${ sTabla }
+         WHERE idTaller = :idTaller AND createDate >= :dInicio AND createDate < :dFin`,
+        { replacements: { idTaller, dInicio: oVentana.dInicio, dFin: oVentana.dFin }, type: dbConnection.QueryTypes.SELECT }
+    );
+
+    const oIds = new Set(aIds.map(r => String(r.id)));
+
+    return aFilas.filter(f => oIds.has(String(f[ sColId ])));
+};
+
 const getTallerByID = async(req, res = response) => {
 
     const {
-        idTaller
+        idTaller,
+        // Vuelta que se quiere ver de una garantía reabierta
+        // (analisis/034). Sin ella, la actual.
+        iVuelta = 0
     } = req.body;
-  
+
     ////console.log(req.body)
 
     try{
+
+        const oVentana = await fn_getVentanaVuelta( idTaller, iVuelta );
 
         const oTaller = await dbConnection.query(`
             SELECT
@@ -3460,6 +3512,7 @@ const getTallerByID = async(req, res = response) => {
                 , T.idTallerStatus
                 , IFNULL( T.manoObraPrecio, 0) AS manoObraPrecio
                 , IFNULL( T.bRapida, 0) AS bRapida
+                , IFNULL( T.bInterno, 0) AS bInterno
                 -- Garantias (analisis/016): el folio NO lleva dentro el
                 -- taller de origen, asi que esta columna es la UNICA
                 -- fuente de la relacion. bEsGarantia se deriva de ella
@@ -3515,14 +3568,27 @@ const getTallerByID = async(req, res = response) => {
         }
         else{
 
-            var oRefacciones = await dbConnection.query(`call getTallerRefaccciones( '${ idTaller }' )`)
-            var oServiciosExternos = await dbConnection.query(`call getTallerServiciosExternos( '${ idTaller }' )`)
-            var oMetalesAgranel = await dbConnection.query(`call getTallerMetalesAgranel( '${ idTaller }' )`)
-            var oMetalesCliente = await dbConnection.query(`call getTallerMetalesCliente( '${ idTaller }' )`)
-            var oMetalesFinal = await dbConnection.query(`call getTallerMetalesFinal( '${ idTaller }' )`)
+            // Todo el detalle es de la vuelta que se ve (analisis/034).
+            const { dInicio, dFin } = oVentana;
+
+            var oRefacciones = await _fn_filtrarPorVuelta(
+                await dbConnection.query(`call getTallerRefaccciones( '${ idTaller }' )`),
+                'taller_refacciones', 'idRefaccion', idTaller, oVentana );
+            var oServiciosExternos = await _fn_filtrarPorVuelta(
+                await dbConnection.query(`call getTallerServiciosExternos( '${ idTaller }' )`),
+                'taller_servicios_externos', 'idServicioExternoDetalle', idTaller, oVentana );
+            var oMetalesAgranel = await _fn_filtrarPorVuelta(
+                await dbConnection.query(`call getTallerMetalesAgranel( '${ idTaller }' )`),
+                'taller_metal_agranel', 'idMetalAgranel', idTaller, oVentana );
+            var oMetalesCliente = await _fn_filtrarPorVuelta(
+                await dbConnection.query(`call getTallerMetalesCliente( '${ idTaller }' )`),
+                'taller_metal_cliente', 'idMetalCliente', idTaller, oVentana );
+            var oMetalesFinal = await _fn_filtrarPorVuelta(
+                await dbConnection.query(`call getTallerMetalesFinal( '${ idTaller }' )`),
+                'taller_metal_final', 'idMetalFinal', idTaller, oVentana );
 
             var oManoObra = await dbConnection.query(`
-            SELECT 
+            SELECT
                 tmo.idManoObra,
                 tmo.createDate,
                 tmo.idTaller,
@@ -3535,11 +3601,44 @@ const getTallerByID = async(req, res = response) => {
             FROM taller_mano_obra tmo
             LEFT JOIN users u ON tmo.idUserTecnico = u.idUser
             WHERE tmo.idTaller = :idTaller
+              AND tmo.createDate >= :dInicio AND tmo.createDate < :dFin
             ORDER BY tmo.createDate DESC
         `, {
-            replacements: { idTaller: idTaller },
+            replacements: { idTaller: idTaller, dInicio, dFin },
             type: dbConnection.QueryTypes.SELECT
         });
+
+            // Una vuelta cerrada se entregó: se ve como Entregado, en
+            // consulta, con el encabezado que tenía al reabrirse.
+            let oVueltaCerrada = null;
+
+            if (!oVentana.bActual) {
+
+                [oVueltaCerrada] = await dbConnection.query(`
+                    SELECT
+                        TV.iVuelta
+                        , IFNULL( TV.descripcion, '') AS descripcion
+                        , IFNULL( DATE_FORMAT( TV.fechaIngreso, '%Y-%m-%d'), '') AS fechaIngreso
+                        , IFNULL( DATE_FORMAT( TV.fechaPrometida, '%Y-%m-%d'), '') AS fechaPrometida
+                        , IFNULL( DATE_FORMAT( TV.fechaEntrega, '%Y-%m-%d %h:%i:%s %p'), '') AS fechaEntrega
+                        , IFNULL( TV.manoObraPrecio, 0) AS manoObraPrecio
+                        , ROUND( IFNULL( TV.precioTotal, 0), 2) AS precioTotal
+                        , DATE_FORMAT( TV.fechaReapertura, '%d-%m-%Y %h:%i %p') AS fechaReaperturaDesc
+                        , TV.motivoReapertura
+                        , IFNULL( UA.name, '') AS autorizaDesc
+                        , IFNULL( UE.name, '') AS entregaDesc
+                    FROM taller_vueltas AS TV
+                    LEFT JOIN users AS UA ON UA.idUser = TV.idUserAutoriza
+                    LEFT JOIN users AS UE ON UE.idUser = TV.idUserEntrega
+                    WHERE TV.idTaller = :idTaller AND TV.iVuelta = :iVuelta
+                    LIMIT 1
+                `, {
+                    replacements: { idTaller, iVuelta: oVentana.iVuelta },
+                    type: dbConnection.QueryTypes.SELECT
+                });
+            }
+
+            const idTallerStatusVista = oVueltaCerrada ? EST_TALLER.ENTREGADO : oTaller[0].idTallerStatus;
 
             var oFirmaStatus = await dbConnection.query(`
                 SELECT
@@ -3560,11 +3659,12 @@ const getTallerByID = async(req, res = response) => {
                 FROM taller_firmas_status AS TFS
                 LEFT JOIN users AS UF ON TFS.idUserFirma = UF.idUser
                 WHERE TFS.idTaller = :idTaller
-                AND TFS.idTallerStatus = ( SELECT idTallerStatus FROM taller WHERE idTaller = :idTaller )
+                AND TFS.idTallerStatus = :idTallerStatusVista
+                AND TFS.createDate >= :dInicio AND TFS.createDate < :dFin
                 ORDER BY TFS.idFirma DESC
                 LIMIT 1
             `, {
-                replacements: { idTaller },
+                replacements: { idTaller, idTallerStatusVista, dInicio, dFin },
                 type: dbConnection.QueryTypes.SELECT
             });
 
@@ -3604,11 +3704,86 @@ const getTallerByID = async(req, res = response) => {
                 INNER JOIN users AS U ON P.idSeller_idUser = U.idUser
                 WHERE P.active = 1
                   AND P.idRelation = :idSale
+                  AND P.createDate >= :dInicio AND P.createDate < :dFin
                 ORDER BY P.keyx DESC
             `, {
-                replacements: { idSale: idSaleForPayments },
+                replacements: { idSale: idSaleForPayments, dInicio, dFin },
                 type: dbConnection.QueryTypes.SELECT
             });
+
+            // ── Dinero de la vuelta (analisis/034) ──
+            // Cada vuelta muestra su precio, sus pagos y su saldo. Lo que
+            // quedó pendiente de las anteriores llega como saldo anterior.
+            // Por dentro la venta del folio suma todas las vueltas
+            // (taller.precioTotal), así que el saldo de la vuelta actual es
+            // siempre el saldo del folio: los pagos se validan igual que
+            // siempre y caen en la vuelta actual.
+            const [oPrecios] = await dbConnection.query(`
+                SELECT
+                    ROUND( IFNULL( SUM( CASE WHEN iVuelta < :iVuelta THEN precioTotal ELSE 0 END ), 0), 2) AS precioAntes
+                    , ROUND( IFNULL( SUM( precioTotal ), 0), 2) AS precioCerradas
+                FROM taller_vueltas WHERE idTaller = :idTaller
+            `, {
+                replacements: { idTaller, iVuelta: oVentana.iVuelta },
+                type: dbConnection.QueryTypes.SELECT
+            });
+
+            const [oPagado] = await dbConnection.query(`
+                SELECT
+                    ROUND( IFNULL( SUM( CASE WHEN P.createDate < :dInicio THEN P.pago ELSE 0 END ), 0), 2) AS pagadoAntes
+                    , ROUND( IFNULL( SUM( CASE WHEN P.createDate >= :dInicio AND P.createDate < :dFin THEN P.pago ELSE 0 END ), 0), 2) AS pagadoVuelta
+                FROM payments AS P
+                WHERE P.active = 1 AND P.relationType IN ('V','A') AND P.idRelation = :idSale
+            `, {
+                replacements: { idSale: idSaleForPayments, dInicio, dFin },
+                type: dbConnection.QueryTypes.SELECT
+            });
+
+            const _fn_r2 = (n) => Math.round( ( Number(n) || 0 ) * 100 ) / 100;
+
+            const nPrecioVuelta = oVueltaCerrada
+                ? _fn_r2( oVueltaCerrada.precioTotal )
+                : _fn_r2( oTaller[0].saleTotal - oPrecios.precioCerradas );
+            const nSaldoAnterior = _fn_r2( oPrecios.precioAntes - oPagado.pagadoAntes );
+            const nPagadoVuelta = _fn_r2( oPagado.pagadoVuelta );
+
+            const oVista = {
+                ...oTaller[0],
+                iVuelta: oVentana.iVuelta,
+                iVueltaActual: oVentana.iVueltaActual,
+                bVueltaAnterior: oVueltaCerrada ? 1 : 0,
+                idTallerStatus: idTallerStatusVista,
+                saleTotal: nPrecioVuelta,
+                pagado: nPagadoVuelta,
+                saldoAnterior: nSaldoAnterior,
+                pendingAmount: _fn_r2( nSaldoAnterior + nPrecioVuelta - nPagadoVuelta )
+            };
+
+            if (oVueltaCerrada) {
+                Object.assign(oVista, {
+                    descripcion: oVueltaCerrada.descripcion,
+                    fechaIngreso: oVueltaCerrada.fechaIngreso,
+                    fechaPrometida: oVueltaCerrada.fechaPrometida,
+                    fechaEntrega: oVueltaCerrada.fechaEntrega,
+                    manoObraPrecio: oVueltaCerrada.manoObraPrecio,
+                    // Cómo se cerró: la reapertura y quién la autorizó.
+                    fechaReaperturaDesc: oVueltaCerrada.fechaReaperturaDesc,
+                    motivoReapertura: oVueltaCerrada.motivoReapertura,
+                    autorizaReaperturaDesc: oVueltaCerrada.autorizaDesc,
+                    entregaDesc: oVueltaCerrada.entregaDesc
+                });
+            }
+
+            // Botones de vuelta: solo hay más de uno si el folio se reabrió.
+            const aVueltas = oVentana.iVueltaActual > 1
+                ? [
+                    ...( await dbConnection.query(`
+                        SELECT iVuelta, IFNULL( DATE_FORMAT( fechaEntrega, '%d-%m-%Y'), '') AS fechaEntregaDesc, 0 AS bActual
+                        FROM taller_vueltas WHERE idTaller = :idTaller ORDER BY iVuelta
+                    `, { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT }) ),
+                    { iVuelta: oVentana.iVueltaActual, fechaEntregaDesc: '', bActual: 1 }
+                  ]
+                : [];
 
             // Garantías levantadas sobre ESTE folio (analisis/016).
             // Es el otro lado de la relación: desde la garantía se ve su
@@ -3639,7 +3814,7 @@ const getTallerByID = async(req, res = response) => {
                 status: 0,
                 message: "Ejecutado correctamente.",
                 data: {
-                    oTaller: oTaller[0],
+                    oTaller: oVista,
                     refaccionesDetail: oRefacciones,
                     serviciosExternos: oServiciosExternos,
                     metalesAgranel: oMetalesAgranel,
@@ -3648,7 +3823,8 @@ const getTallerByID = async(req, res = response) => {
                     oManoObra: oManoObra,
                     oFirmaStatus: oFirmaStatus.length > 0 ? oFirmaStatus[0] : null,
                     oPagos: oPagos,
-                    oGarantias
+                    oGarantias,
+                    aVueltas
                 }
             });
     
@@ -3751,6 +3927,8 @@ const getTallerPaginado = async(req, res = response) => {
             INNER JOIN sucursalesconfig AS SC ON T.idSucursal = SC.idSucursal
             ${abonadoJoin}
             WHERE SC.idUser    = :idUserLogON
+              -- Los borradores internos no existen para el negocio (analisis/041).
+              AND T.bInterno = 0
               AND ( :idTallerStatus = 7 OR T.active = :activeFilter )
               AND ( :idSaleSearch IS NULL OR T.idSale LIKE :idSaleSearch )
               AND ( :dateStart = '' OR CAST(T.createDate AS DATE) BETWEEN CAST(:dateStart AS DATE) AND CAST(:dateEnd AS DATE) )
@@ -3844,6 +4022,7 @@ const getTallerPaginado = async(req, res = response) => {
                     FROM taller_firmas_status AS TFS
                     WHERE TFS.idTaller = T.idTaller
                       AND TFS.idTallerStatus = T.idTallerStatus
+                      AND ${ sqlDeVueltaActual('TFS') }
                     ORDER BY TFS.idFirma DESC
                     LIMIT 1
                 )                                            AS firmaStatus
@@ -3855,6 +4034,7 @@ const getTallerPaginado = async(req, res = response) => {
                     FROM taller_firmas_status AS TFS2
                     WHERE TFS2.idTaller = T.idTaller
                       AND TFS2.idTallerStatus = T.idTallerStatus
+                      AND ${ sqlDeVueltaActual('TFS2') }
                     ORDER BY TFS2.idFirma DESC
                     LIMIT 1
                 )                                            AS firmaDesc
@@ -3862,6 +4042,7 @@ const getTallerPaginado = async(req, res = response) => {
                     SELECT COUNT(*)
                     FROM taller_mano_obra AS TMO
                     WHERE TMO.idTaller = T.idTaller
+                      AND ${ sqlDeVueltaActual('TMO') }
                 )                                            AS totalTecnicos
             FROM taller AS T
             INNER JOIN taller_status_cat AS TSC ON T.idTallerStatus = TSC.idTallerStatus
@@ -3899,6 +4080,9 @@ const getTallerRefaccciones = async(req, res = response) => {
   
     try{
         var oRefacciones = await dbConnection.query(`call getTallerRefaccciones( '${ idTaller }' )`)
+
+        // Solo la vuelta actual (analisis/034)
+        oRefacciones = await _fn_filtrarPorVuelta( oRefacciones, 'taller_refacciones', 'idRefaccion', idTaller, await fn_getVentanaVuelta( idTaller ) );
         
         res.json({
             status: 0,
@@ -3924,6 +4108,9 @@ const getTallerServiciosExternos = async(req, res = response) => {
   
     try{
         var oServiciosExternos = await dbConnection.query(`call getTallerServiciosExternos( '${ idTaller }' )`)
+
+        // Solo la vuelta actual (analisis/034)
+        oServiciosExternos = await _fn_filtrarPorVuelta( oServiciosExternos, 'taller_servicios_externos', 'idServicioExternoDetalle', idTaller, await fn_getVentanaVuelta( idTaller ) );
         
         res.json({
             status: 0,
@@ -3981,21 +4168,219 @@ const cbxGetServiciosExternosCombo = async(req, res = response) => {
   
 };
 
-// Contexto de inventario de metal de un folio: estatus, sucursal y
-// técnico que recibe el metal (el primero de mano de obra, mismo
-// criterio que asignarMetalInventarioByTaller)
-const _fn_metalInventarioContext = async (idTaller, transaction) => {
-    const [row] = await dbConnection.query(`
-        SELECT T.idTallerStatus, T.idSucursal, T.idSale, T.idCustomer,
-            ( SELECT MO.idUserTecnico FROM taller_mano_obra AS MO
-              WHERE MO.idTaller = T.idTaller
-              ORDER BY MO.createDate ASC, MO.idManoObra ASC LIMIT 1 ) AS idUserTecnico,
-            EXISTS ( SELECT 1 FROM metal_inventario_track AS MT
-              WHERE MT.idTaller = T.idTaller AND MT.tipoMovimiento = 'ASIGNACION' ) AS bMetalMovido
-        FROM taller AS T WHERE T.idTaller = :idTaller LIMIT 1`,
+// ══════════════════════════════════════════════════════════════
+// METAL DE TALLER (analisis/044-metal-de-taller-sucursal-y-tecnico.md)
+//
+// - El metal del CLIENTE entra a la SUCURSAL, en fino, en cuanto el folio
+//   es taller o rápida (`METAL_CLIENTE`, cliente -> sucursal). Corregir o
+//   quitar un renglón saca lo anterior completo (`REVERSA_CLIENTE`,
+//   sucursal -> cliente) y mete lo nuevo: nunca la diferencia.
+// - El folio ya NO le da metal al técnico: asignar no mueve nada y "Poner
+//   metal" solo guarda el renglón. El técnico recibe metal por traspaso
+//   manual en Inventario de Metal.
+// - Lo que el técnico entrega en la pieza se captura en
+//   `taller_metal_final` y se le descuenta al aceptar el encargado (o al
+//   entregarse la rápida) con `entregarMetalFinalByTaller`.
+// ══════════════════════════════════════════════════════════════
+
+// Folio y dueños del metal. `bFolioReal`: ya es taller o rápida — ni
+// borrador, ni cotización, ni cancelado —, que es cuando su metal del
+// cliente vive en el inventario de la sucursal.
+const _fn_metalClienteContext = async (idTaller, transaction) => {
+    const [row] = await dbConnection.query(
+        `SELECT T.idTaller, T.idSale, T.idSucursal, T.idCustomer, T.idTallerStatus,
+                IFNULL( T.bInterno, 0) AS bInterno
+         FROM taller AS T WHERE T.idTaller = :idTaller LIMIT 1`,
         { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
     );
+
+    if (!row) {
+        return null;
+    }
+
+    const iEstatus = Number(row.idTallerStatus);
+
+    row.bFolioReal = Number(row.bInterno) !== 1
+        && iEstatus !== EST_TALLER.COTIZACION
+        && iEstatus !== EST_TALLER.CANCELADO;
+
     return row;
+};
+
+// "5 g de 14K" / "20 g de plata ley 925": el kilataje o la ley original
+// vive en la referencia del movimiento, porque el saldo de la sucursal
+// solo guarda fino.
+const _fn_descMetal = (tipo, gramos, kilates) =>
+    `${ Number(gramos) } g de ${ tipo === 'plata' ? `plata ley ${ Number(kilates) }` : `${ Number(kilates) }K` }`;
+
+// Metal del cliente que el folio tiene VIGENTE en la sucursal, por
+// producto y en centésimas de gramo: lo que entró menos lo que ya salió.
+// Solo la vuelta actual (analisis/034).
+const _fn_metalClienteVigente = async (idTaller, transaction) => {
+    const rows = await dbConnection.query(
+        `SELECT MT.idProduct,
+                ROUND( SUM( CASE WHEN MT.tipoDestino = 'SUCURSAL' THEN MT.gramos ELSE -MT.gramos END ) * 100 ) AS iCentesimas
+         FROM metal_inventario_track AS MT
+         WHERE MT.idTaller = :idTaller
+           AND MT.tipoMovimiento IN ('METAL_CLIENTE', 'REVERSA_CLIENTE')
+           AND ${ sqlDeVueltaActual('MT') }
+         GROUP BY MT.idProduct`,
+        { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    const oVigente = new Map();
+
+    for (const r of rows) {
+        oVigente.set(String(r.idProduct), Number(r.iCentesimas) || 0);
+    }
+
+    return oVigente;
+};
+
+// Entrada de UN renglón de metal del cliente a la sucursal.
+const _fn_entrarMetalCliente = async (ctx, oRenglon, oGetDateNow, idUserLogON, transaction) => {
+
+    const idProduct = await _fn_resolveMetalProduct(oRenglon.tipo, oRenglon.kilates, transaction);
+
+    if (!idProduct) {
+        return { bOK: false, message: 'No existe el producto de metal para ese kilataje/ley (ejecutar insert_productos_metal.sql).' };
+    }
+
+    await _fn_metalInventarioApply(oGetDateNow, 'METAL_CLIENTE',
+        'CLIENTE', ctx.idCustomer, 'SUCURSAL', ctx.idSucursal,
+        idProduct, oRenglon.gramos, ctx.idTaller, ctx.idSale,
+        `${ ctx.idSale }: ${ _fn_descMetal(oRenglon.tipo, oRenglon.gramos, oRenglon.kilates) } del cliente`,
+        idUserLogON, transaction);
+
+    return { bOK: true, message: '' };
+};
+
+// Salida de UN renglón (corrección o baja): el renglón completo, nunca
+// la diferencia. No se frena por el saldo de la sucursal: si ya le dio
+// ese oro a un técnico queda en negativo y se resuelve en Inventario de
+// Metal. Solo saca lo que el folio tiene vigente de ese metal: un renglón
+// que nunca entró (folio anterior a esta regla) no genera salida.
+const _fn_sacarMetalCliente = async (ctx, oRenglon, sMotivo, oGetDateNow, idUserLogON, transaction) => {
+
+    const idProduct = await _fn_resolveMetalProduct(oRenglon.tipo, oRenglon.kilates, transaction);
+
+    if (!idProduct) {
+        return;
+    }
+
+    const oVigente = await _fn_metalClienteVigente(ctx.idTaller, transaction);
+    const iRenglon = Math.round(parseFloat(oRenglon.gramos) * 100);
+
+    if (!(iRenglon > 0) || (oVigente.get(String(idProduct)) || 0) < iRenglon) {
+        return;
+    }
+
+    await _fn_metalInventarioApply(oGetDateNow, 'REVERSA_CLIENTE',
+        'SUCURSAL', ctx.idSucursal, 'CLIENTE', ctx.idCustomer,
+        idProduct, oRenglon.gramos, ctx.idTaller, ctx.idSale,
+        `${ ctx.idSale }: ${ sMotivo }, salen ${ _fn_descMetal(oRenglon.tipo, oRenglon.gramos, oRenglon.kilates) } del cliente`,
+        idUserLogON, transaction);
+};
+
+// El folio se vuelve taller o rápida: todo su metal del cliente entra a
+// la sucursal. Idempotente: si el folio ya tiene metal del cliente
+// vigente en esta vuelta no hace nada, y en borrador o cotización
+// tampoco. No hace COMMIT ni ROLLBACK: eso lo decide quien llama.
+// Devuelve { bOK, message, iMovimientos }.
+const _fn_aplicarMetalClienteTaller = async (idTaller, oGetDateNow, idUserLogON, transaction) => {
+
+    const ctx = await _fn_metalClienteContext(idTaller, transaction);
+
+    if (!ctx || !ctx.bFolioReal) {
+        return { bOK: true, message: '', iMovimientos: 0 };
+    }
+
+    const oVigente = await _fn_metalClienteVigente(idTaller, transaction);
+
+    if ([ ...oVigente.values() ].some(i => i > 0)) {
+        return { bOK: true, message: '', iMovimientos: 0 };
+    }
+
+    const aRenglones = await dbConnection.query(
+        `SELECT MC.tipo, MC.gramos, MC.kilates
+         FROM taller_metal_cliente AS MC
+         WHERE MC.idTaller = :idTaller AND ${ sqlDeVueltaActual('MC') }
+         ORDER BY MC.idMetalCliente`,
+        { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    let iMovimientos = 0;
+
+    for (const oRenglon of aRenglones) {
+
+        if (!(parseFloat(oRenglon.gramos) > 0)) {
+            continue;
+        }
+
+        const oEntrada = await _fn_entrarMetalCliente(ctx, oRenglon, oGetDateNow, idUserLogON, transaction);
+
+        if (!oEntrada.bOK) {
+            return { bOK: false, message: oEntrada.message, iMovimientos };
+        }
+
+        iMovimientos++;
+    }
+
+    return { bOK: true, message: '', iMovimientos };
+};
+
+// Fino que el folio necesita por "Poner metal" (metal de la empresa, de
+// la vuelta actual) contra el fino de su sucursal. Solo informa: asignar
+// ya no mueve metal ni se bloquea por esto.
+const _fn_getFinoPonerMetal = async (idTaller, transaction) => {
+
+    const [oTaller] = await dbConnection.query(
+        `SELECT idTaller, idSucursal, idTallerStatus FROM taller WHERE idTaller = :idTaller LIMIT 1`,
+        { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    if (!oTaller) {
+        return null;
+    }
+
+    const [oNecesario] = await dbConnection.query(
+        `SELECT
+            IFNULL( SUM( CASE WHEN MA.tipo = 'plata' THEN 0 ELSE ROUND( MA.gramos * MA.kilates / 24, 2 ) END ), 0 ) AS finoOro,
+            IFNULL( SUM( CASE WHEN MA.tipo = 'plata' THEN ROUND( MA.gramos * MA.kilates / 1000, 2 ) ELSE 0 END ), 0 ) AS finoPlata
+         FROM taller_metal_agranel AS MA
+         WHERE MA.idTaller = :idTaller AND ${ sqlDeVueltaActual('MA') }`,
+        { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    const fn_r2 = (n) => Math.round(( parseFloat(n) || 0 ) * 100) / 100;
+
+    const fn_metal = async (tipo, nNecesario) => {
+        const necesario = fn_r2(nNecesario);
+        const disponible = fn_r2(await _fn_getSaldoFinoSucursal(tipo, oTaller.idSucursal, transaction));
+        const faltante = necesario > disponible ? fn_r2(necesario - disponible) : 0;
+        return { necesario, disponible, faltante };
+    };
+
+    const oro = await fn_metal('oro', oNecesario.finoOro);
+    const plata = await fn_metal('plata', oNecesario.finoPlata);
+
+    const aFaltas = [];
+
+    if (oro.faltante > 0) {
+        aFaltas.push(`Oro fino: el folio necesita ${ oro.necesario } g y la sucursal tiene ${ oro.disponible } g (faltan ${ oro.faltante } g).`);
+    }
+    if (plata.faltante > 0) {
+        aFaltas.push(`Plata fina: el folio necesita ${ plata.necesario } g y la sucursal tiene ${ plata.disponible } g (faltan ${ plata.faltante } g).`);
+    }
+
+    return {
+        idTaller: oTaller.idTaller,
+        idSucursal: oTaller.idSucursal,
+        bAlcanza: aFaltas.length === 0,
+        oro,
+        plata,
+        mensaje: aFaltas.join(' ')
+    };
 };
 
 const _fn_resolveMetalProduct = async (tipo, kilates, transaction) => {
@@ -4036,9 +4421,34 @@ const _fn_metalInventarioApply = async (oGetDateNow, tipoMovimiento, tipoOrigen,
     );
 };
 
-const _fn_finoEquivalente = (tipo, gramos, kilates) => {
-    const base = tipo === 'plata' ? 1000 : 24;
-    return Math.round( ( parseFloat(gramos) * parseFloat(kilates) / base ) * 100 ) / 100;
+// Advertencia de "Poner metal" (analisis/044): solo lectura. Dice si a la
+// sucursal del folio le alcanza el fino para lo que va a poner y cuánto
+// le falta. No bloquea nada: quien asigna decide si sigue.
+const getTallerAlertaMetalSucursal = async(req, res = response) => {
+
+    const { idTaller = 0 } = req.body;
+
+    try {
+
+        const oAlerta = await _fn_getFinoPonerMetal(Number(idTaller) || 0);
+
+        if (!oAlerta) {
+            return res.json({ status: 1, message: 'No se encontró el taller.' });
+        }
+
+        res.json({
+            status: 0,
+            message: 'Ejecutado correctamente.',
+            data: oAlerta
+        });
+
+    } catch (error) {
+        res.json({
+            status: 2,
+            message: 'Sucedió un error inesperado',
+            data: error.message
+        });
+    }
 };
 
 const addMetalAgranel = async(req, res) => {
@@ -4066,6 +4476,11 @@ const addMetalAgranel = async(req, res) => {
             var gramos = metalAgranel.gramos || 0;
             var kilates = metalAgranel.kilates || 8;
             var valorMetal = Math.round(( Number(metalAgranel.valorMetal) || 0 ) * 100) / 100;
+
+            if (await fn_esDeVueltaAnterior('taller_metal_agranel', idMetalAgranel, transaction)) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+            }
 
             // El costo del metal NO se recibe del navegador (analisis/023):
             // sale de la cotizacion del dia del kilataje o ley, aqui.
@@ -4096,27 +4511,8 @@ const addMetalAgranel = async(req, res) => {
                 return res.json({ status: 1, message: `El valor del metal no puede ser menor al costo + 30% ($${ nPisoMetal.toFixed(2) }).` });
             }
 
-            // Folio ya asignado: el inventario se mueve al momento.
-            // Modificación = reversa completa del movimiento anterior + alta nueva.
-            const ctx = await _fn_metalInventarioContext(idTaller, transaction);
-            const bAsignado = ctx && ctx.idTallerStatus >= 3 && ctx.idUserTecnico && ctx.bMetalMovido == 1;
-
-            if (bAsignado && idMetalAgranel > 0) {
-                const [oldRow] = await dbConnection.query(
-                    `SELECT tipo, gramos, kilates FROM taller_metal_agranel WHERE idMetalAgranel = :idMetalAgranel LIMIT 1`,
-                    { replacements: { idMetalAgranel }, type: dbConnection.QueryTypes.SELECT, transaction }
-                );
-                if (oldRow) {
-                    const oldProduct = await _fn_resolveMetalProduct(oldRow.tipo, oldRow.kilates, transaction);
-                    if (oldProduct) {
-                        await _fn_metalInventarioApply(oGetDateNow, 'REVERSA',
-                            'TECNICO', ctx.idUserTecnico, 'SUCURSAL', ctx.idSucursal,
-                            oldProduct, oldRow.gramos, idTaller, idSale,
-                            'Reversa por modificación de metal de la empresa', idUserLogON, transaction);
-                    }
-                }
-            }
-
+            // "Poner metal" es lo que se le cobra al cliente: ya no mueve
+            // inventario de metal (analisis/044). Solo se guarda el renglón.
             var OSQL_InsertMetalAgranel = await dbConnection.query(`call insertUpdateTallerMetalAgranel(
                 ${ idMetalAgranel }
                 , '${ oGetDateNow }'
@@ -4131,24 +4527,6 @@ const addMetalAgranel = async(req, res) => {
             )`, { transaction });
 
             if (OSQL_InsertMetalAgranel[0].out_id > 0) {
-
-                if (bAsignado) {
-                    const newProduct = await _fn_resolveMetalProduct(tipo, kilates, transaction);
-                    if (!newProduct) {
-                        await transaction.rollback();
-                        return res.json({ status: 1, message: 'No existe el producto de metal para ese kilataje/ley (ejecutar insert_productos_metal.sql).' });
-                    }
-                    const finoNecesario = _fn_finoEquivalente(tipo, gramos, kilates);
-                    const finoDisponible = await _fn_getSaldoFinoSucursal(tipo, ctx.idSucursal, transaction);
-                    if (finoDisponible < finoNecesario) {
-                        await transaction.rollback();
-                        return res.json({ status: 1, message: `Inventario de la sucursal insuficiente: necesita ${ finoNecesario } g de ${ tipo === 'plata' ? 'plata fina' : 'oro fino' } y hay ${ finoDisponible } g.` });
-                    }
-                    await _fn_metalInventarioApply(oGetDateNow, 'ASIGNACION',
-                        'SUCURSAL', ctx.idSucursal, 'TECNICO', ctx.idUserTecnico,
-                        newProduct, gramos, idTaller, idSale,
-                        'Metal de la empresa agregado con folio asignado', idUserLogON, transaction);
-                }
 
                 await transaction.commit();
                 await _fn_recalcularTotalSaleTaller(idSale, idTaller);
@@ -4188,25 +4566,17 @@ const deleteMetalAgranel = async(req, res = response) => {
 
         const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
 
+        if (await fn_esDeVueltaAnterior('taller_metal_agranel', idMetalAgranel, transaction)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+        }
+
         const oMetalInfo = await dbConnection.query(
             `SELECT idTaller, idSale, tipo, gramos, kilates FROM taller_metal_agranel WHERE idMetalAgranel = :idMetalAgranel LIMIT 1`,
             { replacements: { idMetalAgranel }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
-        // Folio asignado: reingresar el metal al inventario (reversa)
-        if (oMetalInfo.length > 0) {
-            const ctx = await _fn_metalInventarioContext(oMetalInfo[0].idTaller, transaction);
-            if (ctx && ctx.idTallerStatus >= 3 && ctx.idUserTecnico && ctx.bMetalMovido == 1) {
-                const oldProduct = await _fn_resolveMetalProduct(oMetalInfo[0].tipo, oMetalInfo[0].kilates, transaction);
-                if (oldProduct) {
-                    await _fn_metalInventarioApply(oGetDateNow, 'REVERSA',
-                        'TECNICO', ctx.idUserTecnico, 'SUCURSAL', ctx.idSucursal,
-                        oldProduct, oMetalInfo[0].gramos, oMetalInfo[0].idTaller, oMetalInfo[0].idSale,
-                        'Reversa por eliminación de metal de la empresa', idUserLogON, transaction);
-                }
-            }
-        }
-
+        // Quitar "Poner metal" tampoco mueve inventario (analisis/044).
         var OSQL = await dbConnection.query(`call deleteMetalAgranel(
             ${ idMetalAgranel }
             , '${ oGetDateNow }'
@@ -4247,6 +4617,9 @@ const getTallerMetalesAgranel = async(req, res = response) => {
   
     try{
         var oMetalesAgranel = await dbConnection.query(`call getTallerMetalesAgranel( '${ idTaller }' )`)
+
+        // Solo la vuelta actual (analisis/034)
+        oMetalesAgranel = await _fn_filtrarPorVuelta( oMetalesAgranel, 'taller_metal_agranel', 'idMetalAgranel', idTaller, await fn_getVentanaVuelta( idTaller ) );
         
         res.json({
             status: 0,
@@ -4264,50 +4637,157 @@ const getTallerMetalesAgranel = async(req, res = response) => {
     }
 };
 
+// ── METAL ENTREGADO POR EL TÉCNICO (analisis/044) ──────────────────────
+// Lo que cada técnico entregó en la pieza. Vive en `taller_metal_final`
+// (costo y precio en 0: lo que se cobra por metal está en "Poner metal")
+// y se le descuenta al aceptar el encargado, o al entregarse la rápida.
+
+// ¿Se puede capturar ahora? Con el folio en Encargado de taller (quién
+// puede ya lo revisó `validarTallerEditable`: el encargado o quien traiga
+// la autorización) o, en una rápida, en Pedido: ahí no hay encargado.
+const _fn_puedeCapturarMetalEntregado = (oTaller) => {
+
+    const iEstatus = Number(oTaller.idTallerStatus);
+
+    if (Number(oTaller.bInterno) === 1) {
+        return false;
+    }
+
+    return iEstatus === EST_TALLER.ENCARGADO
+        || ( Number(oTaller.bRapida) === 1 && iEstatus === EST_TALLER.PEDIDO );
+};
+
+const MSG_METAL_ENTREGADO_ESTATUS = 'El metal entregado por el técnico se captura con el folio en Encargado de taller (en una orden rápida, en Pedido).';
+
+// Una rápida ya pagada que no se entregó porque a un técnico no le
+// alcanzaba el metal: al corregir la captura se vuelve a intentar.
+const _fn_reintentarEntregaRapida = async (oTaller, idUserLogON) => {
+
+    if (Number(oTaller.bRapida) !== 1) {
+        return;
+    }
+
+    try {
+        await _fn_entregarRapidaSiPagada(oTaller.idSale, idUserLogON);
+    } catch (rapidaError) {
+        console.log('No se pudo entregar la orden rápida al corregir su metal:', rapidaError.message);
+    }
+};
+
 const addMetalFinal = async(req, res) => {
 
     var {
         idTaller,
-        idSale,
         metalFinal,
-        idUserLogON,
-        idSucursalLogON
+        idUserLogON
     } = req.body;
 
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
 
+    const transaction = await dbConnection.transaction();
+
     try {
 
-        if ( ( idSale.length > 0 || idSale > 0 ) && idTaller > 0) {
+        const oMetal = metalFinal || {};
+        const idMetalFinal = Number(oMetal.idMetalFinal) || 0;
+        const idUserTecnico = Number(oMetal.idUserTecnico) || 0;
+        const tipo = String(oMetal.tipo || 'oro').toLowerCase() === 'plata' ? 'plata' : 'oro';
+        // Gramos con 1 decimal, como el metal del cliente.
+        const gramos = Math.round(( parseFloat(oMetal.gramos) || 0 ) * 10) / 10;
+        const kilates = Number(oMetal.kilates) || 0;
 
-            var OSQL = await dbConnection.query(
-                `call insertUpdateTallerMetalFinal(:idMetalFinal, :oGetDateNow, :idTaller, :idSale, :idUserTecnico, :descripcion, :tipo, :gramos, :kilates, :costoMetal, :precioFinal, :idUserLogON)`,
-                { replacements: {
-                    idMetalFinal: metalFinal.idMetalFinal || 0,
-                    oGetDateNow,
-                    idTaller,
-                    idSale,
-                    idUserTecnico: metalFinal.idUserTecnico || 0,
-                    descripcion: metalFinal.descripcion || '',
-                    tipo: metalFinal.tipo || 'oro',
-                    gramos: metalFinal.gramos || 0,
-                    kilates: metalFinal.kilates || 8,
-                    costoMetal: metalFinal.costoMetal || 0,
-                    precioFinal: metalFinal.precioFinal || 0,
-                    idUserLogON
-                }, type: dbConnection.QueryTypes.RAW }
+        const [oTaller] = await dbConnection.query(
+            `SELECT idTaller, idSale, idTallerStatus, IFNULL( bRapida, 0) AS bRapida, IFNULL( bInterno, 0) AS bInterno
+             FROM taller WHERE idTaller = :idTaller LIMIT 1 FOR UPDATE`,
+            { replacements: { idTaller: Number(idTaller) || 0 }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oTaller) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Folio inválido.' });
+        }
+
+        if (!_fn_puedeCapturarMetalEntregado(oTaller)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: MSG_METAL_ENTREGADO_ESTATUS });
+        }
+
+        if (idMetalFinal > 0) {
+
+            if (await fn_esDeVueltaAnterior('taller_metal_final', idMetalFinal, transaction)) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+            }
+
+            const [oActual] = await dbConnection.query(
+                `SELECT idMetalFinal FROM taller_metal_final WHERE idMetalFinal = :idMetalFinal AND idTaller = :idTaller LIMIT 1`,
+                { replacements: { idMetalFinal, idTaller: oTaller.idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
             );
 
-            res.json({
-                status: OSQL[0].out_id > 0 ? 0 : 1,
-                message: OSQL[0].message
-            });
-        }
-        else {
-            res.json({ status: 1, message: 'Folio inválido.' });
+            if (!oActual) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: 'El renglón de metal entregado no es de este folio.' });
+            }
         }
 
+        if (!(gramos > 0)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Los gramos deben ser mayores a 0.' });
+        }
+
+        // Sin mano de obra en el folio (de esta vuelta, analisis/034) no
+        // hay a quién descontarle: primero se le agrega su mano de obra.
+        const [oManoObra] = await dbConnection.query(
+            `SELECT 1 AS ok FROM taller_mano_obra AS MO
+             WHERE MO.idTaller = :idTaller AND MO.idUserTecnico = :idUserTecnico AND ${ sqlDeVueltaActual('MO') }
+             LIMIT 1`,
+            { replacements: { idTaller: oTaller.idTaller, idUserTecnico }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oManoObra) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Ese técnico no tiene mano de obra en el folio: primero agrégale su mano de obra.' });
+        }
+
+        if (!(await _fn_resolveMetalProduct(tipo, kilates, transaction))) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No existe el producto de metal para ese kilataje/ley (ejecutar insert_productos_metal.sql).' });
+        }
+
+        var OSQL = await dbConnection.query(
+            `call insertUpdateTallerMetalFinal(:idMetalFinal, :oGetDateNow, :idTaller, :idSale, :idUserTecnico, :descripcion, :tipo, :gramos, :kilates, 0, 0, :idUserLogON)`,
+            { replacements: {
+                idMetalFinal,
+                oGetDateNow,
+                idTaller: oTaller.idTaller,
+                idSale: oTaller.idSale,
+                idUserTecnico,
+                descripcion: String(oMetal.descripcion || '').substring(0, 1000),
+                tipo,
+                gramos,
+                kilates,
+                idUserLogON
+            }, type: dbConnection.QueryTypes.RAW, transaction }
+        );
+
+        if (!(OSQL[0].out_id > 0)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: OSQL[0].message });
+        }
+
+        await transaction.commit();
+
+        await _fn_reintentarEntregaRapida(oTaller, idUserLogON);
+
+        res.json({
+            status: 0,
+            message: idMetalFinal > 0 ? 'Metal entregado actualizado con éxito.' : 'Metal entregado agregado con éxito.'
+        });
+
     } catch (error) {
+        if (!transaction.finished) {
+            await transaction.rollback();
+        }
         res.json({
             status: 2,
             message: "Sucedió un error inesperado",
@@ -4321,25 +4801,58 @@ const deleteMetalFinal = async(req, res = response) => {
 
     const {
         idMetalFinal,
-        idUserLogON,
-        idSucursalLogON
+        idUserLogON
     } = req.body;
+
+    const transaction = await dbConnection.transaction();
 
     try {
 
         const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
 
-        var OSQL = await dbConnection.query(
-            `call deleteMetalFinal(:idMetalFinal, :oGetDateNow, :idUserLogON)`,
-            { replacements: { idMetalFinal, oGetDateNow, idUserLogON }, type: dbConnection.QueryTypes.RAW }
+        if (await fn_esDeVueltaAnterior('taller_metal_final', idMetalFinal, transaction)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+        }
+
+        const [oTaller] = await dbConnection.query(
+            `SELECT T.idTaller, T.idSale, T.idTallerStatus, IFNULL( T.bRapida, 0) AS bRapida, IFNULL( T.bInterno, 0) AS bInterno
+             FROM taller_metal_final AS MF
+             INNER JOIN taller AS T ON T.idTaller = MF.idTaller
+             WHERE MF.idMetalFinal = :idMetalFinal LIMIT 1 FOR UPDATE`,
+            { replacements: { idMetalFinal }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
-        res.json({
-            status: OSQL[0].out_id > 0 ? 0 : 1,
-            message: OSQL[0].message
-        });
+        if (!oTaller) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se encontró el renglón de metal entregado.' });
+        }
+
+        if (!_fn_puedeCapturarMetalEntregado(oTaller)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: MSG_METAL_ENTREGADO_ESTATUS });
+        }
+
+        var OSQL = await dbConnection.query(
+            `call deleteMetalFinal(:idMetalFinal, :oGetDateNow, :idUserLogON)`,
+            { replacements: { idMetalFinal, oGetDateNow, idUserLogON }, type: dbConnection.QueryTypes.RAW, transaction }
+        );
+
+        if (!(OSQL[0].out_id > 0)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: OSQL[0].message });
+        }
+
+        await transaction.commit();
+
+        await _fn_reintentarEntregaRapida(oTaller, idUserLogON);
+
+        res.json({ status: 0, message: OSQL[0].message });
 
     } catch (error) {
+        if (!transaction.finished) {
+            await transaction.rollback();
+        }
         res.json({
             status: 2,
             message: "Sucedió un error inesperado",
@@ -4349,6 +4862,9 @@ const deleteMetalFinal = async(req, res = response) => {
 
 };
 
+// Renglones de metal entregado de la vuelta actual, cada uno con el saldo
+// de su técnico en ese kilataje/ley, más los saldos de metal de todos los
+// técnicos con mano de obra en el folio (para verlos antes de capturar).
 const getTallerMetalesFinal = async(req, res = response) => {
 
     const {
@@ -4361,11 +4877,45 @@ const getTallerMetalesFinal = async(req, res = response) => {
             { replacements: { idTaller }, type: dbConnection.QueryTypes.RAW }
         );
 
+        // Solo la vuelta actual (analisis/034)
+        oMetalesFinal = await _fn_filtrarPorVuelta( oMetalesFinal, 'taller_metal_final', 'idMetalFinal', idTaller, await fn_getVentanaVuelta( idTaller ) );
+
+        const aSaldos = await dbConnection.query(
+            `SELECT MI.idPropietario AS idUserTecnico,
+                    CASE WHEN P.barCode LIKE 'METAL-ORO-%' THEN 'oro' ELSE 'plata' END AS tipo,
+                    CAST( SUBSTRING_INDEX( P.barCode, '-', -1 ) AS DECIMAL(18,2) ) AS kilates,
+                    P.name AS productName,
+                    MI.gramos
+             FROM metal_inventario AS MI
+             INNER JOIN products AS P ON P.idProduct = MI.idProduct
+             WHERE MI.tipoPropietario = 'TECNICO'
+               AND MI.idPropietario IN (
+                    SELECT MO.idUserTecnico FROM taller_mano_obra AS MO
+                    WHERE MO.idTaller = :idTaller AND ${ sqlDeVueltaActual('MO') }
+                    UNION
+                    SELECT MF.idUserTecnico FROM taller_metal_final AS MF
+                    WHERE MF.idTaller = :idTaller AND ${ sqlDeVueltaActual('MF') } )
+             ORDER BY MI.idPropietario, tipo, kilates DESC`,
+            { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        const oSaldos = new Map();
+
+        for (const s of aSaldos) {
+            oSaldos.set(`${ s.idUserTecnico }|${ s.tipo }|${ Number(s.kilates) }`, Math.round(( parseFloat(s.gramos) || 0 ) * 100) / 100);
+        }
+
+        oMetalesFinal = ( oMetalesFinal || [] ).map(m => ({
+            ...m,
+            saldoTecnico: oSaldos.get(`${ m.idUserTecnico }|${ m.tipo }|${ Number(m.kilates) }`) || 0
+        }));
+
         res.json({
             status: 0,
             message: "Ejecutado correctamente.",
             data: {
-                metalesFinalDetail: oMetalesFinal
+                metalesFinalDetail: oMetalesFinal,
+                saldosTecnicos: aSaldos
             }
         });
     }catch(error){
@@ -4406,23 +4956,26 @@ const addMetalCliente = async(req, res) => {
             var valorMetal = metalCliente.valorMetal || 0;
             var costoMetal = metalCliente.costoMetal || 0;
 
-            // Folio ya asignado: modificación = reversa completa + alta nueva
-            const ctx = await _fn_metalInventarioContext(idTaller, transaction);
-            const bAsignado = ctx && ctx.idTallerStatus >= 3 && ctx.idUserTecnico && ctx.bMetalMovido == 1;
+            if (await fn_esDeVueltaAnterior('taller_metal_cliente', idMetalCliente, transaction)) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+            }
 
-            if (bAsignado && idMetalCliente > 0) {
+            // En borrador o cotización no se mueve nada. Ya como taller o
+            // rápida el metal del cliente vive en la sucursal
+            // (analisis/044): corregir un renglón saca lo anterior
+            // completo y mete lo nuevo, nunca la diferencia.
+            const ctx = await _fn_metalClienteContext(idTaller, transaction);
+            const bMueveMetal = !!ctx && ctx.bFolioReal;
+
+            if (bMueveMetal && idMetalCliente > 0) {
                 const [oldRow] = await dbConnection.query(
-                    `SELECT tipo, gramos, kilates FROM taller_metal_cliente WHERE idMetalCliente = :idMetalCliente LIMIT 1`,
-                    { replacements: { idMetalCliente }, type: dbConnection.QueryTypes.SELECT, transaction }
+                    `SELECT tipo, gramos, kilates FROM taller_metal_cliente
+                     WHERE idMetalCliente = :idMetalCliente AND idTaller = :idTaller LIMIT 1`,
+                    { replacements: { idMetalCliente, idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
                 );
                 if (oldRow) {
-                    const oldProduct = await _fn_resolveMetalProduct(oldRow.tipo, oldRow.kilates, transaction);
-                    if (oldProduct) {
-                        await _fn_metalInventarioApply(oGetDateNow, 'REVERSA',
-                            'TECNICO', ctx.idUserTecnico, 'CLIENTE', ctx.idCustomer,
-                            oldProduct, oldRow.gramos, idTaller, idSale,
-                            'Reversa por modificación de metal del cliente', idUserLogON, transaction);
-                    }
+                    await _fn_sacarMetalCliente(ctx, oldRow, 'corrección', oGetDateNow, idUserLogON, transaction);
                 }
             }
 
@@ -4445,16 +4998,12 @@ const addMetalCliente = async(req, res) => {
                 bOK = false;
             }
 
-            if (bOK && bAsignado) {
-                const newProduct = await _fn_resolveMetalProduct(tipo, kilates, transaction);
-                if (!newProduct) {
+            if (bOK && bMueveMetal && parseFloat(gramos) > 0) {
+                const oEntrada = await _fn_entrarMetalCliente(ctx, { tipo, gramos, kilates }, oGetDateNow, idUserLogON, transaction);
+                if (!oEntrada.bOK) {
                     await transaction.rollback();
-                    return res.json({ status: 1, message: 'No existe el producto de metal para ese kilataje/ley (ejecutar insert_productos_metal.sql).' });
+                    return res.json({ status: 1, message: oEntrada.message });
                 }
-                await _fn_metalInventarioApply(oGetDateNow, 'ASIGNACION',
-                    'CLIENTE', ctx.idCustomer, 'TECNICO', ctx.idUserTecnico,
-                    newProduct, gramos, idTaller, idSale,
-                    'Metal del cliente agregado con folio asignado', idUserLogON, transaction);
             }
 
             if (bOK) {
@@ -4499,61 +5048,84 @@ const deleteMetalCliente = async(req, res = response) => {
         idSucursalLogON
     } = req.body;
 
+    // Todo en una transacción: la salida del metal de la sucursal, las
+    // fotos y el renglón pasan juntos o no pasa ninguno. Los archivos se
+    // borran del disco hasta después del COMMIT.
+    const transaction = await dbConnection.transaction();
+
     try {
 
-        // Get all images associated with this metal
-        const oImagesCliente = await dbConnection.query(`call getMetalClienteImgs( '${ idMetalCliente }' )`);
+        // Antes de borrar fotos: lo de una vuelta anterior no se toca.
+        if (await fn_esDeVueltaAnterior('taller_metal_cliente', idMetalCliente, transaction)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+        }
 
-        // Delete physical files from server
+        const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+
+        const oImagesCliente = await dbConnection.query(
+            `call getMetalClienteImgs(:idMetalCliente)`,
+            { replacements: { idMetalCliente }, type: dbConnection.QueryTypes.RAW, transaction }
+        );
+
+        const oMetalInfo = await dbConnection.query(
+            `SELECT idTaller, idSale, tipo, gramos, kilates FROM taller_metal_cliente WHERE idMetalCliente = :idMetalCliente LIMIT 1`,
+            { replacements: { idMetalCliente }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        // Folio que ya es taller o rápida: el metal sale de la sucursal
+        // de regreso al cliente (analisis/044). Quitar el renglón deja
+        // solo esa línea negativa, y no se frena por saldo.
+        if (oMetalInfo.length > 0) {
+            const ctx = await _fn_metalClienteContext(oMetalInfo[0].idTaller, transaction);
+            if (ctx && ctx.bFolioReal) {
+                await _fn_sacarMetalCliente(ctx, oMetalInfo[0], 'se quitó el renglón', oGetDateNow, idUserLogON, transaction);
+            }
+        }
+
+        if (oImagesCliente && oImagesCliente.length > 0) {
+            for (const img of oImagesCliente) {
+                await dbConnection.query(
+                    `call deleteMetalClienteImg(:keyX)`,
+                    { replacements: { keyX: img.keyX }, type: dbConnection.QueryTypes.RAW, transaction }
+                );
+            }
+        }
+
+        var OSQL = await dbConnection.query(
+            `call deleteMetalCliente(:idMetalCliente, :oGetDateNow, :idUserLogON)`,
+            { replacements: { idMetalCliente, oGetDateNow, idUserLogON }, type: dbConnection.QueryTypes.RAW, transaction }
+        );
+
+        if (!(OSQL[0].out_id > 0)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se pudo eliminar el activo cliente' });
+        }
+
+        await transaction.commit();
+
         if (oImagesCliente && oImagesCliente.length > 0) {
             oImagesCliente.forEach((img) => {
-                const filePath = path.join(__dirname, '../uploads/taller/metales', img.nombreImgNew);
-                if (fs.existsSync(filePath)) {
-                    fs.unlinkSync(filePath);
+                try {
+                    const filePath = path.join(__dirname, '../uploads/taller/metales', img.nombreImgNew);
+                    if (fs.existsSync(filePath)) {
+                        fs.unlinkSync(filePath);
+                    }
+                } catch (archivoError) {
+                    console.error('No se pudo borrar la foto del metal del cliente:', archivoError.message);
                 }
             });
         }
 
-        // Delete image records from database
-        if (oImagesCliente && oImagesCliente.length > 0) {
-            for (const img of oImagesCliente) {
-                await dbConnection.query(`call deleteMetalClienteImg(${ img.keyX })`);
-            }
-        }
-
-        // Delete the metal client record
-        const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
-
-        // Folio asignado: regresar el metal al cliente en el inventario (reversa)
-        const oMetalInfo = await dbConnection.query(
-            `SELECT idTaller, idSale, tipo, gramos, kilates FROM taller_metal_cliente WHERE idMetalCliente = :idMetalCliente LIMIT 1`,
-            { replacements: { idMetalCliente }, type: dbConnection.QueryTypes.SELECT }
-        );
-        if (oMetalInfo.length > 0) {
-            const ctx = await _fn_metalInventarioContext(oMetalInfo[0].idTaller);
-            if (ctx && ctx.idTallerStatus >= 3 && ctx.idUserTecnico && ctx.bMetalMovido == 1) {
-                const oldProduct = await _fn_resolveMetalProduct(oMetalInfo[0].tipo, oMetalInfo[0].kilates);
-                if (oldProduct) {
-                    await _fn_metalInventarioApply(oGetDateNow, 'REVERSA',
-                        'TECNICO', ctx.idUserTecnico, 'CLIENTE', ctx.idCustomer,
-                        oldProduct, oMetalInfo[0].gramos, oMetalInfo[0].idTaller, oMetalInfo[0].idSale,
-                        'Reversa por eliminación de metal del cliente', idUserLogON, null);
-                }
-            }
-        }
-
-        var OSQL = await dbConnection.query(`call deleteMetalCliente(
-            ${ idMetalCliente }
-            , '${ oGetDateNow }'
-            , ${ idUserLogON }
-        )`);
-
         res.json({
-            status: OSQL[0].out_id > 0 ? 0 : 1,
-            message: OSQL[0].out_id > 0 ? 'Activo Cliente y sus imágenes eliminados con éxito' : 'No se pudo eliminar el activo cliente'
+            status: 0,
+            message: 'Activo Cliente y sus imágenes eliminados con éxito'
         });
 
     } catch (error) {
+        if (!transaction.finished) {
+            await transaction.rollback();
+        }
         res.json({
             status: 2,
             message: "Sucedió un error inesperado",
@@ -4571,6 +5143,9 @@ const getTallerMetalesCliente = async(req, res = response) => {
   
     try{
         var oMetalesCliente = await dbConnection.query(`call getTallerMetalesCliente( '${ idTaller }' )`)
+
+        // Solo la vuelta actual (analisis/034)
+        oMetalesCliente = await _fn_filtrarPorVuelta( oMetalesCliente, 'taller_metal_cliente', 'idMetalCliente', idTaller, await fn_getVentanaVuelta( idTaller ) );
         
         res.json({
             status: 0,
@@ -4822,6 +5397,11 @@ const addManoObraTaller = async(req, res) => {
             var idTecnico = manoObra.idTecnico || 0;
             var precio = manoObra.precio || 0;
 
+            if (await fn_esDeVueltaAnterior('taller_mano_obra', idManoObra, transaction)) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+            }
+
             if (idManoObra > 0) {
                 // UPDATE: Primero guarda el registro actual en el log
                 await dbConnection.query(`
@@ -4867,9 +5447,12 @@ const addManoObraTaller = async(req, res) => {
             } else {
                 // INSERT nuevo registro
                 // Validar que el técnico no esté ya agregado en este taller
+                // (en esta vuelta: en una garantía reabierta puede volver a
+                // trabajarla el mismo técnico, analisis/034)
                 const tecnicoExistente = await dbConnection.query(`
-                    SELECT idManoObra FROM taller_mano_obra
-                    WHERE idTaller = :idTaller AND idUserTecnico = :idTecnico
+                    SELECT TMO.idManoObra FROM taller_mano_obra AS TMO
+                    WHERE TMO.idTaller = :idTaller AND TMO.idUserTecnico = :idTecnico
+                      AND ${ sqlDeVueltaActual('TMO') }
                     LIMIT 1
                 `, {
                     replacements: { 
@@ -4984,6 +5567,11 @@ const deleteManoObraTaller = async(req, res = response) => {
             return;
         }
 
+        if (await fn_esDeVueltaAnterior('taller_mano_obra', idManoObra, transaction)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+        }
+
         // Guarda el registro en el log con tipo 'DELETE'
         await dbConnection.query(`
             INSERT INTO taller_mano_obra_log 
@@ -5076,6 +5664,7 @@ const getTallerManoObra = async(req, res = response) => {
             FROM taller_mano_obra tmo
             LEFT JOIN users u ON tmo.idUserTecnico = u.idUser
             WHERE tmo.idTaller = :idTaller
+              AND ${ sqlDeVueltaActual('tmo') }
             ORDER BY tmo.createDate DESC
         `, {
             replacements: { idTaller: idTaller },
@@ -5318,12 +5907,14 @@ const insertUpdateTallerFirmasMasivo = async(req, res = response) => {
             if (!f.idTaller) continue;
 
             // Status 3 (Asignado): validar que idUserFirma sea técnico del taller
+            // (de la vuelta actual, analisis/034)
             if (f.idTallerStatus === 3) {
                 const [esTecnico] = await dbConnection.query(`
                     SELECT 1 AS ok
-                    FROM taller_mano_obra
-                    WHERE idTaller       = :idTaller
-                      AND idUserTecnico  = :idUserFirma
+                    FROM taller_mano_obra AS TMO
+                    WHERE TMO.idTaller       = :idTaller
+                      AND TMO.idUserTecnico  = :idUserFirma
+                      AND ${ sqlDeVueltaActual('TMO') }
                     LIMIT 1
                 `, {
                     replacements: { idTaller: f.idTaller, idUserFirma },
@@ -5335,17 +5926,8 @@ const insertUpdateTallerFirmasMasivo = async(req, res = response) => {
                     continue;
                 }
 
-                // Al aceptar la asignación, el metal del folio pasa al
-                // inventario del técnico; si no hay fino en la sucursal, la
-                // firma de ese folio se omite con su motivo
-                const OSQL_Asignar = await dbConnection.query(
-                    `CALL asignarMetalInventarioByTaller(:oGetDateNow, :idTaller, :idUserLogON)`,
-                    { replacements: { oGetDateNow, idTaller: f.idTaller, idUserLogON: idUserFirma }, type: dbConnection.QueryTypes.RAW }
-                );
-                if (OSQL_Asignar[0].out_id == 0) {
-                    rechazados.push(`#${f.idSale} (${ OSQL_Asignar[0].message })`);
-                    continue;
-                }
+                // Firmar la asignación ya no mueve metal (analisis/044):
+                // el técnico lo recibe por traspaso en Inventario de Metal.
             }
 
             await dbConnection.query(`
@@ -5447,27 +6029,7 @@ const insertUpdateTallerFirma = async(req, res = response) => {
 
             try {
 
-                const [oFirmaRow] = await dbConnection.query(
-                    `SELECT idTaller, idTallerStatus FROM taller_firmas_status WHERE idFirma = :idFirma LIMIT 1`,
-                    { replacements: { idFirma }, type: dbConnection.QueryTypes.SELECT, transaction }
-                );
-
-                // Al ACEPTAR la asignación (status 3), el técnico recibe el
-                // metal del folio: aquí se mueve el inventario (no al asignar)
-                if (firma == 1 && oFirmaRow && oFirmaRow.idTallerStatus == 3) {
-                    const OSQL_Asignar = await dbConnection.query(
-                        `CALL asignarMetalInventarioByTaller(:oGetDateNow, :idTaller, :idUserLogON)`,
-                        { replacements: { oGetDateNow, idTaller: oFirmaRow.idTaller, idUserLogON: idUserFirma }, type: dbConnection.QueryTypes.RAW, transaction }
-                    );
-                    if (OSQL_Asignar[0].out_id == 0) {
-                        await transaction.rollback();
-                        return res.json({
-                            status: 1,
-                            message: OSQL_Asignar[0].message
-                        });
-                    }
-                }
-
+                // Firmar la asignación ya no mueve metal (analisis/044).
                 await dbConnection.query(`
                     UPDATE taller_firmas_status
                     SET firma       = :firma,
@@ -6073,7 +6635,7 @@ const _fn_getDatosTaller = async(idSale, transaction, bBloquear = false) => {
         { key: 'iManoObra',          desc: 'mano de obra' },
         { key: 'iMetalAgranel',      desc: 'metal de la empresa' },
         { key: 'iMetalCliente',      desc: 'metal del cliente' },
-        { key: 'iMetalFinal',        desc: 'metal final' },
+        { key: 'iMetalFinal',        desc: 'metal entregado por técnicos' },
         { key: 'iMovimientosMetal',  desc: 'movimientos de inventario de metal' },
         { key: 'iAbonos',            desc: 'abonos' },
         { key: 'iDineroElectronico', desc: 'dinero electrónico' },
@@ -6131,15 +6693,19 @@ const _fn_firmarRapida = async(idTaller, idTallerStatus, idUserLogON, oGetDateNo
 
 };
 
-const _fn_reversarMetalTaller = async(idTaller, idSale, oGetDateNow, idUserLogON, transaction, aTipos = [], sTipoReversa = 'REVERSA', sReferencia = null) => {
+// bSoloVueltaActual: en una garantía reabierta (analisis/034) el
+// desbloqueo deshace solo lo de la vuelta actual; el metal de las
+// anteriores ya está en la pieza del cliente.
+const _fn_reversarMetalTaller = async(idTaller, idSale, oGetDateNow, idUserLogON, transaction, aTipos = [], sTipoReversa = 'REVERSA', sReferencia = null, bSoloVueltaActual = false) => {
 
     const movimientos = await dbConnection.query(
-        `SELECT tipoOrigen, idOrigen, tipoDestino, idDestino, idProduct, gramos
-         FROM metal_inventario_track
-         WHERE idTaller = :idTaller
-           AND ( :bTodos = 1 OR tipoMovimiento IN (:aTipos) )`,
+        `SELECT MT.tipoOrigen, MT.idOrigen, MT.tipoDestino, MT.idDestino, MT.idProduct, MT.gramos
+         FROM metal_inventario_track AS MT
+         WHERE MT.idTaller = :idTaller
+           AND ( :bTodos = 1 OR MT.tipoMovimiento IN (:aTipos) )
+           AND ( :bSoloVuelta = 0 OR ${ sqlDeVueltaActual('MT') } )`,
         {
-            replacements: { idTaller, bTodos: aTipos.length === 0 ? 1 : 0, aTipos: aTipos.length ? aTipos : [''] },
+            replacements: { idTaller, bTodos: aTipos.length === 0 ? 1 : 0, aTipos: aTipos.length ? aTipos : [''], bSoloVuelta: bSoloVueltaActual ? 1 : 0 },
             type: dbConnection.QueryTypes.SELECT, transaction
         }
     );
@@ -6316,6 +6882,22 @@ const cancelarTaller = async(req, res = response) => {
             return res.json({ status: 1, message: 'Este taller no tiene datos: debe eliminarse, no cancelarse.' });
         }
 
+        // Una garantía reabierta no se cancela completa (analisis/034):
+        // cancelar el folio anularía también los pagos y regresaría el
+        // metal de las vueltas que el cliente ya se llevó.
+        const [oVueltaFolio] = await dbConnection.query(
+            `SELECT IFNULL( iVuelta, 1) AS iVuelta FROM taller WHERE idTaller = :idTaller LIMIT 1`,
+            { replacements: { idTaller: oDatos.idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (Number(oVueltaFolio?.iVuelta) > 1) {
+            await transaction.rollback();
+            return res.json({
+                status: 1,
+                message: 'Esta garantía ya se reabrió: no se puede cancelar completa, porque anularía lo de las vueltas que el cliente ya se llevó.'
+            });
+        }
+
         const OSQL = await dbConnection.query(
             `call cancelarVentaCompleta( :oGetDateNow, :sOption, :idSale, :auth_idUser, :idUserLogON, :idSucursalLogON )`,
             { replacements: { oGetDateNow, sOption, idSale, auth_idUser, idUserLogON, idSucursalLogON }, transaction }
@@ -6328,7 +6910,15 @@ const cancelarTaller = async(req, res = response) => {
 
         const sReferencia = `Taller #${ idSale } cancelado: ${ sMotivo }`;
 
-        await _fn_reversarMetalTaller(oDatos.idTaller, idSale, oGetDateNow, idUserLogON, transaction);
+        // Por neto vigente del kardex, todos los tipos (analisis/044): saca
+        // de la sucursal el metal del cliente que había entrado y le regresa
+        // al técnico solo lo que se le descontó. Sin movimientos, nada.
+        await _fn_reversarMetalTaller(oDatos.idTaller, idSale, oGetDateNow, idUserLogON, transaction,
+            [], 'REVERSA', sReferencia.substring(0, 1000));
+        await fn_regresarRefaccionesTaller({
+            idTaller: oDatos.idTaller, idSale, sMotivo: `taller cancelado (${ sMotivo })`.substring(0, 300),
+            oGetDateNow, idUser: idUserLogON, idUserAutorizante: auth_idUser, transaction
+        });
         await fn_reversarDestajoByTaller(oDatos.idTaller, idUserLogON, sReferencia, transaction);
         await fn_reversarComisionByOrigen(idSale, idUserLogON, sReferencia, transaction);
 
@@ -6518,9 +7108,12 @@ const aceptarTallerComoEncargado = async(req, res = response) => {
         // Una garantía guarda aquí su precio (analisis/016).
         let sPrecio = '';
         const oRepl = { idTaller, idTallerStatus: EST_TALLER.MOSTRADOR };
+        // Llega el de la vuelta actual; el folio vale además lo de sus
+        // vueltas cerradas (analisis/034).
         if (oTaller.idTallerOrigen) {
+            const nAnteriores = await fn_precioVueltasAnteriores(idTaller, transaction);
             sPrecio = ', precioTotal = :precioTotal';
-            oRepl.precioTotal = precioTotal;
+            oRepl.precioTotal = Math.round( ( ( Number(precioTotal) || 0 ) + nAnteriores ) * 100 ) / 100;
         }
 
         await dbConnection.query(
@@ -6700,19 +7293,19 @@ const regresarEstatusTaller = async(req, res = response) => {
 
         const sReferencia = `Desbloqueo de taller #${ idTaller }: ${ String(motivo).trim() }`;
 
-        // Se deshace lo que aplicó Finalizado/Mostrador: el metal final
-        // que salió del inventario del técnico y su destajo.
+        // Se deshace lo que aplicó Finalizado/Mostrador: el metal que se le
+        // descontó a cada técnico y su destajo. Solo de la vuelta actual
+        // (analisis/034).
+        // Neto VIGENTE: el descuento menos sus reversas anteriores, para
+        // que un folio desbloqueado más de una vez no regrese de más.
         await _fn_reversarMetalTaller(idTaller, oTaller.idSale, oGetDateNow, auth_idUser, transaction,
-            ['METAL_FINAL'], 'REVERSA_METAL_FINAL', sReferencia);
+            ['METAL_FINAL', 'REVERSA_METAL_FINAL'], 'REVERSA_METAL_FINAL', sReferencia, true);
 
         await fn_reversarDestajoByTaller(idTaller, auth_idUser, sReferencia, transaction);
 
-        // Si además se regresa antes de Asignado, el metal que se le había
-        // asignado al técnico también regresa a la sucursal.
-        if (idDestino === EST_TALLER.PEDIDO) {
-            await _fn_reversarMetalTaller(idTaller, oTaller.idSale, oGetDateNow, auth_idUser, transaction,
-                ['ASIGNACION'], 'REVERSA_ASIGNACION', sReferencia);
-        }
+        // El folio ya no le da metal al técnico al asignarse (analisis/044),
+        // así que regresar hasta Pedido no deshace nada más. El metal del
+        // cliente que entró a la sucursal no se toca por desbloquear.
 
         await dbConnection.query(
             `UPDATE taller SET idTallerStatus = :idTallerStatus, fechaEntrega = NULL WHERE idTaller = :idTaller`,
@@ -6749,6 +7342,893 @@ const regresarEstatusTaller = async(req, res = response) => {
         res.json({ status: 2, message: 'Sucedió un error inesperado', data: error.message });
     }
 
+};
+
+// Reabrir una garantía entregada (analisis/034): la pieza regresó otra
+// vez. El folio vuelve a Pedido de taller en una VUELTA nueva, en blanco.
+// El encabezado de la vuelta que se cierra se guarda en `taller_vueltas`;
+// sus renglones, pagos y firmas se quedan donde están y se reconocen por
+// su fecha. No se reversa nada: el metal, las refacciones y los pagos de
+// esa vuelta ya son del cliente.
+//
+// El precio del folio no se toca: `precioTotal` ya vale lo de la vuelta
+// que se cierra, y como ese mismo monto queda en `taller_vueltas`, la
+// vuelta nueva arranca en $0. Lo que no se pagó sigue siendo saldo del
+// folio, y la vuelta nueva lo muestra como saldo anterior.
+const reabrirGarantiaTaller = async(req, res = response) => {
+
+    const {
+        idTaller = 0,
+        motivo = '',
+        auth_idUser = 0,
+        idUserLogON
+    } = req.body;
+
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+    const sMotivo = String(motivo || '').trim();
+
+    if (sMotivo.length === 0) {
+        return res.json({ status: 1, message: 'El motivo es obligatorio para reabrir la garantía.' });
+    }
+
+    const transaction = await dbConnection.transaction();
+
+    try {
+
+        if (!(auth_idUser > 0 && await _fn_tieneAccion(auth_idUser, 'tall_ReabrirGarantia', transaction))) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Se necesita autorización especial para reabrir la garantía.' });
+        }
+
+        const [oTaller] = await dbConnection.query(
+            `SELECT idTaller, idSale, idTallerStatus, idTallerOrigen, IFNULL( iVuelta, 1) AS iVuelta
+             FROM taller WHERE idTaller = :idTaller LIMIT 1 FOR UPDATE`,
+            { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oTaller) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se encontró el taller.' });
+        }
+
+        if (!fn_puedeReabrirGarantia(oTaller)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Solo se puede reabrir una garantía que ya se entregó.' });
+        }
+
+        const iVueltaNueva = Number(oTaller.iVuelta) + 1;
+
+        // La vuelta que se cierra, con su encabezado tal como quedó. Su
+        // precio es el del folio menos lo que ya valían las anteriores.
+        // Se copia con INSERT ... SELECT para que las fechas no pasen por
+        // JS (zona horaria).
+        await dbConnection.query(
+            `INSERT INTO taller_vueltas
+                ( createDate, idTaller, iVuelta, descripcion, fechaIngreso, fechaPrometida, fechaEntrega,
+                  idUserEntrega, precioTotal, manoObraPrecio,
+                  fechaReapertura, motivoReapertura, idUserCreate, idUserAutoriza )
+             SELECT
+                :oGetDateNow, T.idTaller, IFNULL( T.iVuelta, 1), T.descripcion, T.fechaIngreso, T.fechaPrometida, T.fechaEntrega,
+                S.idUserEntrega,
+                ROUND( IFNULL( T.precioTotal, 0) - IFNULL( ( SELECT SUM( TV.precioTotal ) FROM taller_vueltas AS TV WHERE TV.idTaller = T.idTaller ), 0), 2),
+                IFNULL( T.manoObraPrecio, 0),
+                :oGetDateNow, :sMotivo, :idUserLogON, :auth_idUser
+             FROM taller AS T
+             INNER JOIN sales AS S ON S.idSale = T.idSale
+             WHERE T.idTaller = :idTaller`,
+            {
+                replacements: { oGetDateNow, sMotivo: sMotivo.substring(0, 500), idUserLogON, auth_idUser, idTaller },
+                type: dbConnection.QueryTypes.INSERT, transaction
+            }
+        );
+
+        // La vuelta nueva arranca en blanco, como un pedido recién hecho.
+        // Cliente, vendedor, sucursal y taller de origen no cambian.
+        await dbConnection.query(
+            `UPDATE taller
+             SET iVuelta = :iVueltaNueva, idTallerStatus = :idTallerStatus,
+                 descripcion = '', fechaIngreso = :fechaIngreso, fechaPrometida = NULL,
+                 fechaEntrega = NULL, manoObraPrecio = 0
+             WHERE idTaller = :idTaller`,
+            {
+                replacements: { iVueltaNueva, idTallerStatus: EST_TALLER.PEDIDO, fechaIngreso: oGetDateNow.substring(0, 10), idTaller },
+                type: dbConnection.QueryTypes.UPDATE, transaction
+            }
+        );
+
+        await dbConnection.query(
+            `UPDATE sales SET fechaEntrega = NULL, idUserEntrega = NULL WHERE idSale = :idSale`,
+            { replacements: { idSale: oTaller.idSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        // Firma aprobada del Pedido de la vuelta nueva: deja el folio
+        // editable y el rastro de quién autorizó en la bitácora de firmas.
+        await dbConnection.query(
+            `INSERT INTO taller_firmas_status (createDate, firmaDate, idTaller, idTallerStatus, idUserCreate, firma, idUserFirma, comentario)
+             VALUES (:fecha, :fecha, :idTaller, :idTallerStatus, :idUserCreate, 1, :idUserFirma, :comentario)`,
+            {
+                replacements: {
+                    fecha: oGetDateNow, idTaller, idTallerStatus: EST_TALLER.PEDIDO,
+                    idUserCreate: idUserLogON, idUserFirma: auth_idUser,
+                    comentario: `Garantía reabierta (vuelta ${ iVueltaNueva }): ${ sMotivo }`.substring(0, 500)
+                },
+                type: dbConnection.QueryTypes.INSERT, transaction
+            }
+        );
+
+        await fn_recalcularUtilidadTaller(idTaller, transaction);
+
+        await transaction.commit();
+
+        res.json({
+            status: 0,
+            message: `Garantía reabierta: vuelta ${ iVueltaNueva }.`,
+            data: { idTaller, iVuelta: iVueltaNueva, idTallerStatus: EST_TALLER.PEDIDO }
+        });
+
+    } catch (error) {
+        await transaction.rollback();
+        res.json({ status: 2, message: 'Sucedió un error inesperado', data: error.message });
+    }
+
+};
+
+// ══════════════════════════════════════════════════════════════════════════
+// BORRADOR INTERNO DE TALLER (analisis/041-folio-interno-taller-y-rapida.md)
+//
+// Al abrir "Nuevo taller" / "Nueva rápida" se crea solo un borrador: un
+// renglón normal de `taller` en estatus 1 con `bInterno = 1`, cuyo folio
+// sale de su propio tipo (`sales_type.sig = 'INT'`). Así hereda todo lo de
+// una cotización (editable, sin inventario, sin firmas, sin comisiones) y
+// no gasta COTI, TALL ni TALLR. El folio real nace solo con
+// `convertirTallerInterno`. El usuario nunca ve el folio del borrador:
+// ningún mensaje de aquí lo menciona.
+// ══════════════════════════════════════════════════════════════════════════
+
+const MSG_CAPTURA_EXPIRADA = 'La captura expiró, vuelve a abrirla.';
+
+// Tablas *_log de las secciones: tienen su propio `idSale`.
+const _TABLAS_LOG_TALLER = [
+    'taller_refacciones_log',
+    'taller_servicios_externos_log',
+    'taller_mano_obra_log',
+    'taller_metal_agranel_log',
+    'taller_metal_cliente_log',
+    'taller_metal_final_log'
+];
+
+// Tablas de secciones del folio, por `idTaller`.
+const _TABLAS_SECCION_TALLER = [
+    'taller_refacciones',
+    'taller_servicios_externos',
+    'taller_mano_obra',
+    'taller_metal_agranel',
+    'taller_metal_cliente',
+    'taller_metal_final'
+];
+
+// Una ORDEN RÁPIDA queda ENTREGADA cuando el cajero cobra todo su saldo:
+// ya no hay botón "Entregar". Se llama después de guardar un pago. Solo
+// actúa sobre una rápida en Pedido (pendiente de entrega), con importe y
+// ya liquidada; cualquier otro folio se ignora.
+// Al entregar pasa lo mismo que antes hacía el botón: firma aprobada de
+// quien cobró, salida del metal final y destajo de los técnicos, todo en
+// una transacción. La comisión del vendedor la carga aparte
+// fn_registrarComisionTallerSiPagado.
+const _fn_entregarRapidaSiPagada = async(idSale, idUserLogON) => {
+
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+
+    const transaction = await dbConnection.transaction();
+
+    try {
+
+        const [oFolio] = await dbConnection.query(
+            `SELECT T.idTaller, T.idSale, T.precioTotal
+             FROM taller AS T
+             INNER JOIN sales AS S ON S.idSale = T.idSale AND S.active = 1
+             WHERE T.idSale = :idSale
+               AND T.active = 1
+               AND IFNULL(T.bRapida, 0) = 1
+               AND T.bInterno = 0
+               AND T.idTallerStatus = :idPedido
+             LIMIT 1 FOR UPDATE`,
+            { replacements: { idSale, idPedido: EST_TALLER.PEDIDO }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oFolio) {
+            await transaction.rollback();
+            return false;
+        }
+
+        const nPrecioTotal = Math.round((parseFloat(oFolio.precioTotal) || 0) * 100) / 100;
+
+        if (nPrecioTotal <= 0) {
+            await transaction.rollback();
+            return false;
+        }
+
+        const [oPagos] = await dbConnection.query(
+            `SELECT ROUND( IFNULL( SUM( P.pago ), 0), 2) AS cobrado FROM payments AS P
+             WHERE P.idRelation = :idSale AND P.relationType IN ('V','A') AND P.active = 1`,
+            { replacements: { idSale: oFolio.idSale }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        // Tolerancia de un centavo por redondeos, igual que en la comisión.
+        const nCobrado = Math.round((parseFloat(oPagos.cobrado) || 0) * 100) / 100;
+
+        if (Math.round((nCobrado + 0.01) * 100) / 100 < nPrecioTotal) {
+            await transaction.rollback();
+            return false;
+        }
+
+        const idTaller = oFolio.idTaller;
+
+        await _fn_firmarRapida(idTaller, EST_TALLER.ENTREGADO, idUserLogON, oGetDateNow, 'Orden rápida: entregada al liquidar su saldo', transaction);
+
+        const OSQL_Metal = await dbConnection.query(
+            `CALL entregarMetalFinalByTaller(:oGetDateNow, :idTaller, :idUserLogON)`,
+            { replacements: { oGetDateNow, idTaller, idUserLogON }, type: dbConnection.QueryTypes.RAW, transaction }
+        );
+
+        // out_id 0 con "no tiene metal final" no es un error: la mayoría
+        // de las rápidas no llevan metal.
+        if (OSQL_Metal[0].out_id == 0 && !/no tiene metal final/i.test(OSQL_Metal[0].message || '')) {
+            await transaction.rollback();
+            console.log(`Rápida ${ idSale } pagada pero no entregada:`, OSQL_Metal[0].message);
+            return false;
+        }
+
+        await fn_registrarDestajoByTaller(idTaller, oGetDateNow, idUserLogON, transaction);
+
+        await dbConnection.query(
+            `UPDATE taller SET idTallerStatus = :idEntregado, fechaEntrega = :oGetDateNow WHERE idTaller = :idTaller`,
+            { replacements: { idEntregado: EST_TALLER.ENTREGADO, oGetDateNow, idTaller }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        await dbConnection.query(
+            `UPDATE sales SET fechaEntrega = :oGetDateNow, idUserEntrega = :idUserLogON WHERE idSale = :idSale`,
+            { replacements: { oGetDateNow, idUserLogON, idSale: oFolio.idSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        await transaction.commit();
+
+        return true;
+
+    } catch (error) {
+
+        if (!transaction.finished) {
+            await transaction.rollback();
+        }
+
+        throw error;
+    }
+};
+
+// El tipo del borrador se resuelve por `sig`, nunca por su número.
+const _fn_getTipoInterno = async (transaction) => {
+
+    const [oTipo] = await dbConnection.query(
+        `SELECT idSaleType FROM sales_type WHERE sig = 'INT' LIMIT 1`,
+        { type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    return oTipo || null;
+};
+
+// Siguiente folio de un tipo de `sales_type` ('TALL1-24790', ...). El
+// CALL y el SELECT de la variable van en la MISMA transacción (ver
+// insertGarantiaByTaller): la variable es de sesión y la transacción fija
+// una sola conexión. Si la transacción se revierte, el contador también.
+const _fn_siguienteFolio = async (idSaleType, idSucursal, idUserLogON, transaction) => {
+
+    await dbConnection.query(
+        `CALL getIDs_BySucursal(:idUserC, :idSucursal, :idSaleType, @idFolioNew)`,
+        {
+            replacements: { idUserC: idUserLogON, idSucursal, idSaleType },
+            type: dbConnection.QueryTypes.RAW,
+            transaction
+        }
+    );
+
+    const [oSeq] = await dbConnection.query(
+        `SELECT @idFolioNew AS idFolioNew`,
+        { type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    if (!oSeq || oSeq.idFolioNew === null || oSeq.idFolioNew === undefined) {
+        return null;
+    }
+
+    const [oSig] = await dbConnection.query(
+        `SELECT CONCAT(sig, :idSucursal, '-') AS sig FROM sales_type WHERE idSaleType = :idSaleType LIMIT 1`,
+        { replacements: { idSucursal, idSaleType }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    if (!oSig) {
+        return null;
+    }
+
+    return `${ oSig.sig }${ oSeq.idFolioNew }`;
+};
+
+// Cambia el folio de un taller en todas las tablas que lo llevan. Era el
+// bloque del destino 2 de updateTallerStatus; ahora lo comparten el paso
+// a Pedido y la conversión del borrador. bIncluirLogs: los *_log también
+// (solo el borrador, para que su folio no quede en ningún lado).
+const _fn_renombrarFolioTaller = async (idTaller, oldIdSale, newIdSale, transaction, bIncluirLogs = false) => {
+
+    await dbConnection.query(`SET FOREIGN_KEY_CHECKS = 0`, { transaction, type: dbConnection.QueryTypes.RAW });
+
+    try {
+
+        await dbConnection.query(
+            // La nota venía como cotización y al generar el folio pasa a
+            // ser taller. Se guarda **5 siempre**, también en las rápidas:
+            // el 7 solo da la serie TALLR. Todo el sistema reconoce un
+            // folio de taller por `idSaleType = 5` — el cobro, la consulta
+            // de ventas, el panel del director y los reportes — y las
+            // garantías hacen exactamente lo mismo con su 8. Lo que
+            // distingue a una rápida es `taller.bRapida`, no el tipo de
+            // venta. El borrador (tipo INT) también queda en 5.
+            `UPDATE sales SET idSale = :newIdSale, idSaleType = 5 WHERE idSale = :oldIdSale`,
+            { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+        await dbConnection.query(
+            `UPDATE taller SET idSale = :newIdSale WHERE idTaller = :idTaller`,
+            { replacements: { newIdSale, idTaller }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        for (const sTabla of _TABLAS_SECCION_TALLER) {
+            await dbConnection.query(
+                `UPDATE ${ sTabla } SET idSale = :newIdSale WHERE idSale = :oldIdSale`,
+                { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
+            );
+        }
+
+        await dbConnection.query(
+            `UPDATE payments SET idRelation = :newIdSale WHERE idRelation = :oldIdSale`,
+            { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        if (bIncluirLogs) {
+            for (const sTabla of _TABLAS_LOG_TALLER) {
+                await dbConnection.query(
+                    `UPDATE ${ sTabla } SET idSale = :newIdSale WHERE idTaller = :idTaller AND idSale = :oldIdSale`,
+                    { replacements: { newIdSale, oldIdSale, idTaller }, type: dbConnection.QueryTypes.UPDATE, transaction }
+                );
+            }
+        }
+
+    } finally {
+        await dbConnection.query(`SET FOREIGN_KEY_CHECKS = 1`, { transaction, type: dbConnection.QueryTypes.RAW });
+    }
+
+};
+
+// Paso a Pedido de taller: revisión de refacciones, firma de la rápida,
+// folio TALL / TALLR, cambio de folio y salida de las refacciones. Lo
+// usan updateTallerStatus (destino 2) y la conversión del borrador.
+// No hace COMMIT ni ROLLBACK: eso lo decide quien llama.
+// Devuelve { bOK, message, newIdSale }.
+const _fn_pasarAPedido = async ({ idTaller, oldIdSale, idSucursal, bEsRapida, oGetDateNow, idUserLogON, transaction, bIncluirLogs = false }) => {
+
+    // Las refacciones de la cotización sacan sus piezas al convertirse en
+    // Pedido (analisis/033). Se revisa antes de generar el folio para no
+    // gastar un número si no alcanza.
+    const oRevisionInv = await fn_aplicarRefaccionesPendientes({
+        idTaller, idSale: oldIdSale, oGetDateNow, idUser: idUserLogON, transaction, bSoloValidar: true
+    });
+    if (!oRevisionInv.bOK) {
+        return { bOK: false, message: oRevisionInv.message };
+    }
+
+    // Rastro de quién generó la rápida. Va firmada de entrada: nadie tiene
+    // que autorizarla, y una firma pendiente dejaría el folio en solo
+    // lectura, sin poder capturarle mano de obra ni refacciones.
+    if (bEsRapida) {
+        await _fn_firmarRapida(idTaller, EST_TALLER.PEDIDO, idUserLogON, oGetDateNow, 'Orden rápida: folio generado', transaction);
+    }
+
+    // Tipo solo para la serie del folio (analisis/031).
+    const newIdSale = await _fn_siguienteFolio(bEsRapida ? 7 : 5, idSucursal, idUserLogON, transaction);
+
+    if (!newIdSale) {
+        return { bOK: false, message: 'No se pudo generar el folio del pedido.' };
+    }
+
+    await _fn_renombrarFolioTaller(idTaller, oldIdSale, newIdSale, transaction, bIncluirLogs);
+
+    // Ya con el folio nuevo, para que el kardex lo diga. Los productos
+    // quedaron bloqueados desde la revisión de arriba.
+    const oAplicaInv = await fn_aplicarRefaccionesPendientes({
+        idTaller, idSale: newIdSale, oGetDateNow, idUser: idUserLogON, transaction
+    });
+    if (!oAplicaInv.bOK) {
+        return { bOK: false, message: oAplicaInv.message };
+    }
+
+    return { bOK: true, message: '', newIdSale };
+};
+
+// Borra un borrador con todo lo que tenga capturado. Solo actúa si el
+// renglón sigue con `bInterno = 1` (tomado FOR UPDATE): un folio real no
+// se toca nunca. Devuelve las rutas de las fotos para borrarlas del disco
+// DESPUÉS del COMMIT. No hace COMMIT ni ROLLBACK.
+const _fn_eliminarTallerInterno = async (idTaller, transaction) => {
+
+    const [oTaller] = await dbConnection.query(
+        `SELECT idTaller, idSale, bInterno FROM taller WHERE idTaller = :idTaller LIMIT 1 FOR UPDATE`,
+        { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    if (!oTaller || Number(oTaller.bInterno) !== 1) {
+        return { bEliminado: false, aArchivos: [] };
+    }
+
+    const oTipo = await _fn_getTipoInterno(transaction);
+
+    if (!oTipo) {
+        throw new Error('Falta el tipo de folio INT en sales_type.');
+    }
+
+    // Fotos del encabezado (idTaller) y del metal del cliente (por
+    // idMetalCliente, que en esas fotos va con idTaller = 0).
+    const aImagenes = await dbConnection.query(
+        `SELECT keyx, nombreImgNew, IFNULL(idMetalCliente, 0) AS idMetalCliente
+         FROM taller_metal_cliente_img
+         WHERE idTaller = :idTaller
+            OR ( IFNULL(idMetalCliente, 0) > 0
+                 AND idMetalCliente IN ( SELECT MC.idMetalCliente FROM taller_metal_cliente AS MC WHERE MC.idTaller = :idTaller
+                                         UNION
+                                         SELECT MCL.idMetalCliente FROM taller_metal_cliente_log AS MCL WHERE MCL.idTaller = :idTaller ) )`,
+        { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    const aArchivos = aImagenes
+        .filter(i => i.nombreImgNew)
+        .map(i => path.join(__dirname, '../uploads/taller', Number(i.idMetalCliente) > 0 ? 'metales' : 'header', i.nombreImgNew));
+
+    if (aImagenes.length > 0) {
+        await dbConnection.query(
+            `DELETE FROM taller_metal_cliente_img WHERE keyx IN (:aKeys)`,
+            { replacements: { aKeys: aImagenes.map(i => i.keyx) }, type: dbConnection.QueryTypes.DELETE, transaction }
+        );
+    }
+
+    // Primero los *_log, luego las secciones (los log apuntan a ellas y
+    // al folio), luego lo demás que cuelga del taller.
+    for (const sTabla of [ ..._TABLAS_LOG_TALLER, ..._TABLAS_SECCION_TALLER, 'taller_firmas_status', 'taller_comisiones', 'taller_responsables_devolucion' ]) {
+        await dbConnection.query(
+            `DELETE FROM ${ sTabla } WHERE idTaller = :idTaller`,
+            { replacements: { idTaller }, type: dbConnection.QueryTypes.DELETE, transaction }
+        );
+    }
+
+    await dbConnection.query(
+        `DELETE FROM taller WHERE idTaller = :idTaller AND bInterno = 1`,
+        { replacements: { idTaller }, type: dbConnection.QueryTypes.DELETE, transaction }
+    );
+
+    await dbConnection.query(
+        `DELETE FROM sales WHERE idSale = :idSale AND idSaleType = :idSaleType`,
+        { replacements: { idSale: oTaller.idSale, idSaleType: oTipo.idSaleType }, type: dbConnection.QueryTypes.DELETE, transaction }
+    );
+
+    return { bEliminado: true, aArchivos };
+};
+
+// Fotos del borrador eliminado: ya sin renglón en la BD. Si un archivo no
+// se puede borrar no pasa nada, ya no lo referencia nadie.
+const _fn_borrarArchivosTaller = (aArchivos = []) => {
+    for (const sArchivo of aArchivos) {
+        try {
+            if (fs.existsSync(sArchivo)) {
+                fs.unlinkSync(sArchivo);
+            }
+        } catch (error) {
+            console.error('No se pudo borrar el archivo del borrador:', error.message);
+        }
+    }
+};
+
+// Crea el borrador al abrir el componente para crear. Vendedor y cliente
+// son NOT NULL con FK, así que llevan valores válidos que la pantalla no
+// muestra (el usuario que abre y un cliente existente); se reemplazan
+// por los capturados al convertir.
+const crearTallerInterno = async(req, res = response) => {
+
+    const {
+        bRapida = 0,
+        idUserLogON,
+        idSucursalLogON
+    } = req.body;
+
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+    const bEsRapida = bRapida === true || bRapida === 'true' || Number(bRapida) === 1;
+
+    const transaction = await dbConnection.transaction();
+
+    try {
+
+        const oTipo = await _fn_getTipoInterno(transaction);
+
+        if (!oTipo) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Falta configurar el catálogo de folios (correr SQL/alter_taller_interno.sql).' });
+        }
+
+        const [oCliente] = await dbConnection.query(
+            `SELECT idCustomer FROM customers ORDER BY IFNULL(active, 0) DESC, idCustomer LIMIT 1`,
+            { type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oCliente) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No hay clientes dados de alta.' });
+        }
+
+        const idSale = await _fn_siguienteFolio(oTipo.idSaleType, idSucursalLogON, idUserLogON, transaction);
+
+        if (!idSale) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se pudo abrir la captura.' });
+        }
+
+        await dbConnection.query(
+            `INSERT INTO sales (idSale, createDate, idSucursal, idSeller_idUser, idCustomer, idSaleType, active)
+             VALUES (:idSale, :createDate, :idSucursal, :idSeller_idUser, :idCustomer, :idSaleType, 1)`,
+            {
+                replacements: {
+                    idSale,
+                    createDate:      oGetDateNow,
+                    idSucursal:      idSucursalLogON,
+                    idSeller_idUser: idUserLogON,
+                    idCustomer:      oCliente.idCustomer,
+                    idSaleType:      oTipo.idSaleType
+                },
+                type: dbConnection.QueryTypes.INSERT,
+                transaction
+            }
+        );
+
+        await dbConnection.query(
+            `INSERT INTO taller (idSale, createDate, descripcion, fechaIngreso, fechaPrometida, fechaEntrega, idCustomer, idSucursal, idSeller_idUser, active, idTallerStatus, idCotizacion, bRapida, bInterno)
+             VALUES (:idSale, :createDate, '', :fechaIngreso, NULL, NULL, :idCustomer, :idSucursal, :idSeller_idUser, 1, :idTallerStatus, NULL, :bRapida, 1)`,
+            {
+                replacements: {
+                    idSale,
+                    createDate:      oGetDateNow,
+                    fechaIngreso:    oGetDateNow.substring(0, 10),
+                    idCustomer:      oCliente.idCustomer,
+                    idSucursal:      idSucursalLogON,
+                    idSeller_idUser: idUserLogON,
+                    idTallerStatus:  EST_TALLER.COTIZACION,
+                    bRapida:         bEsRapida ? 1 : 0
+                },
+                type: dbConnection.QueryTypes.INSERT,
+                transaction
+            }
+        );
+
+        const [oNuevo] = await dbConnection.query(
+            `SELECT LAST_INSERT_ID() AS idTaller`,
+            { type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        await transaction.commit();
+
+        res.json({
+            status: 0,
+            message: 'Listo.',
+            data: { idTaller: oNuevo.idTaller, idSale }
+        });
+
+    } catch (error) {
+
+        await transaction.rollback();
+
+        res.json({
+            status: 2,
+            message: 'Sucedió un error inesperado',
+            data: error.message
+        });
+
+    }
+};
+
+// Vuelve real el borrador: COTIZACION (folio COTI, sigue en estatus 1) o
+// PEDIDO (folio TALL / TALLR, estatus 2, por el mismo camino que
+// updateTallerStatus). Todo o nada, con el taller tomado FOR UPDATE.
+const convertirTallerInterno = async(req, res = response) => {
+
+    const {
+        idTaller = 0,
+        destino = '',
+        idSeller_idUser = 0,
+        idCustomer = 0,
+        descripcion = '',
+        fechaIngreso = '',
+        fechaPrometidaEntrega = '',
+        precioTotal = 0,
+        idUserLogON
+    } = req.body;
+
+    const sDestino = String(destino || '').toUpperCase();
+
+    if (sDestino !== 'COTIZACION' && sDestino !== 'PEDIDO') {
+        return res.json({ status: 1, message: 'No se indicó qué crear.' });
+    }
+
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+    const fIngreso   = fechaIngreso          ? String(fechaIngreso).substring(0, 10)          : oGetDateNow.substring(0, 10);
+    const fPrometida = fechaPrometidaEntrega ? String(fechaPrometidaEntrega).substring(0, 10) : null;
+
+    const transaction = await dbConnection.transaction();
+
+    try {
+
+        const [oTaller] = await dbConnection.query(
+            `SELECT idTaller, idSale, idSucursal, IFNULL(bRapida, 0) AS bRapida, bInterno
+             FROM taller WHERE idTaller = :idTaller LIMIT 1 FOR UPDATE`,
+            { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oTaller || Number(oTaller.bInterno) !== 1) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: MSG_CAPTURA_EXPIRADA, data: { bCapturaExpirada: true } });
+        }
+
+        if (!String(descripcion || '').trim() || !(Number(idSeller_idUser) > 0) || !(Number(idCustomer) > 0)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Debe completar los campos requeridos: Vendedor, Cliente y Descripción' });
+        }
+
+        const bEsRapida = Number(oTaller.bRapida) === 1;
+
+        if (sDestino === 'COTIZACION' && bEsRapida) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Una orden rápida no pasa por cotización.' });
+        }
+
+        // Toda rápida lleva importe: queda entregada cuando caja cobra su
+        // saldo, y sin importe nunca habría nada que cobrar.
+        if (bEsRapida && !( Math.round( ( Number(precioTotal) || 0 ) * 100 ) / 100 > 0 )) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'La orden rápida debe tener importe: captura la mano de obra o lo que lleve antes de generarla.' });
+        }
+
+        // El permiso es el mismo que hoy da cada botón en la pantalla.
+        const sPermiso = sDestino === 'COTIZACION'
+            ? 'tall_CreateEditHeader'
+            : ( PERMISO_POR_ESTATUS[ EST_TALLER.PEDIDO ] || 'tall_CreateOrder' );
+
+        if (!(await _fn_tieneAccion(idUserLogON, sPermiso, transaction))) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No tienes permiso para esta acción.' });
+        }
+
+        const oldIdSale = oTaller.idSale;
+
+        // ── Encabezado capturado ──
+        await dbConnection.query(
+            `UPDATE sales SET idSeller_idUser = :idSeller_idUser, idCustomer = :idCustomer WHERE idSale = :oldIdSale`,
+            { replacements: { idSeller_idUser, idCustomer, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        await dbConnection.query(
+            `UPDATE taller
+             SET descripcion     = :descripcion,
+                 fechaIngreso    = :fechaIngreso,
+                 fechaPrometida  = :fechaPrometida,
+                 idCustomer      = :idCustomer,
+                 idSeller_idUser = :idSeller_idUser
+             WHERE idTaller = :idTaller`,
+            {
+                replacements: {
+                    descripcion: String(descripcion).substring(0, 5000),
+                    fechaIngreso: fIngreso,
+                    fechaPrometida: fPrometida,
+                    idCustomer,
+                    idSeller_idUser,
+                    idTaller
+                },
+                type: dbConnection.QueryTypes.UPDATE,
+                transaction
+            }
+        );
+
+        // ── Folio real ──
+        let newIdSale = null;
+        let idTallerStatus = EST_TALLER.COTIZACION;
+
+        if (sDestino === 'COTIZACION') {
+
+            newIdSale = await _fn_siguienteFolio(6, oTaller.idSucursal, idUserLogON, transaction);
+
+            if (!newIdSale) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: 'No se pudo generar el folio de la cotización.' });
+            }
+
+            await _fn_renombrarFolioTaller(idTaller, oldIdSale, newIdSale, transaction, true);
+
+            await dbConnection.query(
+                `UPDATE taller SET bInterno = 0, createDate = :oGetDateNow, idCotizacion = :newIdSale WHERE idTaller = :idTaller`,
+                { replacements: { oGetDateNow, newIdSale, idTaller }, type: dbConnection.QueryTypes.UPDATE, transaction }
+            );
+
+        } else {
+
+            const oPedido = await _fn_pasarAPedido({
+                idTaller,
+                oldIdSale,
+                idSucursal: oTaller.idSucursal,
+                bEsRapida,
+                oGetDateNow,
+                idUserLogON,
+                transaction,
+                bIncluirLogs: true
+            });
+
+            if (!oPedido.bOK) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: oPedido.message });
+            }
+
+            newIdSale = oPedido.newIdSale;
+            idTallerStatus = EST_TALLER.PEDIDO;
+
+            await dbConnection.query(
+                `UPDATE taller
+                 SET bInterno = 0, createDate = :oGetDateNow, idTallerStatus = :idTallerStatus, precioTotal = :precioTotal
+                 WHERE idTaller = :idTaller`,
+                {
+                    replacements: {
+                        oGetDateNow,
+                        idTallerStatus,
+                        precioTotal: Math.round( ( Number(precioTotal) || 0 ) * 100 ) / 100,
+                        idTaller
+                    },
+                    type: dbConnection.QueryTypes.UPDATE,
+                    transaction
+                }
+            );
+
+            // Ya es taller o rápida: su metal del cliente entra a la
+            // sucursal en el mismo commit (analisis/044). Una cotización
+            // no mueve nada.
+            const oMetalCliente = await _fn_aplicarMetalClienteTaller(idTaller, oGetDateNow, idUserLogON, transaction);
+
+            if (!oMetalCliente.bOK) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: oMetalCliente.message });
+            }
+        }
+
+        // El folio real nace en este momento.
+        await dbConnection.query(
+            `UPDATE sales SET createDate = :oGetDateNow WHERE idSale = :newIdSale`,
+            { replacements: { oGetDateNow, newIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        // La utilidad y las comisiones proyectadas ya con el vendedor real.
+        await fn_recalcularUtilidadTaller(idTaller, transaction);
+
+        // Guarda de integridad: `sales` y `taller` con el mismo folio, ya
+        // como taller (5) y ya sin la marca de borrador.
+        const [oCheck] = await dbConnection.query(
+            `SELECT
+                ( SELECT COUNT(*) FROM sales WHERE idSale = :newIdSale AND idSaleType = 5 ) AS enSales
+                , ( SELECT COUNT(*) FROM taller WHERE idSale = :newIdSale AND idTaller = :idTaller AND bInterno = 0 ) AS enTaller`,
+            { replacements: { newIdSale, idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oCheck || Number(oCheck.enSales) !== 1 || Number(oCheck.enTaller) !== 1) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se pudo crear el folio de forma consistente. No se guardó nada.' });
+        }
+
+        await transaction.commit();
+
+        const sMensaje = sDestino === 'COTIZACION'
+            ? `Cotización ${ newIdSale } creada.`
+            : ( bEsRapida ? `Orden rápida ${ newIdSale } generada.` : `Pedido de taller ${ newIdSale } creado.` );
+
+        res.json({
+            status: 0,
+            message: sMensaje,
+            data: { idTaller, idSale: newIdSale, idTallerStatus }
+        });
+
+    } catch (error) {
+
+        await dbConnection.query(`SET FOREIGN_KEY_CHECKS = 1`, { transaction, type: dbConnection.QueryTypes.RAW }).catch(() => {});
+        await transaction.rollback();
+
+        // Mismo caso que en insertGarantiaByTaller: contadores atrasados.
+        const bDuplicado = ( error && error.original && error.original.code === 'ER_DUP_ENTRY' )
+            || /Duplicate entry/i.test( ( error && error.message ) || '' );
+
+        res.json({
+            status: bDuplicado ? 1 : 2,
+            message: bDuplicado
+                ? 'El folio generado ya existe. Los contadores de folio están atrasados: correr SQL/fix_ids_bysucursal_realinear.sql.'
+                : 'Sucedió un error inesperado',
+            data: error.message
+        });
+
+    }
+};
+
+// Al cerrar el modal sin crear: elimina el borrador recibido y, en la
+// misma llamada, los borradores con más de 24 horas (los que quedaron
+// huérfanos por un navegador cerrado o una sesión perdida). Cada borrador
+// en su propia transacción: si uno falla, se revierte ese y se sigue.
+// Los recientes no se tocan: pueden estar abiertos por alguien más.
+const descartarTallerInterno = async(req, res = response) => {
+
+    const { idTaller = 0 } = req.body;
+
+    let bErrorPropio = false;
+    let sError = '';
+    let iLimpiados = 0;
+
+    const fn_eliminar = async (idTallerBorrar) => {
+
+        const transaction = await dbConnection.transaction();
+
+        try {
+            const oRes = await _fn_eliminarTallerInterno(idTallerBorrar, transaction);
+            await transaction.commit();
+            _fn_borrarArchivosTaller(oRes.aArchivos);
+            return oRes.bEliminado;
+        } catch (error) {
+            if (!transaction.finished) {
+                await transaction.rollback();
+            }
+            throw error;
+        }
+    };
+
+    if (Number(idTaller) > 0) {
+        try {
+            await fn_eliminar(Number(idTaller));
+        } catch (error) {
+            bErrorPropio = true;
+            sError = error.message;
+        }
+    }
+
+    try {
+
+        // Misma hora que se guardó en createDate (moment, no NOW()).
+        const dLimite = moment().subtract(24, 'hours').format('YYYY-MM-DD HH:mm:ss');
+
+        const aViejos = await dbConnection.query(
+            `SELECT idTaller FROM taller WHERE bInterno = 1 AND createDate < :dLimite`,
+            { replacements: { dLimite }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        for (const oViejo of aViejos) {
+            try {
+                if (await fn_eliminar(Number(oViejo.idTaller))) {
+                    iLimpiados++;
+                }
+            } catch (error) {
+                console.error(`descartarTallerInterno: no se pudo limpiar el borrador ${ oViejo.idTaller }:`, error.message);
+            }
+        }
+
+    } catch (error) {
+        console.error('descartarTallerInterno: limpieza de borradores viejos:', error.message);
+    }
+
+    if (bErrorPropio) {
+        return res.json({ status: 2, message: 'Sucedió un error inesperado', data: sError });
+    }
+
+    res.json({ status: 0, message: 'Listo.', data: { iLimpiados } });
 };
 
 module.exports = {
@@ -6811,10 +8291,14 @@ module.exports = {
     , deleteServicioExternoTaller
     , saveTallerHeader
     , updateTallerStatus
+    , crearTallerInterno
+    , convertirTallerInterno
+    , descartarTallerInterno
     , getEncargadosByTaller
     , aceptarTallerComoEncargado
     , rechazarTallerComoEncargado
     , regresarEstatusTaller
+    , reabrirGarantiaTaller
     , getTallerByID
     , getTallerByIDSeq
     , insertUpdateTallerFirma
@@ -6830,6 +8314,7 @@ module.exports = {
     , addMetalCliente
     , deleteMetalCliente
     , getTallerMetalesCliente
+    , getTallerAlertaMetalSucursal
     , addMetalFinal
     , deleteMetalFinal
     , getTallerMetalesFinal

@@ -40,17 +40,23 @@
             <p>Esta persona no tiene un Face ID registrado — no se puede verificar.</p>
         </div>
 
+        <!-- ENROLAR sin la autorización de la persona (analisis/042) -->
+        <div class="fv-estado" *ngIf="bSinAutorizacion">
+            <mat-icon class="fv-estado-icon warn">gpp_maybe</mat-icon>
+            <p>Falta la autorización de la persona para usar su rostro. Márcala en su ficha (botón Face ID) antes de registrarlo.</p>
+        </div>
+
         <!-- Cargando modelos / cámara -->
-        <div class="fv-estado" *ngIf="bLoadingModels && !bSinReferencia">
+        <div class="fv-estado" *ngIf="bLoadingModels && !bSinReferencia && !bSinAutorizacion">
             <mat-icon class="fv-estado-icon spin">autorenew</mat-icon>
             <p>Preparando cámara y reconocimiento local...</p>
         </div>
 
-        <!-- Cámara + plantilla-guía (analisis/037): el óvalo se dibuja del
-             tamaño que debe verse la cara en ESTA cámara, cambia de color
-             según la posición y distancia, y al alinearse empieza solo la
-             captura. Durante la captura puede aparecer un puntito en una
-             orilla: hay que voltear un poco hacia él. -->
+        <!-- Cámara + plantilla-guía (analisis/037 y 042): el óvalo sigue a la
+             cara detectada, cambia de color según la posición y el tamaño,
+             y al alinearse empieza solo la captura. Durante la captura
+             puede aparecer un puntito en una orilla: hay que voltear un
+             poco hacia él. -->
         <!-- Instrucción del reto (analisis/037): completa desde el inicio,
              cada giro se palomea al cumplirse. -->
         <div class="fv-reto" *ngIf="bGrabando && instruccionReto">
@@ -66,6 +72,8 @@
             <div class="fv-camera-stage">
                 <video #video class="fv-video" autoplay playsinline muted></video>
                 <div class="fv-guia-ovalo"
+                    [style.left.%]="ovaloXPct"
+                    [style.top.%]="ovaloYPct"
                     [style.width.%]="ovaloAnchoPct"
                     [style.height.%]="ovaloAltoPct"
                     [class.buscando]="guiaEstado === 'buscando' && !bGrabando"
@@ -85,13 +93,12 @@
             </ng-container>
             <ng-container *ngIf="!bGrabando && !bCapturing">
                 {{ guiaMensaje }}
-                <span class="fv-guia-distancia" *ngIf="distanciaCm">· a unos {{ distanciaCm }} cm</span>
             </ng-container>
             <ng-container *ngIf="bCapturing">Verificando...</ng-container>
         </div>
 
         <div class="fv-guia-sub" *ngIf="bCameraReady && !bLoadingModels && !resultadoPendiente && !candidatosPendientes && !bGrabando">
-            Colócate a unos 30–40 cm de la cámara (el largo de tu antebrazo).
+            Mira al frente, con buena luz. El óvalo se pone verde cuando estás bien.
         </div>
 
         <div class="fv-mensaje" *ngIf="bCamaraBajaResolucion && bCameraReady && !resultadoPendiente && !candidatosPendientes">
@@ -108,13 +115,13 @@
             (click)="fn_elegirCandidato(c)">
                 <mat-icon>person</mat-icon>
                 <span class="fv-candidato-nombre">{{ c.referencia.nombrePersona }}</span>
-                <span class="fv-candidato-similitud">{{ (c.similitud * 100).toFixed(0) }}%</span>
             </button>
         </div>
 
         <!-- Resultado encontrado: pide confirmación antes de aceptarlo -->
         <div class="fv-resultado" *ngIf="resultadoPendiente">
-            <mat-icon class="fv-resultado-icon">face</mat-icon>
+            <img *ngIf="resultadoPendiente.imgPersona" class="fv-resultado-foto" [src]="resultadoPendiente.imgPersona" alt="">
+            <mat-icon *ngIf="!resultadoPendiente.imgPersona" class="fv-resultado-icon">face</mat-icon>
             <p>Identificamos a:</p>
             <p class="fv-resultado-nombre">{{ resultadoPendiente.nombre }}</p>
             <p class="fv-resultado-similitud">Similitud: {{ (resultadoPendiente.similitud * 100).toFixed(0) }}%</p>

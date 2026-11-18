@@ -10,6 +10,26 @@ const { createConexion, dbConnection } = require('../database/config');
 const { fn_validarComprobante } = require('../helpers/faceTicket');
 const { fn_logVerificacion, fn_logExitoComprobante } = require('../helpers/faceBitacora');
 
+// Lo que viaja al navegador y se guarda como sesión: los mismos campos en
+// los dos logins. Nunca la contraseña cifrada ni el código de autorización.
+const _fn_usuarioSesion = (user, roles) => ({
+    idUser: user.idUser,
+    createDate: user.createDate,
+    name: user.name,
+    username: user.username !== undefined ? user.username : user.userName,
+    active: user.active,
+    roles: roles || ''
+});
+
+// Puestos del usuario como "1,2" (lo mismo que arma getUserByUserName).
+const _fn_rolesDeUsuario = async (idUser) => {
+    const [fila] = await dbConnection.query(
+        `SELECT IFNULL(GROUP_CONCAT(RC.idRol), '') AS roles FROM rolesconfig AS RC WHERE RC.idUser = :idUser`,
+        { replacements: { idUser }, type: dbConnection.QueryTypes.SELECT }
+    );
+    return fila ? String(fila.roles || '') : '';
+};
+
 const login = async(req, res = response)=>{
 
     const {
@@ -26,7 +46,6 @@ const login = async(req, res = response)=>{
         // contraseña incorrectos.
         OSQL = await dbConnection.query(`call getUserByUserName(:username)`, { replacements: { username }, type: dbConnection.QueryTypes.RAW });
 
-        console.log(OSQL);
 
         //encript pwd
         const salt = bcryptjs.genSaltSync();
@@ -73,7 +92,7 @@ const login = async(req, res = response)=>{
             status:0,
             message:"Conectado correctamente.",
             data:{
-                user,
+                user: _fn_usuarioSesion(user, user.roles),
                 token
             }
         });
@@ -166,7 +185,7 @@ const loginByFace = async(req, res = response) => {
             status: 0,
             message: "Conectado correctamente.",
             data: {
-                user,
+                user: _fn_usuarioSesion(user, await _fn_rolesDeUsuario(user.idUser)),
                 token
             }
         });

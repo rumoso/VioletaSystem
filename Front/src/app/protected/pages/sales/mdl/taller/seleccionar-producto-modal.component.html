@@ -17,6 +17,7 @@
         <mat-autocomplete autoActiveFirstOption #cbxProductosAuto="matAutocomplete" (optionSelected)="cbxProducts_SelectedOption($event)">
           <mat-option *ngFor="let producto of cbxProductos" [value]="producto">
             {{ producto.name }}
+            <span class="cbx-existencia" [class.cbx-existencia--cero]="fn_existencia( producto ) < nCantidadNecesaria">{{ fn_existencia( producto ) }} en existencia</span>
           </mat-option>
           <mat-option value="" *ngIf="cbxProductos.length === 0 && productDesc">
             No se encontró nada...
@@ -38,6 +39,9 @@
             </div>
             <div class="detail-row">
               <strong>Costo:</strong> {{ selectedProducto.cost | currency }}
+            </div>
+            <div class="detail-row">
+              <strong>Existencia:</strong> {{ fn_existencia( selectedProducto ) }}
             </div>
           </div>
         </mat-card-content>

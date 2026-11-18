@@ -16,6 +16,30 @@ export interface CapturaRostro {
   imgEvidencia?: string;
 }
 
+// Lo que regresa getFaceReference (analisis/042): el rostro registrado y
+// la autorización de la persona para usarlo. Si el servidor todavía no
+// tiene la autorización (respuesta vieja: data = el rostro o null), se
+// trata como `bConsentimientoDisponible = false` y todo sigue como antes.
+export interface FaceReferenciaEstado {
+  referencia: any | null;
+  bConsentimientoDisponible: boolean;
+  consentimiento: { bAutorizado: boolean; por: string; fecha: string } | null;
+}
+
+export function fn_faceReferenciaEstado( data: any ): FaceReferenciaEstado {
+
+  if ( data && typeof data === 'object' && 'bConsentimientoDisponible' in data ) {
+    return {
+      referencia: data.referencia || null,
+      bConsentimientoDisponible: !!data.bConsentimientoDisponible,
+      consentimiento: data.consentimiento || null
+    };
+  }
+
+  return { referencia: data || null, bConsentimientoDisponible: false, consentimiento: null };
+
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -53,11 +77,42 @@ export class FaceReferenceService {
 
   }
 
+  // Autorización de la persona para usar su rostro (analisis/042). El
+  // servidor rechaza retirarla si hay un Face ID registrado.
+  CSaveFaceConsentimiento( tipoPersona: string, idPersona: number, bAutorizado: boolean ): Observable<ResponseDB_CRUD> {
+
+    const data = { tipoPersona, idPersona, bAutorizado };
+
+    return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/saveFaceConsentimiento`, data, { headers: this.fn_headersSesion() } );
+
+  }
+
   CDeleteFaceReference( tipoPersona: string, idPersona: number ): Observable<ResponseDB_CRUD> {
 
     const data = { tipoPersona, idPersona };
 
     return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/deleteFaceReference`, data, { headers: this.fn_headersSesion() } );
+
+  }
+
+  // ── Foto de perfil del usuario (analisis/042) ──
+  // Distinta de la miniatura del Face ID. `imgFoto`: dataURL jpeg de 400 px.
+
+  CGetUserFoto( idUser: number ): Observable<ResponseGet> {
+
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getUserFoto`, { idUser }, { headers: this.fn_headersSesion() } );
+
+  }
+
+  CSaveUserFoto( idUser: number, imgFoto: string ): Observable<ResponseDB_CRUD> {
+
+    return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/saveUserFoto`, { idUser, imgFoto }, { headers: this.fn_headersSesion() } );
+
+  }
+
+  CDeleteUserFoto( idUser: number ): Observable<ResponseDB_CRUD> {
+
+    return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/deleteUserFoto`, { idUser }, { headers: this.fn_headersSesion() } );
 
   }
 

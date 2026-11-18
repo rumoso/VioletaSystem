@@ -20,6 +20,8 @@ import { ReglaPwd, fn_evaluarPwd, fn_pwdSegura } from 'src/app/protected/utils/p
 const pwdSeguraValidator = ( control: AbstractControl ): ValidationErrors | null =>
   fn_pwdSegura( control.value ) ? null : { pwdInsegura: true };
 import { ActionsComponent } from '../mdl/actions/actions.component';
+import { FotoPerfilComponent } from '../mdl/foto-perfil/foto-perfil.component';
+import { FaceReferenceService } from 'src/app/protected/services/face-reference.service';
 
 // Modal de la pantalla Empleados (antes Usuarios) — analisis/018.
 // La persona es el usuario. Sus pestañas dependen del TIPO de sus
@@ -77,6 +79,7 @@ export class UserComponent implements OnInit, OnDestroy {
     , private rolesServ: RolesService
     , private sucursalesServ: SucursalesService
     , private empleadosServ: EmpleadosService
+    , private faceReferenceServ: FaceReferenceService
 
     , private authServ: AuthService
   ) { }
@@ -153,6 +156,10 @@ export class UserComponent implements OnInit, OnDestroy {
   // Nombre completo previo de un usuario que aún no tiene el nombre
   // separado (usuarios anteriores al cambio): se muestra como referencia.
   sNombreAnterior: string = '';
+
+  // Foto de perfil (analisis/042). Distinta de la miniatura del Face ID.
+  imgFoto: string | null = null;
+  bCargandoFoto: boolean = false;
 
   // Cómo se va a ver en combos, tickets y reportes. Mismo armado que
   // insertUser/updateUser: apellidos primero.
@@ -261,6 +268,7 @@ export class UserComponent implements OnInit, OnDestroy {
 
            this.fn_getRolesByIdUser();
            this.fn_getSucursalesByIdUser();
+           this.fn_getFoto();
          }else{
           this.servicesGServ.showSnakbar(resp.message);
          }
@@ -271,6 +279,75 @@ export class UserComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.userNameSub?.unsubscribe();
+  }
+
+  // ── Foto de perfil (analisis/042) ──
+
+  private fn_getFoto(){
+
+    this.bCargandoFoto = true;
+
+    this.faceReferenceServ.CGetUserFoto( this.idUser )
+      .subscribe({
+        next: ( resp: ResponseGet ) => {
+          this.imgFoto = resp.status === 0 ? ( resp.data?.imgFoto || null ) : null;
+          this.bCargandoFoto = false;
+        },
+        error: () => {
+          this.imgFoto = null;
+          this.bCargandoFoto = false;
+        }
+      });
+
+  }
+
+  fn_cambiarFoto(){
+
+    this.servicesGServ.showModalWithParams( FotoPerfilComponent, {
+      idUser: this.idUser,
+      nombre: this.sNombreCompleto
+    }, '480px')
+    .afterClosed().subscribe({
+      next: ( bGuardo: any ) => {
+        if( bGuardo ){
+          this.fn_getFoto();
+        }
+      }
+    });
+
+  }
+
+  fn_quitarFoto(){
+
+    this.servicesGServ.showDialog('¿Estás seguro?'
+      , 'Se quitará la foto de perfil. En el checador y al identificarse con Face ID se mostrará la miniatura del Face ID.'
+      , '¿Desea continuar?'
+      , 'Si', 'No')
+    .afterClosed().subscribe({
+      next: ( resp: any ) => {
+        if( resp ){
+
+          this.bCargandoFoto = true;
+
+          this.faceReferenceServ.CDeleteUserFoto( this.idUser )
+            .subscribe({
+              next: ( resp2: ResponseDB_CRUD ) => {
+                this.servicesGServ.showSnakbar( resp2.message );
+                this.bCargandoFoto = false;
+                if( resp2.status === 0 ){
+                  this.imgFoto = null;
+                }
+              },
+              error: () => {
+                this.servicesGServ.showSnakbar( "Problemas con el servicio" );
+                this.bCargandoFoto = false;
+              }
+            });
+
+        }
+      }
+    });
+
   }
 
   fn_userNameCambio( valor: string ){

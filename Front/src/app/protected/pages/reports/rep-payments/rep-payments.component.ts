@@ -4,6 +4,7 @@ import { debounceTime, Subject, Subscription } from 'rxjs';
 import { AuthService } from 'src/app/auth/services/auth.service';
 import { Pagination, ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { CustomersService } from 'src/app/protected/services/customers.service';
+import { UsersService } from 'src/app/protected/services/users.service';
 import { SalesService } from 'src/app/protected/services/sales.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
@@ -73,7 +74,13 @@ parametersForm: any = {
 
   idSale: '',
   idPayment: '',
-  idCorteCaja: ''
+  idCorteCaja: '',
+
+  // Vendedor de la VENTA (sales.idSeller_idUser), el mismo de la columna
+  // "Vendedor". Sirve para aclaraciones de lo cobrado por vendedor.
+  idSeller: 0,
+  sellerDesc: '',
+  sellerResp: ''
 
 };
 
@@ -118,6 +125,7 @@ constructor(
 
   , private authServ: AuthService
   , private customersServ: CustomersService
+  , private usersServ: UsersService
   , private salesServ: SalesService
   , private pageTitleServ: PageTitleService
   , private activatedRoute: ActivatedRoute
@@ -150,6 +158,9 @@ constructor(
     .subscribe( value => {
       if(value.iOption == 1){
         this.cbxCustomers_Search();
+      }
+      if(value.iOption == 2){
+        this.cbxSellers_Search();
       }
     })
 
@@ -219,7 +230,11 @@ constructor(
 
       idSale: '',
       idPayment: '',
-      idCorteCaja: ''
+      idCorteCaja: '',
+
+      idSeller: 0,
+      sellerDesc: '',
+      sellerResp: ''
 
     };
 
@@ -387,6 +402,50 @@ cbxCustomers_Clear(){
   this.parametersForm.idCustomer = 0;
   this.parametersForm.customerDesc = '';
   this.parametersForm.customerResp = '';
+}
+//--------------------------------------------------------------------------
+// MÉTODOS PARA COMBO DE VENDEDORES
+
+cbxSellers: any[] = [];
+
+cbxSellers_Search() {
+    this.usersServ.CCbxGetSellersCombo( this.parametersForm.sellerDesc, this.idUserLogON )
+     .subscribe( {
+       next: (resp: ResponseGet) =>{
+         if(resp.status === 0){
+           this.cbxSellers = resp.data;
+           this.parametersForm.sellerResp = '';
+         }
+         else{
+          this.cbxSellers = [];
+          this.parametersForm.sellerResp = resp.message;
+         }
+       },
+       error: () => {
+         this.servicesGServ.showSnakbar( "Problemas con el servicio" );
+       }
+     });
+}
+
+cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
+
+  this.cbxSellers_Clear();
+
+  setTimeout (() => {
+
+    const ODataCbx: any = event.option.value;
+
+    this.parametersForm.idSeller = ODataCbx.idUser;
+    this.parametersForm.sellerDesc = ODataCbx.name;
+
+  }, 1);
+
+}
+
+cbxSellers_Clear(){
+  this.parametersForm.idSeller = 0;
+  this.parametersForm.sellerDesc = '';
+  this.parametersForm.sellerResp = '';
 }
 //--------------------------------------------------------------------------
 

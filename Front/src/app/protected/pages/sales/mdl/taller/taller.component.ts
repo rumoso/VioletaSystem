@@ -26,7 +26,6 @@ import { TallerResponsablesDevolucionModalComponent } from './taller-responsable
 import { PaymentsComponent } from '../payments/payments.component';
 import { ActionAuthorizationComponent } from '../../../security/users/mdl/action-authorization/action-authorization.component';
 import { PrintTicketService } from 'src/app/protected/services/print-ticket.service';
-import { MetalInventarioService } from 'src/app/protected/services/metal-inventario.service';
 import { GarantiaComponent } from '../garantia/garantia.component';
 import { MotivoCancelacionComponent } from '../motivo-cancelacion/motivo-cancelacion.component';
 import { TallerReimprimirComponent } from '../taller-reimprimir/taller-reimprimir.component';
@@ -61,11 +60,6 @@ export class TallerComponent implements OnInit {
   @ViewChild('metalClienteKilatesSelect', { read: ElementRef }) metalClienteKilatesSelect!: ElementRef;
   @ViewChild('metalClienteKilatesSelectRef') metalClienteKilatesSelectRef!: MatSelect;
   @ViewChild('metalClienteAgregarBtn', { read: ElementRef }) metalClienteAgregarBtn!: ElementRef;
-  @ViewChild('metalFinalDescripcionInput') metalFinalDescripcionInput!: ElementRef;
-  @ViewChild('metalFinalGramosInput') metalFinalGramosInput!: ElementRef;
-  @ViewChild('metalFinalKilatesSelectRef') metalFinalKilatesSelectRef!: MatSelect;
-  @ViewChild('metalFinalCostoInput') metalFinalCostoInput!: ElementRef;
-  @ViewChild('metalFinalPrecioInput') metalFinalPrecioInput!: ElementRef;
   @ViewChild('cbxServiciosExternosCBX') cbxServiciosExternosCBX!: ElementRef;
   @ViewChild('servicioExternoCantidadInput') servicioExternoCantidadInput!: ElementRef;
   @ViewChild('servicioExternoCostoInput', { read: ElementRef }) servicioExternoCostoInput!: ElementRef;
@@ -106,8 +100,18 @@ export class TallerComponent implements OnInit {
     headerImagesCount: 0,
     pagado: 0,
     pendingAmount: 0,
-    saleTotal: 0
+    saleTotal: 0,
+    // Vueltas de una garantía reabierta (analisis/034): el dinero de
+    // arriba es de la vuelta que se ve; saldoAnterior es lo que dejó
+    // pendiente la anterior.
+    iVuelta: 1,
+    iVueltaActual: 1,
+    bVueltaAnterior: 0,
+    saldoAnterior: 0
   };
+
+  // Un botón por vuelta. Vacío si el folio nunca se reabrió.
+  aVueltas: any[] = [];
 
   oFirmaStatus: any = null;
     oPagos: any[] = [];
@@ -245,7 +249,12 @@ export class TallerComponent implements OnInit {
     productDesc: '',
     cantidad: 1,
     precio: '',
-    costo: ''
+    costo: '',
+    // Inventario (analisis/033): existencia del producto escogido, y lo
+    // que el renglón que se edita ya tiene fuera de su producto original.
+    catInventary: 0,
+    idProductOriginal: 0,
+    nFueraPropio: 0
   };
 
   refaccionesList: any[] = [];
@@ -301,81 +310,76 @@ export class TallerComponent implements OnInit {
   metalClienteList: any[] = [];
   totalMetalCliente: number = 0;
 
-  // Metal Final apagado (analisis/023): el cliente no lo va a usar por
-  // ahora. No se borró nada; se vuelve a prender poniendo esto en true.
-  bMostrarMetalFinal: boolean = false;
-
   get kilatajes_cliente(): number[] {
     return this.metalClienteTipo === 'plata' ? this.kilatajes_plata_cliente : this.kilatajes_oro_cliente;
   }
 
-  // VARIABLES DE METAL FINAL
-  metalFinalTipo: string = 'oro'; // 'oro' o 'plata'
-  bShowMetalFinalForm: boolean = false;
+  //#region METAL ENTREGADO POR EL TÉCNICO (analisis/044)
+  //
+  // Lo que cada técnico entregó en la pieza se captura bajo su renglón de
+  // mano de obra y se le descuenta de su inventario cuando el encargado
+  // acepta el folio (en una rápida, al entregarse). Reemplaza a la
+  // sección "Metal final": mismos renglones (taller_metal_final), sin
+  // costo ni precio y sin tener que elegir al técnico.
 
-  metalFinalForm: any = {
-    idMetalFinal: 0,
-    idUserTecnico: 0,
-    descripcion: '',
-    tipo: 'oro',
-    gramos: '',
-    kilates: 0,
-    costoMetal: '',
-    precioFinal: ''
-  };
-
+  // Renglones de la vuelta que se está viendo.
   metalFinalList: any[] = [];
-  totalMetalFinal: number = 0;
 
-  get kilatajes_final(): number[] {
-    return this.metalFinalTipo === 'plata' ? this.kilatajes_plata : this.kilatajes_oro;
+  // Saldos de metal de los técnicos del folio, por kilataje/ley.
+  private _aSaldosTecnicos: any[] = [];
+
+  // Captura en línea de cada técnico: sobrevive a las recargas de la lista.
+  private _oMetalEntregadoForm: { [ idUserTecnico: number ]: any } = {};
+
+  // Técnicos con metal capturado que ya no tienen mano de obra en el
+  // folio: se siguen viendo para poder quitarles el renglón.
+  aMetalEntregadoSinManoObra: any[] = [];
+
+  // Algún técnico no tiene en su inventario lo que entregó: el encargado
+  // no puede aceptar hasta que cuadre.
+  bMetalEntregadoNoCubre: boolean = false;
+  sMetalEntregadoNoCubre: string = '';
+
+  // Lo capturado todavía no se descuenta: es cuando importa el saldo del
+  // técnico. Con el encargado de taller, o en una rápida en Pedido.
+  get bMetalEntregadoPendiente(): boolean {
+
+    if( this.bInterno || this.bVueltaAnterior || !( Number( this.tallerForm.idTaller ) > 0 ) ){
+      return false;
+    }
+
+    const idStatus = Number( this.tallerForm.idTallerStatus );
+
+    return idStatus === 8 || ( this.bRapida && idStatus === 2 );
   }
 
-  // Técnicos distintos del folio (de mano de obra); si hay más de uno,
-  // el renglón de Metal final debe especificar cuál
-  get tecnicosDelFolio(): any[] {
-    const seen: any = {};
-    const out: any[] = [];
-    for (const mo of this.manoObraList) {
-      if (mo.idUserTecnico && !seen[mo.idUserTecnico]) {
-        seen[mo.idUserTecnico] = true;
-        out.push({ idUserTecnico: mo.idUserTecnico, tecnicoDesc: mo.tecnicoDesc });
-      }
-    }
-    return out;
+  // Lo captura quien puede aceptar el folio como encargado; en la rápida,
+  // quien la está trabajando. En cualquier otro estatus es solo lectura.
+  get bMetalEntregadoEditable(): boolean {
+    return this.bMetalEntregadoPendiente && !this.bIsReadOnly;
   }
 
-  // Saldo de fino de la sucursal (para la alerta de "Poner metal")
-  saldoFinoOroSucursal: number = 0;
-  saldoFinoPlataSucursal: number = 0;
+  //#endregion
 
-  get metalAgranelFaltanteMsg(): string {
-    let finoOro = 0;
-    let finoPlata = 0;
-    for (const m of this.metalAgranelList) {
-      const gramos = parseFloat(m.gramos) || 0;
-      const kilates = parseFloat(m.kilates) || 0;
-      if (m.tipo === 'plata') finoPlata += gramos * kilates / 1000;
-      else finoOro += gramos * kilates / 24;
-    }
-    finoOro = Math.round(finoOro * 100) / 100;
-    finoPlata = Math.round(finoPlata * 100) / 100;
+  //#region ADVERTENCIA DE "PONER METAL" (analisis/044)
 
-    // El metal se mueve cuando el técnico ACEPTA la asignación (firma del
-    // status 3); la alerta aplica mientras eso no haya pasado
-    const bMetalMovido = this.tallerForm.idTallerStatus > 3
-      || ( this.tallerForm.idTallerStatus === 3 && this.oFirmaStatus?.firma === 1 );
-    if (bMetalMovido) return '';
+  // Asignar ya no mueve metal ni se bloquea. Si a la sucursal no le
+  // alcanza el fino para lo que el folio va a poner, se advierte mientras
+  // está en Pedido y se pide confirmar al asignar. Ya asignado no se
+  // avisa nada: el metal es asunto de Inventario de Metal.
+  private _sAlertaMetalSucursal: string = '';
 
-    let msg = '';
-    if (finoOro > this.saldoFinoOroSucursal) {
-      msg += `Oro fino: el folio necesita ${ finoOro } g y la sucursal tiene ${ this.saldoFinoOroSucursal } g. `;
-    }
-    if (finoPlata > this.saldoFinoPlataSucursal) {
-      msg += `Plata fina: el folio necesita ${ finoPlata } g y la sucursal tiene ${ this.saldoFinoPlataSucursal } g.`;
-    }
-    return msg;
+  get bAlertaMetalSucursalAplica(): boolean {
+    return Number( this.tallerForm.idTaller ) > 0
+        && Number( this.tallerForm.idTallerStatus ) === 2
+        && !this.bRapida && !this.bInterno && !this.bVueltaAnterior;
   }
+
+  get sAlertaMetalSucursal(): string {
+    return this.bAlertaMetalSucursalAplica ? this._sAlertaMetalSucursal : '';
+  }
+
+  //#endregion
 
   // VARIABLES DE MANO DE OBRA
   manoObraForm: any = {
@@ -593,11 +597,45 @@ export class TallerComponent implements OnInit {
   // Se recibe desde el llamador del modal (taller-list) vía ODataP.bRapida.
   bRapida: boolean = false;
 
+  // Borrador interno (analisis/041): al abrir para crear ya existe un
+  // taller en el servidor, así que las secciones se capturan desde el
+  // inicio. Su folio NUNCA se pinta: el título dice "Nuevo taller" /
+  // "Nueva rápida" hasta que se crea la cotización, el pedido o la rápida.
+  bInterno: boolean = false;
+
+  // El modal se cerró antes de que el servidor terminara de crear el
+  // borrador: en cuanto llegue, se descarta.
+  private _bModalCerrado: boolean = false;
+
+  // Evita abrir dos veces la confirmación de cierre (botón + Esc).
+  private _bConfirmandoCierre: boolean = false;
+
+  // Lo que va donde iba el folio: el folio real, o "Nuevo taller" /
+  // "Nueva rápida" mientras es borrador (o mientras se crea).
+  get sTituloEncabezado(): string {
+
+    if (Number( this.tallerForm.idTaller ) > 0 && !this.bInterno) {
+      return this.tallerForm.idSale;
+    }
+
+    if (this.bInterno || !( this.ODataP && this.ODataP.idTaller > 0 )) {
+      return this.bRapida ? 'Nueva rápida' : 'Nuevo taller';
+    }
+
+    return this.title;
+  }
+
   get bIsReadOnly(): boolean {
 
     // Un taller cancelado (analisis/022) es solo consulta, sin excepción
     // de permisos.
     if( this.bCancelado ){
+      return true;
+    }
+
+    // Una vuelta anterior de una garantía reabierta (analisis/034): ya se
+    // entregó, solo se consulta.
+    if( this.bVueltaAnterior ){
       return true;
     }
 
@@ -622,6 +660,34 @@ export class TallerComponent implements OnInit {
   get bCancelado(): boolean {
     return Number( this.tallerForm.idTallerStatus ) === 7;
   }
+
+  //#region VUELTAS DE UNA GARANTÍA (analisis/034)
+
+  // Se está viendo una vuelta ya cerrada: todo en consulta y sin
+  // acciones. La actual es la única que se trabaja.
+  get bVueltaAnterior(): boolean {
+    return Number( this.tallerForm.bVueltaAnterior ) === 1;
+  }
+
+  // "Reabrir garantía" solo en una garantía entregada, viendo su vuelta
+  // actual. Se muestra aunque el usuario no tenga el permiso: es
+  // especial y la autorización se pide al momento. El servidor lo vuelve
+  // a validar.
+  get bPuedeReabrirGarantia(): boolean {
+    return Number( this.tallerForm.idTaller ) > 0
+        && this.bEsGarantia
+        && !this.bVueltaAnterior
+        && Number( this.tallerForm.idTallerStatus ) === 5;
+  }
+
+  fn_verVuelta( iVuelta: number ): void {
+    if( Number( iVuelta ) === Number( this.tallerForm.iVuelta ) ){
+      return;
+    }
+    this.fn_getTallerData( this.tallerForm.idTaller, iVuelta );
+  }
+
+  //#endregion
 
   // Días que lleva vencida la fecha prometida de entrega. Mismo criterio
   // que el listado (getTallerPaginado): solo Cotización, Pedido y Asignado;
@@ -671,7 +737,6 @@ export class TallerComponent implements OnInit {
     , private productsServ: ProductsService
     , private dialog: MatDialog
     , private printTicketServ: PrintTicketService
-    , private metalInvServ: MetalInventarioService
 
   ) { }
 
@@ -712,8 +777,7 @@ export class TallerComponent implements OnInit {
     this.tall_DevolutionClient       = oActions.some((action: any) => action.name === 'tall_DevolutionClient');
     this.tall_PasarAEncargado        = oActions.some((action: any) => action.name === 'tall_PasarAEncargado');
     this.tall_AceptarComoEncargado   = oActions.some((action: any) => action.name === 'tall_AceptarComoEncargado');
-    this.tall_DesbloquearTaller      = oActions.some((action: any) => action.name === 'tall_DesbloquearTaller');
-    this.tall_EditEncabezadoBloqueado= oActions.some((action: any) => action.name === 'tall_EditEncabezadoBloqueado');
+    this.tall_DesbloquearTaller      = oActions.some((action: any) => action.name === 'tall_DesbloquearTaller');    this.tall_EditEncabezadoBloqueado= oActions.some((action: any) => action.name === 'tall_EditEncabezadoBloqueado');
 
     this.fn_loadProductos();
     this.fn_getTallerStatusCat();
@@ -751,9 +815,23 @@ export class TallerComponent implements OnInit {
 
     this.bRapida = !!(this.ODataP && this.ODataP.bRapida);
 
+    // Un solo camino de cierre para el botón, Esc y el clic fuera
+    // (analisis/041): el borrador puede pedir confirmación antes.
+    this.dialogRef.disableClose = true;
+    this.dialogRef.keydownEvents().subscribe( ( event: KeyboardEvent ) => {
+      if( event.key === 'Escape' ){
+        this.fn_cerrarModal();
+      }
+    });
+    this.dialogRef.backdropClick().subscribe( () => this.fn_cerrarModal() );
+
     if (this.ODataP && this.ODataP.idTaller > 0) {
       this.fn_getTallerData(this.ODataP.idTaller);
     } else {
+      // Taller nuevo: se crea el borrador para que todas las secciones se
+      // capturen desde el inicio, sin gastar ningún folio (analisis/041).
+      this.fn_crearInterno();
+
       // Si es un taller nuevo, abrir el chip del vendedor y enfocar su input.
       // (No se puede enfocar directamente el nativeElement del input porque
       //  está dentro de un <ng-template> que aún no se ha renderizado.)
@@ -770,10 +848,8 @@ export class TallerComponent implements OnInit {
   // papel sin decir para quién era. No cambia nada del folio, así que
   // funciona bloqueado, entregado o cancelado.
   //
-  // En una RÁPIDA no hay nada que elegir: el único papel es el del
-  // cliente, el mismo que sale al entregarla (analisis/031). No hay sobre
-  // de taller ni ticket de técnico, así que se reimprime directo en vez
-  // de abrir un modal con una sola opción.
+  // La RÁPIDA usa el mismo selector: al generarla salen el ticket de la
+  // joyería y el de cada técnico, así que ya hay qué elegir.
   fn_printTicketTaller() {
 
     if (this.selectPrinter.idPrinter <= 0) {
@@ -781,9 +857,9 @@ export class TallerComponent implements OnInit {
       return;
     }
 
-    if (this.bRapida) {
-      this.printTicketServ.printTicketTaller(
-        'TallerHeader', this.tallerForm.idTaller, this.selectPrinter.idPrinter, 1, true, true, 'CLIENTE');
+    // En cotización no hay nada que elegir: solo existe el del cliente.
+    if (Number( this.tallerForm.idTallerStatus ) === 1) {
+      this.fn_printTicketCotizacion();
       return;
     }
 
@@ -846,6 +922,26 @@ export class TallerComponent implements OnInit {
     if (this.selectPrinter.idPrinter <= 0) { return; }
     this.printTicketServ.printTicketTaller('TallerHeader', this.tallerForm.idTaller, this.selectPrinter.idPrinter, 1, false, false, 'CLIENTE');
     this.printTicketServ.printTicketTaller('TallerHeader', this.tallerForm.idTaller, this.selectPrinter.idPrinter, 1, false, false, 'TALLER');
+  }
+
+  // Una COTIZACIÓN solo tiene un papel: el del cliente, con sus totales
+  // (es lo que se le está cotizando). No hay sobre ni técnico todavía.
+  // Regresa false si no hay impresora.
+  private fn_printTicketCotizacion(): boolean {
+    if (!( this.selectPrinter?.idPrinter > 0 )) { return false; }
+    this.printTicketServ.printTicketTaller('TallerHeader', this.tallerForm.idTaller, this.selectPrinter.idPrinter, 1, true, false, 'CLIENTE');
+    return true;
+  }
+
+  // Al generar la RÁPIDA salen el ticket de la joyería (el del sobre) y
+  // el de cada técnico con mano de obra. El del cliente no: la rápida se
+  // marca entregada cuando caja cobra todo su saldo. Regresa false si no
+  // hay impresora.
+  private fn_printTicketsRapida(): boolean {
+    if (!( this.selectPrinter?.idPrinter > 0 )) { return false; }
+    this.printTicketServ.printTicketTaller('TallerHeader', this.tallerForm.idTaller, this.selectPrinter.idPrinter, 1, false, false, 'TALLER');
+    this.fn_printTicketsTecnicos();
+    return true;
   }
 
   fn_ShowPayments(){
@@ -959,7 +1055,7 @@ export class TallerComponent implements OnInit {
         if (resp.status === 0) {
           this.metalAgranelList = resp.data.metalesAgranelDetail;
           this.fn_calcularTotalMetalAgranel();
-          this.fn_loadSaldoFinoSucursal();
+          this.fn_loadAlertaMetalSucursal();
         }
       },
       error: (ex: HttpErrorResponse) => {
@@ -983,6 +1079,8 @@ export class TallerComponent implements OnInit {
         if (resp.status === 0) {
           this.metalClienteList = resp.data.metalesClienteDetail;
           this.fn_calcularTotalMetalCliente();
+          // El metal del cliente entra a la sucursal: su fino cambió.
+          this.fn_loadAlertaMetalSucursal();
         }
       },
       error: (ex: HttpErrorResponse) => {
@@ -993,11 +1091,14 @@ export class TallerComponent implements OnInit {
 
   }
 
-  fn_getTallerData(idTaller: number) {
+  // iVuelta: vuelta que se quiere ver de una garantía reabierta
+  // (analisis/034). Sin ella, la actual: es la que se trabaja.
+  fn_getTallerData(idTaller: number, iVuelta: number = 0) {
 
     this.bShowSpinner = true;
     var oParams: any = {
-      idTaller: idTaller
+      idTaller: idTaller,
+      iVuelta: iVuelta
     }
     this.salesServ.CGetTallerByID( oParams )
     .subscribe({
@@ -1009,6 +1110,7 @@ export class TallerComponent implements OnInit {
           // La bandera de rápida se persiste en BD: al consultar un taller existente
           // prevalece lo guardado, no lo que traía el modal al abrirse.
           this.bRapida = !!(data.bRapida && data.bRapida != 0);
+          this.bInterno = !!(data.bInterno && data.bInterno != 0);
 
           this.tallerForm = {
             idTaller: data.idTaller || 0,
@@ -1022,7 +1124,9 @@ export class TallerComponent implements OnInit {
             idSeller_idUser: data.idSeller_idUser || 0,
             sellerDesc: data.sellerDesc || '',
             idTallerStatus: data.idTallerStatus || 0,
-            manoObraPrecio: data.manoObraPrecio || '',
+            // Vacío si es 0: el 0 va en el placeholder, para no tener que
+            // borrarlo antes de teclear (llega de la BD como "0.00").
+            manoObraPrecio: Number( data.manoObraPrecio ) > 0 ? Number( data.manoObraPrecio ) : '',
             bEsGarantia: data.bEsGarantia || 0,
             idTallerOrigen: data.idTallerOrigen || '',
             idTallerOrigenID: data.idTallerOrigenID || 0,
@@ -1036,8 +1140,21 @@ export class TallerComponent implements OnInit {
             cancelUserDesc: data.cancelUserDesc || '',
             // Utilidad guardada del folio (analisis/023).
             utilidad: data.utilidad || 0,
-            utilidadCobrada: data.utilidadCobrada || 0
+            utilidadCobrada: data.utilidadCobrada || 0,
+            // Vuelta que se ve (analisis/034). En una vuelta cerrada el
+            // encabezado y el dinero son los suyos, y además se sabe
+            // cómo se cerró.
+            iVuelta: data.iVuelta || 1,
+            iVueltaActual: data.iVueltaActual || 1,
+            bVueltaAnterior: data.bVueltaAnterior || 0,
+            saldoAnterior: data.saldoAnterior || 0,
+            fechaReaperturaDesc: data.fechaReaperturaDesc || '',
+            motivoReapertura: data.motivoReapertura || '',
+            autorizaReaperturaDesc: data.autorizaReaperturaDesc || '',
+            entregaDesc: data.entregaDesc || ''
           };
+
+          this.aVueltas = resp.data.aVueltas || [];
 
           this.refaccionesList = resp.data.refaccionesDetail || [];
           this.serviciosExternosList = resp.data.serviciosExternos || [];
@@ -1062,11 +1179,11 @@ export class TallerComponent implements OnInit {
           this.fn_calcularTotalServiciosExternos();
           this.fn_calcularTotalMetalAgranel();
           this.fn_calcularTotalMetalCliente();
-          this.fn_calcularTotalMetalFinal();
           this.fn_calcularTotalManoObra();
           this.fn_calcularTotalTaller();
           this.fn_loadTallerHeaderImagesCount(idTaller);
-          this.fn_loadSaldoFinoSucursal();
+          this.fn_loadAlertaMetalSucursal();
+          this.fn_loadMetalEntregado();
 
           // Con el folio en manos del encargado hay que saber, antes de
           // pintar nada, si quien lo abrió es encargado de ESA sucursal:
@@ -1125,8 +1242,6 @@ export class TallerComponent implements OnInit {
       oParams.auth_idUser = this.idUserAutorizaEncabezado;
     }
 
-    var bNew = oParams.idTaller === 0;
-
     this.bShowSpinner = true;
     this.salesServ.CSaveTallerHeader(oParams)
     .subscribe({
@@ -1143,20 +1258,10 @@ export class TallerComponent implements OnInit {
 
         this.servicesGServ.showAlertIA(resp);
         if (resp.status === 0) {
+          // Un taller ya no nace aquí: nace como borrador y se vuelve
+          // real con fn_convertirInterno (analisis/041).
           this.tallerForm.idTaller = resp.data.idTaller;
           this.tallerForm.idSale = resp.data.idSale;
-          if(bNew)
-            this.tallerForm.idTallerStatus = 1;
-
-          // Una RÁPIDA no se queda en cotización: con el encabezado
-          // guardado se genera de una vez su folio (TALLR) y queda
-          // pendiente de entregar (analisis/031). El encabezado tiene
-          // que guardarse primero porque el folio se genera sobre la
-          // nota que el guardado creó.
-          if( bNew && this.bRapida ){
-            this._fn_generarFolioRapida();
-            return;
-          }
 
           this.fn_getTallerData(this.tallerForm.idTaller);
         }
@@ -1228,7 +1333,10 @@ export class TallerComponent implements OnInit {
       productDesc: '',
       cantidad: 1,
       precio: '',
-      costo: ''
+      costo: '',
+      catInventary: 0,
+      idProductOriginal: 0,
+      nFueraPropio: 0
     };
   }
 
@@ -1310,6 +1418,11 @@ export class TallerComponent implements OnInit {
         this.servicesGServ.showSnakbar('La cantidad debe ser mayor a 0');
         return;
       }
+      const nDisponible = this.fn_refaccionDisponible();
+      if (Number(this.refaccionForm.cantidad) > nDisponible) {
+        this.servicesGServ.showAlert('W', 'Alerta!', `Solo hay ${ nDisponible } en existencia.`, true);
+        return;
+      }
       if (!this.fn_validateRefaccionProductoPrecio()) return;
     } else {
       if (!this.refaccionForm.productDesc.trim()) {
@@ -1368,10 +1481,18 @@ export class TallerComponent implements OnInit {
       });
   }
 
-  fn_eliminarRefaccion(idRefaccion: number) {
+  fn_eliminarRefaccion(item: any) {
+
+    const idRefaccion = item.idRefaccion;
+
+    // Si el renglón ya sacó sus piezas, regresan al inventario (analisis/033).
+    const nRegresan = Number(item.bAfectoInventario) === 1 ? this.fn_num( item.cantidad ) : 0;
+    const sMensaje = nRegresan > 0
+      ? `Está a punto de eliminar una refacción: ${ nRegresan } ${ nRegresan === 1 ? 'pieza regresa' : 'piezas regresan' } al inventario`
+      : 'Está a punto de eliminar una refacción';
 
     this.servicesGServ.showDialog('¿Estás seguro?'
-        , 'Está a punto de eliminar una refacción'
+        , sMensaje
         , '¿Desea continuar?'
         , 'Si', 'No')
         .afterClosed().subscribe({
@@ -1422,6 +1543,14 @@ export class TallerComponent implements OnInit {
 
     dialogRef.afterClosed().subscribe((result) => {
       if (result && result.idProduct > 0) {
+        // El modal ya no deja escoger un producto sin existencia; aquí se
+        // revisa que alcance para la cantidad del renglón (analisis/033).
+        const nHay = this.fn_num( result.catInventary );
+        if (this.fn_num( item.cantidad ) > nHay) {
+          this.servicesGServ.showAlert('W', 'Alerta!', `Solo hay ${ nHay } en existencia de ${ result.name }.`, true);
+          return;
+        }
+
         // Usuario seleccionó un producto
         this.bShowSpinner = true;
 
@@ -1450,7 +1579,7 @@ export class TallerComponent implements OnInit {
                 this.servicesGServ.showSnakbar('Refacción actualizada correctamente');
                 this.getTallerRefaccciones(this.tallerForm.idTaller);
               } else {
-                this.servicesGServ.showSnakbar('Error al actualizar refacción');
+                this.servicesGServ.showAlertIA(resp);
               }
               this.bShowSpinner = false;
             },
@@ -1461,6 +1590,43 @@ export class TallerComponent implements OnInit {
           });
       }
     });
+  }
+
+  // ── Inventario de refacciones (analisis/033) ──
+  // La pantalla solo avisa antes; el servidor valida lo mismo con el
+  // producto bloqueado, que es lo que manda.
+
+  fn_num(v: any): number {
+    return Math.round((parseFloat(v) || 0) * 100) / 100;
+  }
+
+  /** Lo que puede tomar el renglón: lo que hay, más lo que él mismo ya
+   *  tiene fuera si sigue siendo el mismo producto. */
+  fn_refaccionDisponible(): number {
+    const f = this.refaccionForm;
+    const nPropio = Number(f.idProduct) === Number(f.idProductOriginal) ? this.fn_num( f.nFueraPropio ) : 0;
+    return this.fn_num( this.fn_num( f.catInventary ) + nPropio );
+  }
+
+  fn_existenciaDesc(item: any): string {
+    const n = this.fn_num( item?.catInventary );
+    return n > 0 ? `${ n } en existencia` : 'Sin existencia';
+  }
+
+  get bTallerEsCotizacion(): boolean {
+    return Number( this.tallerForm.idTallerStatus ) === 1;
+  }
+
+  /** Nota bajo el form de producto: cuántas hay y, en cotización, cuándo
+   *  se descuentan. */
+  get sRefaccionInventarioNota(): string {
+    if (this.refaccionTipo !== 'producto' || !(Number(this.refaccionForm.idProduct) > 0)) {
+      return '';
+    }
+    const sHay = `Disponibles: ${ this.fn_refaccionDisponible() }`;
+    return this.bTallerEsCotizacion
+      ? `${ sHay } · en cotización no se descuentan: salen del inventario al pasar a Pedido`
+      : `${ sHay } · se descuentan del inventario al guardar`;
   }
 
   fn_calcularTotalRefacciones() {
@@ -1758,6 +1924,9 @@ export class TallerComponent implements OnInit {
         next: (resp: ResponseGet) => {
           this.manoObraList = resp.status === 0 ? resp.data : [];
           this.fn_calcularTotalManoObra();
+          // Cambió quién tiene mano de obra: el subgrid de metal
+          // entregado y los saldos se arman de nuevo (analisis/044).
+          this.fn_loadMetalEntregado();
         },
         error: (ex) => {
           this.servicesGServ.showSnakbar('Error al cargar mano de obra');
@@ -2373,89 +2542,158 @@ export class TallerComponent implements OnInit {
     this.fn_focusYSelecciona( () => this.metalClienteGramosInput );
   }
 
-  //#region MÉTODOS DE METAL FINAL
+  //#region MÉTODOS DE METAL ENTREGADO POR EL TÉCNICO (analisis/044)
 
-  fn_changeMetalFinalTipo(tipo: string) {
-    this.metalFinalTipo = tipo;
-    this.metalFinalForm.tipo = tipo;
-    this.fn_resetMetalFinalForm();
-  }
+  /**
+   * Trae los renglones de metal entregado con el saldo de cada técnico.
+   * Solo hace falta mientras lo capturado sigue sin descontarse; en los
+   * demás estatus basta con lo que ya trajo el folio.
+   */
+  fn_loadMetalEntregado(): void {
 
-  fn_resetMetalFinalForm() {
-    const tecnicos = this.tecnicosDelFolio;
-    this.metalFinalForm = {
-      idMetalFinal: 0,
-      idUserTecnico: tecnicos.length === 1 ? tecnicos[0].idUserTecnico : 0,
-      descripcion: '',
-      tipo: this.metalFinalTipo,
-      gramos: '',
-      kilates: 0,
-      costoMetal: '',
-      precioFinal: ''
-    };
-  }
-
-  fn_closeMetalFinalForm() {
-    this.fn_resetMetalFinalForm();
-    this.bShowMetalFinalForm = false;
-  }
-
-  fn_toggleMetalFinalForm(): void {
-    if (this.bShowMetalFinalForm) {
-      this.fn_closeMetalFinalForm();
-    } else {
-      this.fn_resetMetalFinalForm();
-      this.bShowMetalFinalForm = true;
-    }
-  }
-
-  fn_calculateMetalFinalValue() {
-    if (!this.metalFinalForm.gramos || this.metalFinalForm.gramos <= 0 || !this.metalFinalForm.kilates) {
-      this.metalFinalForm.precioFinal = '';
-      this.metalFinalForm.costoMetal = '';
+    if( !this.bMetalEntregadoPendiente ){
+      this._aSaldosTecnicos = [];
+      this.fn_armarMetalEntregado();
       return;
     }
 
-    this.fxrateServ.CGetPriceByKilataje(this.metalFinalForm.kilates)
-      .subscribe({
-        next: (resp: any) => {
-          if (resp.status === 0 && resp.data) {
-            const pricePerGram = resp.data.price;
-            const costPricePerGram = parseFloat(resp.data.costPrice) || 0;
-            this.metalFinalForm.precioFinal = Math.round(this.metalFinalForm.gramos * pricePerGram * 100) / 100;
-            this.metalFinalForm.costoMetal = Math.round(this.metalFinalForm.gramos * costPricePerGram * 100) / 100;
-          } else {
-            this.servicesGServ.showSnakbar('No se encontró precio para este kilataje');
-            this.metalFinalForm.precioFinal = '';
-            this.metalFinalForm.costoMetal = '';
-          }
-        },
-        error: (ex: HttpErrorResponse) => {
-          this.servicesGServ.showSnakbar('Error al obtener el precio: ' + (ex.error.message || 'Error desconocido'));
-          this.metalFinalForm.precioFinal = '';
-          this.metalFinalForm.costoMetal = '';
+    this.salesServ.getTallerMetalesFinal({ idTaller: this.tallerForm.idTaller })
+    .subscribe({
+      next: (resp: ResponseGet) => {
+        if( resp.status === 0 ){
+          this.metalFinalList = resp.data.metalesFinalDetail || [];
+          this._aSaldosTecnicos = resp.data.saldosTecnicos || [];
         }
-      });
+        this.fn_armarMetalEntregado();
+      },
+      error: (ex: HttpErrorResponse) => {
+        console.log( ex );
+        this.fn_armarMetalEntregado();
+      }
+    });
   }
 
-  fn_agregarMetalFinal() {
-    if (this.tecnicosDelFolio.length === 0) {
-      this.servicesGServ.showSnakbar('El folio no tiene técnicos en mano de obra');
-      return;
+  /**
+   * Arma, por técnico, sus renglones y el cuadre contra su inventario:
+   * cuánto entregó de cada kilataje/ley, cuánto tiene y cuánto le falta.
+   * Todas las sumas y restas se redondean aquí, no en la plantilla.
+   */
+  fn_armarMetalEntregado(): void {
+
+    const fn_r2 = ( n: any ): number => Math.round( ( parseFloat( n ) || 0 ) * 100 ) / 100;
+    const fn_kilatesDesc = ( tipo: string, kilates: any ): string =>
+      tipo === 'plata' ? `Ley ${ Number( kilates ) }` : `${ Number( kilates ) } K`;
+    const fn_metalDesc = ( tipo: string, kilates: any ): string =>
+      tipo === 'plata' ? `Plata ley ${ Number( kilates ) }` : `Oro ${ Number( kilates ) }K`;
+
+    const bPendiente = this.bMetalEntregadoPendiente;
+    const aFaltas: string[] = [];
+
+    const fn_bloque = ( idUserTecnico: number, tecnicoDesc: string, bSinManoObra: boolean ): any => {
+
+      const oPorMetal: { [ key: string ]: any } = {};
+
+      const fn_metal = ( tipo: string, kilates: any ): any => {
+        const key = `${ tipo }|${ Number( kilates ) }`;
+        if( !oPorMetal[ key ] ){
+          oPorMetal[ key ] = { key, sDesc: fn_metalDesc( tipo, kilates ), entregado: 0, saldo: 0, faltante: 0, bNoCubre: false };
+        }
+        return oPorMetal[ key ];
+      };
+
+      if( bPendiente ){
+        for( const s of this._aSaldosTecnicos ){
+          if( Number( s.idUserTecnico ) === idUserTecnico ){
+            fn_metal( s.tipo, s.kilates ).saldo = fn_r2( s.gramos );
+          }
+        }
+      }
+
+      const aMios = this.metalFinalList.filter( m => Number( m.idUserTecnico ) === idUserTecnico );
+
+      for( const m of aMios ){
+        const oMetal = fn_metal( m.tipo, m.kilates );
+        oMetal.entregado = fn_r2( oMetal.entregado + fn_r2( m.gramos ) );
+      }
+
+      const resumen: any[] = [];
+
+      for( const key of Object.keys( oPorMetal ) ){
+        const r = oPorMetal[ key ];
+        r.bNoCubre = bPendiente && r.entregado > r.saldo;
+        r.faltante = r.bNoCubre ? fn_r2( r.entregado - r.saldo ) : 0;
+        if( r.entregado > 0 || r.saldo !== 0 ){
+          resumen.push( r );
+        }
+      }
+
+      const renglones = aMios.map( m => ({
+        ...m,
+        sKilates: fn_kilatesDesc( m.tipo, m.kilates ),
+        bNoCubre: !!oPorMetal[ `${ m.tipo }|${ Number( m.kilates ) }` ]?.bNoCubre
+      }));
+
+      if( !this._oMetalEntregadoForm[ idUserTecnico ] ){
+        this._oMetalEntregadoForm[ idUserTecnico ] = { tipo: 'oro', gramos: '', kilates: 0, descripcion: '' };
+      }
+
+      const bNoCubre = resumen.some( r => r.bNoCubre );
+
+      if( bNoCubre ){
+        aFaltas.push( `${ tecnicoDesc }: ` + resumen.filter( r => r.bNoCubre )
+          .map( r => `${ r.sDesc }, entregó ${ r.entregado } g y tiene ${ r.saldo } g (faltan ${ r.faltante } g)` ).join( '; ' ) );
+      }
+
+      return {
+        idUserTecnico,
+        tecnicoDesc,
+        bSinManoObra,
+        renglones,
+        resumen,
+        bNoCubre,
+        form: this._oMetalEntregadoForm[ idUserTecnico ]
+      };
+    };
+
+    // El subgrid va bajo el PRIMER renglón de mano de obra de cada técnico.
+    const oVistos: { [ idUserTecnico: number ]: boolean } = {};
+
+    for( const mo of this.manoObraList ){
+      const idUserTecnico = Number( mo.idUserTecnico ) || 0;
+      mo._oMetal = null;
+      if( idUserTecnico > 0 && !oVistos[ idUserTecnico ] ){
+        oVistos[ idUserTecnico ] = true;
+        mo._oMetal = fn_bloque( idUserTecnico, mo.tecnicoDesc, false );
+      }
     }
 
-    if (!this.metalFinalForm.idUserTecnico) {
-      this.servicesGServ.showSnakbar('Especifica el técnico del metal final');
-      return;
+    const aSinManoObra: any[] = [];
+
+    for( const m of this.metalFinalList ){
+      const idUserTecnico = Number( m.idUserTecnico ) || 0;
+      if( idUserTecnico > 0 && !oVistos[ idUserTecnico ] ){
+        oVistos[ idUserTecnico ] = true;
+        aSinManoObra.push( fn_bloque( idUserTecnico, m.tecnicoDesc || 'Técnico', true ) );
+      }
     }
 
-    if (this.metalFinalForm.gramos <= 0) {
+    this.aMetalEntregadoSinManoObra = aSinManoObra;
+    this.bMetalEntregadoNoCubre = aFaltas.length > 0;
+    this.sMetalEntregadoNoCubre = aFaltas.join( ' | ' );
+  }
+
+  fn_agregarMetalEntregado( oMetal: any ): void {
+
+    const oForm = oMetal.form;
+    const gramos = Math.round( ( parseFloat( oForm.gramos ) || 0 ) * 10 ) / 10;
+
+    if( !( gramos > 0 ) ){
       this.servicesGServ.showSnakbar('Los gramos deben ser mayor a 0');
       return;
     }
 
-    if (this.metalFinalForm.precioFinal <= 0) {
-      this.servicesGServ.showSnakbar('El precio final debe ser mayor a 0');
+    if( !( Number( oForm.kilates ) > 0 ) ){
+      this.servicesGServ.showSnakbar( oForm.tipo === 'plata' ? 'Selecciona la ley' : 'Selecciona el kilataje' );
       return;
     }
 
@@ -2466,14 +2704,12 @@ export class TallerComponent implements OnInit {
       idTaller: this.tallerForm.idTaller,
       idSale: this.tallerForm.idSale,
       metalFinal: {
-        idMetalFinal: this.metalFinalForm.idMetalFinal,
-        idUserTecnico: this.metalFinalForm.idUserTecnico,
-        descripcion: this.metalFinalForm.descripcion,
-        tipo: this.metalFinalForm.tipo,
-        gramos: this.metalFinalForm.gramos,
-        kilates: this.metalFinalForm.kilates,
-        costoMetal: this.metalFinalForm.costoMetal || 0,
-        precioFinal: this.metalFinalForm.precioFinal
+        idMetalFinal: 0,
+        idUserTecnico: oMetal.idUserTecnico,
+        descripcion: oForm.descripcion || '',
+        tipo: oForm.tipo,
+        gramos: gramos,
+        kilates: oForm.kilates
       }
     };
 
@@ -2483,109 +2719,91 @@ export class TallerComponent implements OnInit {
         next: (resp: ResponseGet) => {
           this.servicesGServ.showAlertIA(resp, false);
           if (resp.status === 0) {
-            this.getTallerMetalesFinal(this.tallerForm.idTaller);
-            this.fn_closeMetalFinalForm();
+            oForm.gramos = '';
+            oForm.kilates = 0;
+            oForm.descripcion = '';
+            this._fn_recargarTrasMetalEntregado();
           }
           this.bShowSpinner = false;
         },
         error: (ex: HttpErrorResponse) => {
-          this.servicesGServ.showSnakbar(ex.error.message || 'Error al guardar metal final');
+          this.servicesGServ.showSnakbar(ex.error.message || 'Error al guardar el metal entregado');
           this.bShowSpinner = false;
         }
       });
   }
 
-  fn_eliminarMetalFinal(idMetalFinal: number) {
+  fn_eliminarMetalEntregado( item: any ): void {
     this.servicesGServ.showDialog('¿Estás seguro?'
-        , 'Está a punto de eliminar un metal final'
+        , 'Está a punto de quitar un renglón de metal entregado por el técnico'
         , '¿Desea continuar?'
         , 'Si', 'No')
         .afterClosed().subscribe({
-          next: async( resp ) =>{
-            if(resp){
-
-              this.bShowSpinner = true;
-
-              const oParams: any = {
-                // Autorización especial vigente: el servidor la exige para
-                // escribir mientras el folio está con el encargado (analisis/029).
-                ...this.oAuthEncargado,
-                idMetalFinal: idMetalFinal
-              };
-
-              this.salesServ.CDeleteMetalFinal(oParams)
-                .subscribe({
-                  next: (resp: any) => {
-                    this.servicesGServ.showAlertIA(resp, false);
-                    if (resp.status === 0) {
-                      this.getTallerMetalesFinal(this.tallerForm.idTaller);
-                    }
-                    this.bShowSpinner = false;
-                  },
-                  error: (ex: HttpErrorResponse) => {
-                    this.servicesGServ.showSnakbar(ex.error.message || 'Error al eliminar metal final');
-                    this.bShowSpinner = false;
-                  }
-                });
+          next: ( resp ) => {
+            if( !resp ){
+              return;
             }
+
+            this.bShowSpinner = true;
+
+            const oParams: any = {
+              // Autorización especial vigente: el servidor la exige para
+              // escribir mientras el folio está con el encargado (analisis/029).
+              ...this.oAuthEncargado,
+              idMetalFinal: item.idMetalFinal
+            };
+
+            this.salesServ.CDeleteMetalFinal(oParams)
+              .subscribe({
+                next: (respDel: any) => {
+                  this.servicesGServ.showAlertIA(respDel, false);
+                  if (respDel.status === 0) {
+                    this._fn_recargarTrasMetalEntregado();
+                  }
+                  this.bShowSpinner = false;
+                },
+                error: (ex: HttpErrorResponse) => {
+                  this.servicesGServ.showSnakbar(ex.error.message || 'Error al quitar el metal entregado');
+                  this.bShowSpinner = false;
+                }
+              });
           }
         });
   }
 
-  editMetalFinalGrid( item: any ){
-    this.metalFinalTipo = item.tipo;
-    this.metalFinalForm = {
-      idMetalFinal: item.idMetalFinal,
-      idUserTecnico: item.idUserTecnico,
-      descripcion: item.descripcion || '',
-      tipo: item.tipo,
-      gramos: Math.round(parseFloat(item.gramos) * 10) / 10,
-      kilates: parseInt(item.kilates) || 8,
-      costoMetal: parseFloat(item.costoMetal) || 0,
-      precioFinal: parseFloat(item.precioFinal)
-    };
-    this.bShowMetalFinalForm = true;
+  // Una rápida ya pagada se entrega sola en cuanto su técnico cubre lo
+  // capturado: ahí cambia el folio completo, no solo esta lista.
+  private _fn_recargarTrasMetalEntregado(): void {
+    if( this.bRapida ){
+      this.fn_getTallerData( this.tallerForm.idTaller );
+    }else{
+      this.fn_loadMetalEntregado();
+    }
   }
 
-  getTallerMetalesFinal( idTaller: number ){
-    this.salesServ.getTallerMetalesFinal({ idTaller: idTaller })
-    .subscribe({
-      next: (resp: ResponseGet) => {
-        if( resp.status === 0 ){
-          this.metalFinalList = resp.data.metalesFinalDetail || [];
-          this.fn_calcularTotalMetalFinal();
-        }
-      },
-      error: (ex: HttpErrorResponse) => {
-        console.log( ex )
-      }
-    });
-  }
+  //#endregion MÉTODOS DE METAL ENTREGADO POR EL TÉCNICO
 
-  // El precio del Metal final NO se suma al total del folio todavía
-  // (pendiente de confirmar con el cliente cómo interactúa con Poner metal)
-  fn_calcularTotalMetalFinal() {
-    this.totalMetalFinal = this.metalFinalList.reduce((total, metal) => total + (parseFloat(metal.precioFinal) || 0), 0);
-  }
+  //#region ADVERTENCIA DE "PONER METAL" (analisis/044)
 
-  fn_loadSaldoFinoSucursal() {
-    const idSucursal = this.tallerForm.idSucursal || environment.idSucursal;
-    this.metalInvServ.CGetMetalInventarioSaldos('SUCURSAL', idSucursal)
+  fn_loadAlertaMetalSucursal(): void {
+
+    if( !this.bAlertaMetalSucursalAplica ){
+      this._sAlertaMetalSucursal = '';
+      return;
+    }
+
+    this.salesServ.CGetTallerAlertaMetalSucursal({ idTaller: this.tallerForm.idTaller })
       .subscribe({
         next: (resp: ResponseGet) => {
-          if (resp.status === 0) {
-            const rows = resp.data.rows || [];
-            const oro = rows.find((r: any) => r.barCode === 'METAL-ORO-24');
-            const plata = rows.find((r: any) => r.barCode === 'METAL-PLATA-1000');
-            this.saldoFinoOroSucursal = oro ? parseFloat(oro.gramos) : 0;
-            this.saldoFinoPlataSucursal = plata ? parseFloat(plata.gramos) : 0;
-          }
+          this._sAlertaMetalSucursal = resp.status === 0 && resp.data && !resp.data.bAlcanza
+            ? ( resp.data.mensaje || '' )
+            : '';
         },
         error: () => {}
       });
   }
 
-  //#endregion MÉTODOS DE METAL FINAL
+  //#endregion
 
   openMetalClienteImagesDialog(item: any) {
     let OParams: any = {
@@ -2634,122 +2852,236 @@ export class TallerComponent implements OnInit {
       });
   }
 
-  // ── ÓRDENES RÁPIDAS (analisis/031) ────────────────────────────
-  // La rápida no pasa por técnico, encargado ni mostrador: se genera el
-  // folio (queda como Pedido, editable) y de ahí se entrega de un golpe.
+  // ── BORRADOR INTERNO (analisis/041) ───────────────────────────
+  // Al abrir para crear ya existe un taller en el servidor (estatus 1,
+  // bInterno). El folio de verdad se gasta solo con "Crear cotización",
+  // "Crear pedido de taller" o "Crear Rápida". Su folio no se muestra en
+  // ningún lado, ni en mensajes.
 
-  // Genera el folio de la rápida (Cotización -> Pedido de taller). Sin
-  // confirmación: lo llama el guardado del encabezado, donde el usuario
-  // ya decidió al darle "Generar rápida", y el botón de respaldo, que
-  // pregunta antes.
-  private _fn_generarFolioRapida() {
+  fn_crearInterno(): void {
 
     this.bShowSpinner = true;
+
+    this.salesServ.CCrearTallerInterno({ bRapida: this.bRapida ? 1 : 0 })
+      .subscribe({
+        next: (resp: ResponseGet) => {
+          this.bShowSpinner = false;
+
+          if (resp.status === 0 && resp.data?.idTaller > 0) {
+
+            // Se cerró mientras se creaba: nadie lo va a usar.
+            if (this._bModalCerrado) {
+              this.salesServ.CDescartarTallerInterno(resp.data.idTaller).subscribe({ next: () => {}, error: () => {} });
+              return;
+            }
+
+            this.tallerForm.idTaller = resp.data.idTaller;
+            this.tallerForm.idSale = resp.data.idSale;
+            this.tallerForm.idTallerStatus = 1;
+            this.tallerForm.headerImagesCount = 0;
+            this.bInterno = true;
+            return;
+          }
+
+          this.servicesGServ.showSnakbar(resp.message || 'No se pudo abrir la captura.');
+          this.fn_closeDialog();
+        },
+        error: (ex: HttpErrorResponse) => {
+          this.bShowSpinner = false;
+          this.servicesGServ.showSnakbar(ex.error?.message || 'No se pudo abrir la captura.');
+          this.fn_closeDialog();
+        }
+      });
+
+  }
+
+  // destino: 'COTIZACION' (Crear cotización) o 'PEDIDO' (Crear pedido de
+  // taller / Crear Rápida). Los datos obligatorios del encabezado se
+  // piden aquí, no para poder ver las secciones.
+  fn_convertirInterno( sDestino: 'COTIZACION' | 'PEDIDO' ): void {
+
+    if (String(this.tallerForm.descripcion || '').trim().length == 0 || this.tallerForm.idSeller_idUser == 0 || this.tallerForm.idCustomer == 0) {
+      this.servicesGServ.showSnakbar('Debe completar los campos requeridos: Vendedor, Cliente y Descripción');
+      return;
+    }
+
+    // Toda rápida lleva importe: se marca entregada cuando caja cobra su
+    // saldo, y sin importe no habría nada que cobrar.
+    if (this.bRapida) {
+      this.fn_calcularTotalTaller();
+      if (!( Math.round( ( Number( this.totalTaller ) || 0 ) * 100 ) / 100 > 0 )) {
+        this.servicesGServ.showSnakbar('La orden rápida debe tener importe: captura la mano de obra o lo que lleve antes de generarla.');
+        return;
+      }
+    }
+
+    // Igual que hoy: el pedido de taller pregunta antes (mueve las
+    // refacciones), la cotización y la rápida no.
+    if (sDestino === 'PEDIDO' && !this.bRapida) {
+      this.servicesGServ.showDialog('¿Estás seguro?'
+          , 'Se va a crear el pedido de taller'
+          , '¿Desea continuar?'
+          , 'Si', 'No')
+          .afterClosed().subscribe({
+            next: (resp) => {
+              if (resp) {
+                this._fn_convertirInterno(sDestino);
+              }
+            }
+          });
+      return;
+    }
+
+    this._fn_convertirInterno(sDestino);
+
+  }
+
+  private _fn_convertirInterno( sDestino: 'COTIZACION' | 'PEDIDO' ): void {
+
     this.fn_calcularTotalTaller();
 
     const oParams: any = {
       idTaller: this.tallerForm.idTaller,
-      idTallerStatus: 2,
-      precioTotal: this.totalTaller,
-      idUser: this.idUserLogON
+      destino: sDestino,
+      idSeller_idUser: this.tallerForm.idSeller_idUser,
+      idCustomer: this.tallerForm.idCustomer,
+      descripcion: this.tallerForm.descripcion,
+      fechaIngreso: this.fn_fechaAISO( this.tallerForm.fechaIngreso ),
+      fechaPrometidaEntrega: this.tallerForm.fechaPrometidaEntrega,
+      precioTotal: this.totalTaller
     };
 
-    this.salesServ.CUpdateTallerStatus(oParams)
+    this.bShowSpinner = true;
+
+    this.salesServ.CConvertirTallerInterno(oParams)
       .subscribe({
-        next: (respUpdate: ResponseDB_CRUD) => {
-          if (respUpdate.status === 0) {
-            // No se imprime nada todavía: el ticket del cliente sale
-            // hasta que se entrega.
-            this.servicesGServ.showSnakbar('Orden rápida generada: captura lo que lleve y entrégala.');
+        next: (resp: ResponseGet) => {
+
+          if (resp.status === 0) {
+
+            this.tallerForm.idSale = resp.data.idSale;
+            this.tallerForm.idTallerStatus = resp.data.idTallerStatus;
+            this.bInterno = false;
+
+            // La rápida nace pendiente de entrega y saca de una vez el
+            // ticket de la joyería y el de cada técnico. El pedido de
+            // taller directo no imprime nada.
+            if (this.bRapida) {
+              this.servicesGServ.showSnakbar( this.fn_printTicketsRapida()
+                ? 'Orden rápida generada: queda pendiente de entrega.'
+                : 'Orden rápida generada, pero no hay impresora seleccionada: los tickets no salieron.' );
+            } else if (sDestino === 'COTIZACION') {
+              // La cotización solo saca el ticket del cliente.
+              this.servicesGServ.showSnakbar( this.fn_printTicketCotizacion()
+                ? resp.message
+                : resp.message + ' No hay impresora seleccionada: el ticket del cliente no salió.' );
+            } else {
+              this.servicesGServ.showSnakbar( resp.message );
+            }
+
             this.fn_getTallerData(this.tallerForm.idTaller);
-          } else {
-            this.servicesGServ.showSnakbar(respUpdate.message || 'No se pudo generar la orden rápida');
-            this.bShowSpinner = false;
+            return;
+          }
+
+          this.bShowSpinner = false;
+          this.servicesGServ.showSnakbar(resp.message || 'No se pudo crear el folio');
+
+          // El borrador ya no existe (lo limpió la depuración de un día).
+          if (resp.data?.bCapturaExpirada) {
+            this._bModalCerrado = true;
+            this.fn_closeDialog();
           }
         },
         error: (ex: HttpErrorResponse) => {
-          this.servicesGServ.showSnakbar(ex.error?.message || 'No se pudo generar la orden rápida');
+          this.servicesGServ.showSnakbar(ex.error?.message || 'No se pudo crear el folio');
           this.bShowSpinner = false;
         }
       });
 
   }
 
-  // Botón de respaldo: una rápida que se quedó en cotización (creada
-  // antes de este cambio, o porque falló la generación al guardar).
-  fn_generarRapida() {
+  // ¿El borrador ya tiene algo? Cualquier campo del encabezado (la fecha
+  // de ingreso no cuenta: se llena sola), algún renglón de sección o
+  // alguna foto.
+  private fn_hayCapturaInterna(): boolean {
+
+    const f = this.tallerForm;
+
+    const bEncabezado = Number( f.idSeller_idUser ) > 0
+      || Number( f.idCustomer ) > 0
+      || String( f.sellerDesc || '' ).trim().length > 0
+      || String( f.customerDesc || '' ).trim().length > 0
+      || String( f.descripcion || '' ).trim().length > 0
+      || !!f.fechaPrometidaEntrega
+      || Number( f.manoObraPrecio ) > 0;
+
+    const bSecciones = [
+      this.refaccionesList,
+      this.serviciosExternosList,
+      this.metalAgranelList,
+      this.metalClienteList,
+      this.metalFinalList,
+      this.manoObraList
+    ].some( a => ( a || [] ).length > 0 );
+
+    return bEncabezado || bSecciones || Number( f.headerImagesCount ) > 0;
+  }
+
+  // Único camino de cierre: botón, Esc y clic fuera. Un folio real cierra
+  // como siempre. Un borrador se descarta; si tiene algo capturado, antes
+  // se pregunta.
+  fn_cerrarModal(): void {
+
+    if (this._bConfirmandoCierre) {
+      return;
+    }
+
+    if (!this.bInterno) {
+      this._bModalCerrado = true;
+      this.fn_closeDialog();
+      return;
+    }
+
+    if (!this.fn_hayCapturaInterna()) {
+      this._fn_descartarYCerrar();
+      return;
+    }
+
+    this._bConfirmandoCierre = true;
 
     this.servicesGServ.showDialog('¿Estás seguro?'
-        , 'Se va a generar el folio de la orden rápida'
-        , '¿Desea continuar?'
+        , 'Se perderá lo capturado'
+        , '¿Cerrar?'
         , 'Si', 'No')
         .afterClosed().subscribe({
           next: (resp) => {
+            this._bConfirmandoCierre = false;
             if (resp) {
-              this._fn_generarFolioRapida();
+              this._fn_descartarYCerrar();
             }
           }
         });
 
   }
 
-  fn_entregarRapida() {
+  // Se cierra sin esperar al servidor ni avisar si falla: lo que quede lo
+  // recoge la limpieza de un día.
+  private _fn_descartarYCerrar(): void {
 
-    this.servicesGServ.showDialog('¿Estás seguro?'
-        , 'Se va a entregar la orden rápida e imprimir el ticket del cliente'
-        , '¿Desea continuar?'
-        , 'Si', 'No')
-        .afterClosed().subscribe({
-          next: (resp) => {
-            if (resp) {
+    const idTaller = Number( this.tallerForm.idTaller ) || 0;
 
-              this.bShowSpinner = true;
-              this.fn_calcularTotalTaller();
+    if (idTaller > 0) {
+      this.salesServ.CDescartarTallerInterno(idTaller).subscribe({ next: () => {}, error: () => {} });
+    }
 
-              const oParams: any = {
-                idTaller: this.tallerForm.idTaller,
-                idTallerStatus: 5,
-                precioTotal: this.totalTaller,
-                idUser: this.idUserLogON
-              };
-
-              this.salesServ.CUpdateTallerStatus(oParams)
-                .subscribe({
-                  next: (respUpdate: ResponseDB_CRUD) => {
-                    if (respUpdate.status === 0) {
-
-                      // Solo el ticket del cliente: la rápida se entrega en
-                      // el momento, no hay sobre que guardar ni técnico que
-                      // espere el papel.
-                      if (this.selectPrinter?.idPrinter > 0) {
-                        this.printTicketServ.printTicketTaller(
-                          'TallerHeader', this.tallerForm.idTaller, this.selectPrinter.idPrinter, 1, true, true, 'CLIENTE');
-                        this.servicesGServ.showSnakbar('Orden rápida entregada');
-                      } else {
-                        // La rápida se entrega con su papel: si no hay
-                        // impresora se dice, no se calla.
-                        this.servicesGServ.showSnakbar('Orden rápida entregada, pero no hay impresora seleccionada: el ticket del cliente no salió.');
-                      }
-
-                      this.fn_getTallerData(this.tallerForm.idTaller);
-
-                    } else {
-                      this.servicesGServ.showSnakbar(respUpdate.message || 'No se pudo entregar la orden rápida');
-                      this.bShowSpinner = false;
-                    }
-                  },
-                  error: (ex: HttpErrorResponse) => {
-                    this.servicesGServ.showSnakbar(ex.error?.message || 'No se pudo entregar la orden rápida');
-                    this.bShowSpinner = false;
-                  }
-                });
-
-            }
-          }
-        });
+    // bInterno se queda prendido: el título no debe cambiar al folio
+    // durante la animación de cierre.
+    this._bModalCerrado = true;
+    this.fn_closeDialog();
 
   }
 
+  // ── ÓRDENES RÁPIDAS (analisis/031) ────────────────────────────
   fn_createTallerOrder() {
     this.servicesGServ.showDialog('¿Estás seguro?'
         , 'Está a punto de convertir este taller en un pedido'
@@ -2781,6 +3113,7 @@ export class TallerComponent implements OnInit {
                       }
                       // Cliente + taller + un ticket por técnico (analisis/030)
                       this.fn_printTicketsPedido();
+                      this.fn_loadAlertaMetalSucursal();
                     } else {
                       this.servicesGServ.showSnakbar('Error al crear el pedido de taller');
                     }
@@ -2814,12 +3147,52 @@ export class TallerComponent implements OnInit {
 
   }
 
+  // Asignar ya no mueve metal ni se bloquea (analisis/044). Antes de
+  // confirmar se pregunta al servidor si a la sucursal le alcanza el fino
+  // para "Poner metal": si no, la confirmación lo dice y quien asigna
+  // decide si sigue.
   _fn_assignTallerOrder() {
-    this.servicesGServ.showDialog('¿Estás seguro?'
+
+    this.bShowSpinner = true;
+
+    this.salesServ.CGetTallerAlertaMetalSucursal({ idTaller: this.tallerForm.idTaller })
+      .subscribe({
+        next: (resp: ResponseGet) => {
+          this.bShowSpinner = false;
+          this._fn_confirmarAsignacion( resp.status === 0 && resp.data && !resp.data.bAlcanza ? resp.data : null );
+        },
+        error: () => {
+          this.bShowSpinner = false;
+          this._fn_confirmarAsignacion( null );
+        }
+      });
+  }
+
+  private _fn_confirmarAsignacion( oAlerta: any ) {
+
+    let oDialogo;
+
+    if( oAlerta ){
+
+      const aMetales: string[] = [];
+      if( oAlerta.oro?.faltante > 0 ){ aMetales.push('oro fino'); }
+      if( oAlerta.plata?.faltante > 0 ){ aMetales.push('plata fina'); }
+
+      oDialogo = this.servicesGServ.showDialog('Advertencia'
+        , `La sucursal no tiene ${ aMetales.join(' ni ') } suficiente para lo que va a poner en este folio. ${ oAlerta.mensaje }`
+        , '¿Asignar de todos modos?'
+        , 'Si', 'No', '480px');
+
+    }else{
+
+      oDialogo = this.servicesGServ.showDialog('¿Estás seguro?'
         , 'Está a punto de asignar este pedido de taller'
         , '¿Desea continuar?'
-        , 'Si', 'No')
-        .afterClosed().subscribe({
+        , 'Si', 'No');
+
+    }
+
+    oDialogo.afterClosed().subscribe({
           next: (resp) => {
             if (resp) {
               this.bShowSpinner = true;
@@ -2843,9 +3216,9 @@ export class TallerComponent implements OnInit {
                       // (analisis/030).
                       this.fn_printTicketsTecnicos();
                       this.fn_insertFirmaStatus(3);
-                      this.fn_loadSaldoFinoSucursal();
+                      // Ya asignado no se advierte nada del metal.
+                      this.fn_loadAlertaMetalSucursal();
                     } else {
-                      // Bloqueo (p. ej. inventario de metal insuficiente): alerta visible
                       this.servicesGServ.showAlertIA(respUpdate);
                     }
                     this.bShowSpinner = false;
@@ -2892,6 +3265,9 @@ export class TallerComponent implements OnInit {
                       // los demás pasos; el encargado la aprueba al aceptar.
                       this.fn_insertFirmaStatus(8);
                       this.fn_getEncargadosByTaller();
+                      // Con el encargado se captura el metal que entregó
+                      // cada técnico (analisis/044).
+                      this.fn_loadMetalEntregado();
                     } else {
                       this.servicesGServ.showAlertIA(respUpdate);
                     }
@@ -3030,6 +3406,16 @@ export class TallerComponent implements OnInit {
 
   fn_aceptarComoEncargado(): void {
 
+    // Sin el metal que el técnico entregó no se acepta (analisis/044).
+    // El servidor lo vuelve a validar; aquí solo se evita el viaje.
+    if (this.bMetalEntregadoNoCubre) {
+      this.servicesGServ.showAlertIA({
+        status: 1,
+        message: `No se puede aceptar el folio: el técnico no tiene en su inventario el metal que entregó. ${ this.sMetalEntregadoNoCubre }. Corrija la captura o traspásele metal en Inventario de Metal.`
+      });
+      return;
+    }
+
     this.fn_conAutorizacionEncargado(( auth_idUser: number ) => {
 
       this.servicesGServ.showDialog('¿Estás seguro?'
@@ -3063,6 +3449,8 @@ export class TallerComponent implements OnInit {
                       this.fn_getTallerData(this.tallerForm.idTaller);
                     } else {
                       this.servicesGServ.showAlertIA(respUpdate);
+                      // Si fue por el metal del técnico, que se vea en su subgrid.
+                      this.fn_loadMetalEntregado();
                     }
                     this.bShowSpinner = false;
                   },
@@ -3268,6 +3656,74 @@ export class TallerComponent implements OnInit {
       });
   }
 
+  /**
+   * Reabrir una garantía entregada (analisis/034): la pieza regresó otra
+   * vez. Pide la autorización especial y el motivo; el folio vuelve a
+   * Pedido de taller en una vuelta nueva, en blanco. Lo de la vuelta que
+   * se cierra queda en consulta y no se reversa nada.
+   */
+  fn_reabrirGarantia(): void {
+
+    if (this.bShowActionAuthorization) {
+      return;
+    }
+
+    this.bShowActionAuthorization = true;
+    const paramsMDL: any = { actionName: 'tall_ReabrirGarantia', bShowAlert: false };
+
+    this.servicesGServ.showModalWithParams(ActionAuthorizationComponent, paramsMDL, '400px')
+      .afterClosed().subscribe({
+        next: (auth_idUser) => {
+          this.bShowActionAuthorization = false;
+          if (!auth_idUser) return;
+
+          const paramsMotivo: any = {
+            titulo: 'Reabrir garantía',
+            mensaje: `El folio regresa a Pedido de taller en la vuelta ${ Number( this.tallerForm.iVueltaActual ) + 1 }, en blanco. `
+              + 'Lo de esta vuelta queda en consulta y no se reversa nada. Si quedó saldo pendiente, pasa a la vuelta nueva.',
+            sLabelMotivo: 'Motivo de la reapertura',
+            sBotonConfirmar: 'Reabrir'
+          };
+
+          this.servicesGServ.showModalWithParams( MotivoCancelacionComponent, paramsMotivo, '520px')
+            .afterClosed().subscribe({
+              next: ( motivo: any ) => {
+                if (!motivo) return;
+                this._fn_procesarReabrirGarantia( Number( auth_idUser ), motivo );
+              }
+            });
+        }
+      });
+  }
+
+  _fn_procesarReabrirGarantia(auth_idUser: number, motivo: string): void {
+
+    this.bShowSpinner = true;
+
+    const oParams: any = {
+      idTaller: this.tallerForm.idTaller,
+      motivo: motivo,
+      auth_idUser: auth_idUser
+    };
+
+    this.salesServ.CReabrirGarantiaTaller(oParams)
+      .subscribe({
+        next: (resp: any) => {
+          if (resp.status === 0) {
+            this.servicesGServ.showSnakbar(resp.message || 'Garantía reabierta');
+            this.fn_getTallerData(this.tallerForm.idTaller);
+          } else {
+            this.servicesGServ.showAlertIA(resp);
+          }
+          this.bShowSpinner = false;
+        },
+        error: (ex: HttpErrorResponse) => {
+          this.servicesGServ.showSnakbar(ex.error.message || 'Error al reabrir la garantía');
+          this.bShowSpinner = false;
+        }
+      });
+  }
+
   fn_devolutionTallerOrder(): void {
     if (!this.bShowActionAuthorization) {
       this.bShowActionAuthorization = true;
@@ -3449,7 +3905,10 @@ export class TallerComponent implements OnInit {
       productDesc: item.productDesc,
       cantidad: parseInt(item.cantidad, 10) || 1,
       precio: this._fn_precioParaCaptura( item.precio ),
-      costo: parseFloat(item.costo)
+      costo: parseFloat(item.costo),
+      catInventary: this.fn_num( item.catInventary ),
+      idProductOriginal: Number(item.idProduct) || 0,
+      nFueraPropio: Number(item.bAfectoInventario) === 1 ? this.fn_num( item.cantidad ) : 0
     };
     // Abrir el form para que el usuario vea los datos cargados y pueda modificar
     this.bShowRefaccionForm = true;
@@ -3477,7 +3936,7 @@ export class TallerComponent implements OnInit {
   }
 
   fn_cancel() {
-    this.fn_closeDialog();
+    this.fn_cerrarModal();
   }
 
   //--------------------------------------------------------------------------
@@ -3515,6 +3974,17 @@ export class TallerComponent implements OnInit {
 
       setTimeout (() => {
         const ODataCbx: any = event.option.value;
+
+        // Sin existencia no se escoge (analisis/033). Si es el producto
+        // del renglón que se edita, cuenta lo que él ya tiene fuera.
+        const nPropio = Number(ODataCbx.idProduct) === Number(this.refaccionForm.idProductOriginal)
+          ? this.fn_num( this.refaccionForm.nFueraPropio ) : 0;
+        if (this.fn_num( ODataCbx.catInventary ) + nPropio <= 0) {
+          this.servicesGServ.showAlert('W', 'Alerta!', `${ ODataCbx.nameConcat || ODataCbx.name }: sin existencia.`, true);
+          return;
+        }
+
+        this.refaccionForm.catInventary = this.fn_num( ODataCbx.catInventary );
         this.refaccionForm.idProduct = ODataCbx.idProduct;
         // nameConcat trae "barCode - name" (mismo formato que se ve en el combo),
         // así queda visible en la lista de refacciones igual que en la búsqueda.
@@ -3528,6 +3998,7 @@ export class TallerComponent implements OnInit {
 
     cbxProducts_Clear(){
       this.refaccionForm.idProduct = 0;
+      this.refaccionForm.catInventary = 0;
       this.refaccionForm.productDesc = '';
       this.refaccionForm.costo = '';
       this.refaccionForm.precio = '';
@@ -3740,27 +4211,6 @@ export class TallerComponent implements OnInit {
     setTimeout(() => {
       this.metalClienteKilatesSelectRef?.open();
     }, 150);
-  }
-
-  // Metal final: técnico → descripción → gramos → kilataje → costo (solo
-  // con permiso de ver costos) → precio final, con Enter o al elegir en
-  // los combos. Enter en el precio final agrega.
-  fn_focusMetalFinal(campo: 'descripcion' | 'gramos' | 'kilates' | 'costo' | 'precio') {
-    switch (campo) {
-      case 'descripcion': this.nextInputFocus(this.metalFinalDescripcionInput, 50); break;
-      case 'gramos':      this.nextInputFocus(this.metalFinalGramosInput, 50); break;
-      case 'kilates':
-        setTimeout(() => {
-          this.metalFinalKilatesSelectRef?.focus();
-          this.metalFinalKilatesSelectRef?.open();
-        }, 80);
-        break;
-      case 'costo':
-        // Si no se ve el costo, se brinca al precio final.
-        this.nextInputFocus(this.metalFinalCostoInput ?? this.metalFinalPrecioInput, 100);
-        break;
-      case 'precio':      this.nextInputFocus(this.metalFinalPrecioInput, 100); break;
-    }
   }
 
   fn_focusMetalClienteAgregar() {

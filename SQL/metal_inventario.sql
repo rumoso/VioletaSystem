@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS `metal_inventario_track` (
   `idSale`                 VARCHAR(100) NULL,
   `referencia`             VARCHAR(1000) NULL COMMENT 'nota/descripción del movimiento',
   `idCreateUser`           BIGINT NOT NULL,
+  `idUserFirma`            BIGINT NULL COMMENT 'técnico que firmó de recibido (traspaso sucursal → técnico)',
+  `firmaDate`              DATETIME NULL COMMENT 'fecha/hora de la firma de recibido',
   PRIMARY KEY (`idMetalInventarioTrack`),
   INDEX `idx_origen` (`tipoOrigen`, `idOrigen`),
   INDEX `idx_destino` (`tipoDestino`, `idDestino`),

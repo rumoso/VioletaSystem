@@ -13,8 +13,22 @@
 -- por cancelación sigue usando `REVERSA` y no reabre nada, porque un
 -- folio cancelado no avanza.
 --
--- Aplica en LOCAL y PRODUCCIÓN, después de StoreProcedures_Taller.sql.
--- Idempotente (DROP + CREATE).
+-- VUELTAS (analisis/034): una garantía reabierta vuelve a pasar por
+-- asignación y mostrador con el MISMO folio. Los dos SPs solo miran lo
+-- de la vuelta actual: renglones de metal y movimientos del kardex con
+-- `createDate` desde la última reapertura (`taller_vueltas`). Así la
+-- segunda vuelta mueve su propio metal, una vez, sin volver a mover el
+-- de la primera ni quedar bloqueada por él. En un folio sin reaperturas
+-- la ventana empieza en 1000-01-01 y todo se comporta igual que antes.
+--
+-- METAL DE TALLER (analisis/044): `asignarMetalInventarioByTaller` ya no
+-- se llama desde el Back (asignar no mueve metal); se conserva aquí sin
+-- uso. `entregarMetalFinalByTaller` es ahora el descuento de lo que cada
+-- técnico entregó en la pieza: su guarda de "ya descontado" compara
+-- gramos y su rechazo dice técnico, metal y faltante.
+--
+-- Aplica en LOCAL y PRODUCCIÓN, después de StoreProcedures_Taller.sql y
+-- de taller_vueltas.sql. Idempotente (DROP + CREATE).
 -- ============================================================
 
 DROP PROCEDURE IF EXISTS `asignarMetalInventarioByTaller`;
@@ -38,6 +52,9 @@ proc: BEGIN
 	DECLARE v_finoOroDisponible DECIMAL(18,2) DEFAULT 0;
 	DECLARE v_finoPlataDisponible DECIMAL(18,2) DEFAULT 0;
 	DECLARE v_sinProducto INT DEFAULT 0;
+	-- Inicio de la vuelta actual (analisis/034). Los cursores lo leen al
+	-- abrirse, cuando ya tiene valor.
+	DECLARE v_inicio DATETIME DEFAULT '1000-01-01';
 
 	DECLARE done INT DEFAULT 0;
 	DECLARE c_tipo VARCHAR(45);
@@ -48,12 +65,12 @@ proc: BEGIN
 	DECLARE cur_agranel CURSOR FOR
 		SELECT MA.tipo, MA.gramos, MA.kilates,
 			( SELECT idProduct FROM products WHERE barCode = CONCAT( 'METAL-', UPPER(MA.tipo), '-', CAST(MA.kilates AS UNSIGNED) ) LIMIT 1 )
-		FROM taller_metal_agranel AS MA WHERE MA.idTaller = p_idTaller;
+		FROM taller_metal_agranel AS MA WHERE MA.idTaller = p_idTaller AND MA.createDate >= v_inicio;
 
 	DECLARE cur_cliente CURSOR FOR
 		SELECT MC.tipo, MC.gramos, MC.kilates,
 			( SELECT idProduct FROM products WHERE barCode = CONCAT( 'METAL-', UPPER(MC.tipo), '-', CAST(MC.kilates AS UNSIGNED) ) LIMIT 1 )
-		FROM taller_metal_cliente AS MC WHERE MC.idTaller = p_idTaller;
+		FROM taller_metal_cliente AS MC WHERE MC.idTaller = p_idTaller AND MC.createDate >= v_inicio;
 
 	DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = 1;
 
@@ -63,15 +80,19 @@ proc: BEGIN
 	SELECT idSucursal, idSale, idCustomer INTO v_idSucursal, v_idSale, v_idCustomer
 	FROM taller WHERE idTaller = p_idTaller LIMIT 1;
 
+	SET v_inicio = IFNULL( ( SELECT MAX(fechaReapertura) FROM taller_vueltas WHERE idTaller = p_idTaller ), '1000-01-01' );
+
 	-- Técnico que recibe el metal: el primero registrado en mano de obra
+	-- de esta vuelta
 	SET v_idTecnico = (
 		SELECT idUserTecnico FROM taller_mano_obra
-		WHERE idTaller = p_idTaller ORDER BY createDate ASC, idManoObra ASC LIMIT 1
+		WHERE idTaller = p_idTaller AND createDate >= v_inicio
+		ORDER BY createDate ASC, idManoObra ASC LIMIT 1
 	);
 
 	-- Nada que mover
-	IF NOT EXISTS ( SELECT 1 FROM taller_metal_agranel WHERE idTaller = p_idTaller )
-	AND NOT EXISTS ( SELECT 1 FROM taller_metal_cliente WHERE idTaller = p_idTaller ) THEN
+	IF NOT EXISTS ( SELECT 1 FROM taller_metal_agranel WHERE idTaller = p_idTaller AND createDate >= v_inicio )
+	AND NOT EXISTS ( SELECT 1 FROM taller_metal_cliente WHERE idTaller = p_idTaller AND createDate >= v_inicio ) THEN
 		SET @out_id = 2;
 		SET @message = 'El folio no tiene metal que mover.';
 		SELECT @out_id AS out_id, @message AS message;
@@ -82,8 +103,8 @@ proc: BEGIN
 	-- Bloquea solo si la asignación SIGUE VIGENTE. Al desbloquear un folio
 	-- (analisis/029) se reversa con tipoMovimiento 'REVERSA_ASIGNACION', y
 	-- entonces el folio puede volver a asignarse al avanzar de nuevo.
-	IF ( SELECT COUNT(*) FROM metal_inventario_track WHERE idTaller = p_idTaller AND tipoMovimiento = 'ASIGNACION' )
-	   > ( SELECT COUNT(*) FROM metal_inventario_track WHERE idTaller = p_idTaller AND tipoMovimiento = 'REVERSA_ASIGNACION' ) THEN
+	IF ( SELECT COUNT(*) FROM metal_inventario_track WHERE idTaller = p_idTaller AND tipoMovimiento = 'ASIGNACION' AND createDate >= v_inicio )
+	   > ( SELECT COUNT(*) FROM metal_inventario_track WHERE idTaller = p_idTaller AND tipoMovimiento = 'REVERSA_ASIGNACION' AND createDate >= v_inicio ) THEN
 		SET @out_id = 2;
 		SET @message = 'El metal de este folio ya se había movido al inventario.';
 		SELECT @out_id AS out_id, @message AS message;
@@ -99,9 +120,9 @@ proc: BEGIN
 	-- Productos de metal faltantes en catálogo
 	SET v_sinProducto = (
 		SELECT COUNT(*) FROM (
-			SELECT tipo, kilates FROM taller_metal_agranel WHERE idTaller = p_idTaller
+			SELECT tipo, kilates FROM taller_metal_agranel WHERE idTaller = p_idTaller AND createDate >= v_inicio
 			UNION ALL
-			SELECT tipo, kilates FROM taller_metal_cliente WHERE idTaller = p_idTaller
+			SELECT tipo, kilates FROM taller_metal_cliente WHERE idTaller = p_idTaller AND createDate >= v_inicio
 		) AS M
 		WHERE NOT EXISTS (
 			SELECT 1 FROM products WHERE barCode = CONCAT( 'METAL-', UPPER(M.tipo), '-', CAST(M.kilates AS UNSIGNED) )
@@ -118,7 +139,7 @@ proc: BEGIN
 		IFNULL( SUM( CASE WHEN tipo = 'oro' THEN ROUND( gramos * kilates / 24, 2 ) ELSE 0 END ), 0 ),
 		IFNULL( SUM( CASE WHEN tipo = 'plata' THEN ROUND( gramos * kilates / 1000, 2 ) ELSE 0 END ), 0 )
 	INTO v_finoOroNecesario, v_finoPlataNecesario
-	FROM taller_metal_agranel WHERE idTaller = p_idTaller;
+	FROM taller_metal_agranel WHERE idTaller = p_idTaller AND createDate >= v_inicio;
 
 	SET v_finoOroDisponible = IFNULL( ( SELECT MI.gramos FROM metal_inventario AS MI
 		INNER JOIN products AS P ON P.idProduct = MI.idProduct AND P.barCode = 'METAL-ORO-24'
@@ -179,6 +200,7 @@ proc: BEGIN
 	DECLARE v_idCustomer BIGINT;
 	DECLARE v_faltantes VARCHAR(1000);
 	DECLARE v_sinProducto INT DEFAULT 0;
+	DECLARE v_inicio DATETIME DEFAULT '1000-01-01';
 
 	DECLARE done INT DEFAULT 0;
 	DECLARE c_idTecnico BIGINT;
@@ -188,7 +210,7 @@ proc: BEGIN
 	DECLARE cur_final CURSOR FOR
 		SELECT MF.idUserTecnico, MF.gramos,
 			( SELECT idProduct FROM products WHERE barCode = CONCAT( 'METAL-', UPPER(MF.tipo), '-', CAST(MF.kilates AS UNSIGNED) ) LIMIT 1 )
-		FROM taller_metal_final AS MF WHERE MF.idTaller = p_idTaller;
+		FROM taller_metal_final AS MF WHERE MF.idTaller = p_idTaller AND MF.createDate >= v_inicio;
 
 	DECLARE CONTINUE HANDLER FOR NOT FOUND SET done = 1;
 
@@ -198,17 +220,23 @@ proc: BEGIN
 	SELECT idSale, idCustomer INTO v_idSale, v_idCustomer
 	FROM taller WHERE idTaller = p_idTaller LIMIT 1;
 
-	IF NOT EXISTS ( SELECT 1 FROM taller_metal_final WHERE idTaller = p_idTaller ) THEN
+	SET v_inicio = IFNULL( ( SELECT MAX(fechaReapertura) FROM taller_vueltas WHERE idTaller = p_idTaller ), '1000-01-01' );
+
+	IF NOT EXISTS ( SELECT 1 FROM taller_metal_final WHERE idTaller = p_idTaller AND createDate >= v_inicio ) THEN
 		SET @out_id = 2;
 		SET @message = 'El folio no tiene metal final que descontar.';
 		SELECT @out_id AS out_id, @message AS message;
 		LEAVE proc;
 	END IF;
 
-	-- Igual que en la asignación: bloquea solo si el descuento del metal
-	-- final sigue vigente ('REVERSA_METAL_FINAL' lo deshace, analisis/029).
-	IF ( SELECT COUNT(*) FROM metal_inventario_track WHERE idTaller = p_idTaller AND tipoMovimiento = 'METAL_FINAL' )
-	   > ( SELECT COUNT(*) FROM metal_inventario_track WHERE idTaller = p_idTaller AND tipoMovimiento = 'REVERSA_METAL_FINAL' ) THEN
+	-- Bloquea solo si el descuento sigue vigente ('REVERSA_METAL_FINAL' lo
+	-- deshace, analisis/029). Se compara en GRAMOS, no en número de
+	-- movimientos: el descuento es un movimiento por renglón capturado y
+	-- la reversa uno por técnico y kilataje/ley, así que con dos renglones
+	-- del mismo técnico los conteos no cuadraban y el folio desbloqueado
+	-- ya no volvía a descontar (analisis/044).
+	IF ( SELECT IFNULL( SUM(gramos), 0 ) FROM metal_inventario_track WHERE idTaller = p_idTaller AND tipoMovimiento = 'METAL_FINAL' AND createDate >= v_inicio )
+	   > ( SELECT IFNULL( SUM(gramos), 0 ) FROM metal_inventario_track WHERE idTaller = p_idTaller AND tipoMovimiento = 'REVERSA_METAL_FINAL' AND createDate >= v_inicio ) THEN
 		SET @out_id = 2;
 		SET @message = 'El metal final de este folio ya se había descontado.';
 		SELECT @out_id AS out_id, @message AS message;
@@ -217,7 +245,7 @@ proc: BEGIN
 
 	SET v_sinProducto = (
 		SELECT COUNT(*) FROM taller_metal_final AS MF
-		WHERE MF.idTaller = p_idTaller
+		WHERE MF.idTaller = p_idTaller AND MF.createDate >= v_inicio
 		AND NOT EXISTS (
 			SELECT 1 FROM products WHERE barCode = CONCAT( 'METAL-', UPPER(MF.tipo), '-', CAST(MF.kilates AS UNSIGNED) )
 		)
@@ -231,14 +259,14 @@ proc: BEGIN
 	-- Validación por técnico y por producto (kilataje/ley)
 	SET v_faltantes = (
 		SELECT GROUP_CONCAT(
-			CONCAT( IFNULL(U.name, N.idUserTecnico), ': ', P.name, ' necesita ', N.total, ' g y tiene ', IFNULL(MI.gramos, 0), ' g' )
+			CONCAT( IFNULL(U.name, N.idUserTecnico), ': ', P.name, ' — entregó ', N.total, ' g y tiene ', IFNULL(MI.gramos, 0), ' g, le faltan ', ROUND( N.total - IFNULL(MI.gramos, 0), 2 ), ' g' )
 			SEPARATOR ' | ' )
 		FROM (
 			SELECT MF.idUserTecnico,
 				( SELECT idProduct FROM products WHERE barCode = CONCAT( 'METAL-', UPPER(MF.tipo), '-', CAST(MF.kilates AS UNSIGNED) ) LIMIT 1 ) AS idProduct,
 				SUM( MF.gramos ) AS total
 			FROM taller_metal_final AS MF
-			WHERE MF.idTaller = p_idTaller
+			WHERE MF.idTaller = p_idTaller AND MF.createDate >= v_inicio
 			GROUP BY MF.idUserTecnico, idProduct
 		) AS N
 		INNER JOIN products AS P ON P.idProduct = N.idProduct
@@ -249,12 +277,12 @@ proc: BEGIN
 	);
 
 	IF v_faltantes IS NOT NULL THEN
-		SET @message = CONCAT( 'Inventario del técnico insuficiente para el metal final — ', v_faltantes );
+		SET @message = CONCAT( 'El técnico no tiene en su inventario el metal que entregó. ', v_faltantes, '. Corrige la captura o traspásale metal en Inventario de Metal.' );
 		SELECT @out_id AS out_id, @message AS message;
 		LEAVE proc;
 	END IF;
 
-	-- Descuento: TECNICO -> CLIENTE por cada renglón de metal final
+	-- Descuento: TECNICO -> CLIENTE por cada renglón de metal entregado
 	OPEN cur_final;
 	final_loop: LOOP
 		FETCH cur_final INTO c_idTecnico, c_gramos, c_idProduct;
@@ -262,7 +290,7 @@ proc: BEGIN
 		CALL metalInventario_apply( p_oGetDateNow, 'METAL_FINAL',
 			'TECNICO', c_idTecnico, 'CLIENTE', v_idCustomer,
 			c_idProduct, c_gramos, p_idTaller, v_idSale,
-			'Entrega a mostrador: metal final', p_idUserLogOn );
+			CONCAT( v_idSale, ': metal entregado por el técnico en la pieza' ), p_idUserLogOn );
 	END LOOP;
 	CLOSE cur_final;
 

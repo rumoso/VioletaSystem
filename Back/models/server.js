@@ -83,6 +83,10 @@ class Server{
         this.app.use( cors() );
 
         //Lectura y parse del body
+        // Foto de perfil (analisis/042): solo esta ruta acepta hasta 1 MB.
+        // Ya parseado aquí, el express.json global la deja pasar; el
+        // límite global sigue en 100 KB.
+        this.app.use( `${ this.paths.faceRecognition }/saveUserFoto`, express.json({ limit: '1mb' }) );
         this.app.use( express.json() );
 
         //Directorio público

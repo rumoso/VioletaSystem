@@ -2,7 +2,7 @@ import { Component, ElementRef, HostListener, Inject, OnDestroy, ViewChild } fro
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { AuthService } from 'src/app/auth/services/auth.service';
 import { ResponseGet } from 'src/app/interfaces/general.interfaces';
-import { CapturaRostro, FaceReferenceService } from 'src/app/protected/services/face-reference.service';
+import { CapturaRostro, FaceReferenceService, fn_faceReferenciaEstado } from 'src/app/protected/services/face-reference.service';
 import { DETECTOR_GRABACION, FaceDeteccion, FaceMedida, FaceRecognitionService } from 'src/app/protected/services/face-recognition.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ActionAuthorizationComponent } from '../../users/mdl/action-authorization/action-authorization.component';
@@ -48,6 +48,9 @@ export class FaceVerificationComponent implements OnDestroy {
   bCameraReady: boolean = false;
   bCapturing: boolean = false;
   bSinReferencia: boolean = false;
+  // ENROLAR sin la autorización de la persona (analisis/042): no se abre
+  // la cámara, el servidor lo rechazaría.
+  bSinAutorizacion: boolean = false;
   bShowSpinner: boolean = false;
 
   mensaje: string = '';
@@ -59,28 +62,30 @@ export class FaceVerificationComponent implements OnDestroy {
   // `sugerirActualizarFaceId` (analisis/038): la similitud de esta persona
   // viene baja de forma sostenida; se le sugiere volver a registrar su
   // rostro. No bloquea nada.
-  resultadoPendiente: { nombre: string; similitud: number; tipoPersona?: string; idPersona?: number; ticket?: string; sugerirActualizarFaceId?: boolean } | null = null;
+  resultadoPendiente: { nombre: string; similitud: number; tipoPersona?: string; idPersona?: number; ticket?: string; sugerirActualizarFaceId?: boolean; imgPersona?: string | null } | null = null;
   bAceptando: boolean = false;
 
   // IDENTIFICAR con más de una persona plausible: hay que elegir cuál
   // es antes de pasar a la confirmación de arriba. El servidor no entrega
   // comprobante en este caso; al elegir se verifica 1:1 con una captura
-  // nueva. (La "referencia" solo trae tipo, id y nombre: sin descriptor.)
-  candidatosPendientes: Array<{ referencia: any; similitud: number }> | null = null;
+  // nueva. (La "referencia" solo trae tipo, id y nombre: sin descriptor
+  // ni similitud — analisis/042.)
+  candidatosPendientes: Array<{ referencia: any }> | null = null;
 
   camaras: MediaDeviceInfo[] = [];
   deviceIdActivo: string | null = null;
   bCambiandoCamara: boolean = false;
 
-  // ── Plantilla-guía adaptable (analisis/037) ──
-  // El óvalo se dibuja del tamaño que debe verse la cara EN ESTA cámara
-  // (según su resolución), no con un porcentaje fijo.
+  // ── Plantilla-guía (analisis/037 y 042) ──
+  // El óvalo sigue al rostro detectado (posición y tamaño, en % del
+  // video); sin rostro, uno de guía al centro del tamaño ideal.
   guiaEstado: 'buscando' | 'reacomoda' | 'alineado' = 'buscando';
-  guiaMensaje: string = 'Coloca tu rostro dentro del óvalo';
-  distanciaCm: number | null = null;
+  guiaMensaje: string = 'Coloca tu rostro frente a la cámara';
   bCamaraBajaResolucion: boolean = false;
+  ovaloXPct: number = 50;
+  ovaloYPct: number = 45;
   ovaloAnchoPct: number = 45;
-  ovaloAltoPct: number = 75;
+  ovaloAltoPct: number = 60;
 
   // ── Grabación de la secuencia con el reto (analisis/037) ──
   bGrabando: boolean = false;
@@ -123,18 +128,20 @@ export class FaceVerificationComponent implements OnDestroy {
   private readonly MS_SONDEO = 150;
   private readonly MS_PAUSA_TRAS_FALLO = 1500;
 
-  // Encuadre (cm estimados con la medida promedio entre pupilas). Más
-  // cerca que el plan original (40–60 cm): con la cara chica los ojos
-  // tenían muy pocos pixeles y no se alcanzaba a ver el parpadeo.
-  private readonly DIST_OBJETIVO_CM = 35;
-  private readonly DIST_MIN_CM = 25;
-  private readonly DIST_MAX_CM = 45;
-  private readonly DIST_MIN_ABSOLUTA_CM = 18;
+  // Encuadre relativo al cuadro de la cámara, no en centímetros
+  // (analisis/042): los cm se estimaban con un campo de visión supuesto y
+  // con la cámara frontal de un celular o una gran angular salían mal.
+  // El rostro debe ocupar una fracción del lado corto del video.
+  private readonly RATIO_MIN = 0.28;     // más chico: "acércate"
+  private readonly RATIO_MAX = 0.75;     // más grande: "aléjate"
+  private readonly RATIO_IDEAL = 0.45;   // óvalo de guía cuando no hay rostro
   // Menos de esto entre los ojos y el descriptor sale de mala calidad.
   private readonly IPD_MINIMO_PX = 45;
-  // Relación entre la distancia entre ojos y el tamaño del óvalo.
-  private readonly OVALO_ANCHO_X_IPD = 2.6;
-  private readonly OVALO_ALTO_X_ANCHO = 1.3;
+  // Ancho del rostro ≈ 2.4 distancias entre ojos.
+  private readonly ANCHO_X_IPD = 2.4;
+  // El óvalo rodea al rostro con un poco de aire.
+  private readonly OVALO_X_ANCHO = 1.25;
+  private readonly OVALO_X_ALTO = 1.45;
 
   // Grabación. Cuadros lo más seguido posible (un parpadeo dura ~150 ms y
   // la detección misma ya tarda) y descriptor cada ~700 ms, porque es lo
@@ -192,8 +199,9 @@ export class FaceVerificationComponent implements OnDestroy {
       this.faceReferenceServ.CGetFaceReference(this.tipoPersona, this.idPersona)
         .subscribe({
           next: (resp: ResponseGet) => {
-            if (resp.status === 0 && resp.data) {
-              this.referenciaEsperada = resp.data;
+            const oEstado = fn_faceReferenciaEstado(resp.status === 0 ? resp.data : null);
+            if (oEstado.referencia) {
+              this.referenciaEsperada = oEstado.referencia;
               this.fn_initCamera();
             } else {
               this.bSinReferencia = true;
@@ -215,8 +223,23 @@ export class FaceVerificationComponent implements OnDestroy {
       this.fn_initCamera();
 
     } else {
-      // ENROLAR
-      this.fn_initCamera();
+
+      // ENROLAR: sin la autorización de la persona el servidor no guarda el
+      // rostro (analisis/042); se avisa antes de abrir la cámara.
+      this.faceReferenceServ.CGetFaceReference(this.tipoPersona, this.idPersona)
+        .subscribe({
+          next: (resp: ResponseGet) => {
+            const oEstado = fn_faceReferenciaEstado(resp.status === 0 ? resp.data : null);
+            if (oEstado.bConsentimientoDisponible && !oEstado.consentimiento?.bAutorizado) {
+              this.bSinAutorizacion = true;
+              this.bLoadingModels = false;
+              return;
+            }
+            this.fn_initCamera();
+          },
+          error: () => { this.fn_initCamera(); }
+        });
+
     }
 
   }
@@ -225,7 +248,13 @@ export class FaceVerificationComponent implements OnDestroy {
 
     this.bLoadingModels = true;
 
-    await this.faceRecognitionServ.loadModels();
+    try {
+      await this.faceRecognitionServ.loadModels();
+    } catch (e) {
+      this.bLoadingModels = false;
+      this.mensaje = 'No se pudo cargar el reconocimiento facial. Revisa la conexión e intenta de nuevo.';
+      return;
+    }
 
     setTimeout(async () => {
 
@@ -373,12 +402,12 @@ export class FaceVerificationComponent implements OnDestroy {
     const video = this.videoRef.nativeElement;
     const det = await this.faceRecognitionServ.detectar(video, false);
 
-    this.fn_calcularOvalo(video.videoWidth, video.videoHeight);
+    this.fn_revisarResolucion(video.videoWidth, video.videoHeight);
+    this.fn_moverOvalo(det, video.videoWidth, video.videoHeight);
 
     if (!det) {
       this.guiaEstado = 'buscando';
-      this.guiaMensaje = 'Coloca tu rostro dentro del óvalo';
-      this.distanciaCm = null;
+      this.guiaMensaje = 'Coloca tu rostro frente a la cámara';
       this.ticksAlineado = 0;
       return;
     }
@@ -400,24 +429,41 @@ export class FaceVerificationComponent implements OnDestroy {
 
   }
 
-  // Tamaño del óvalo para esta cámara: el que tendría una cara a la
-  // distancia objetivo, pero nunca más chico del mínimo de calidad.
-  private fn_calcularOvalo(videoWidth: number, videoHeight: number) {
+  // El óvalo se dibuja alrededor del rostro detectado, de su tamaño; sin
+  // rostro, uno de guía al centro del tamaño ideal. El video se ve en
+  // espejo, así que la posición horizontal se invierte.
+  private fn_moverOvalo(det: FaceDeteccion | null, vw: number, vh: number) {
 
-    if (!videoWidth || !videoHeight) {
+    if (!vw || !vh) {
       return;
     }
 
-    const ipdObjetivo = Math.max(this.IPD_MINIMO_PX, this.faceRecognitionServ.fn_ipdADistancia(this.DIST_OBJETIVO_CM, videoWidth));
-    const anchoPx = ipdObjetivo * this.OVALO_ANCHO_X_IPD;
-    const altoPx = anchoPx * this.OVALO_ALTO_X_ANCHO;
+    if (!det) {
+      const lado = Math.min(vw, vh) * this.RATIO_IDEAL;
+      this.ovaloXPct = 50;
+      this.ovaloYPct = 45;
+      this.ovaloAnchoPct = Math.round(lado * this.OVALO_X_ANCHO / vw * 100);
+      this.ovaloAltoPct = Math.round(lado * this.OVALO_X_ALTO / vh * 100);
+      return;
+    }
 
-    this.ovaloAnchoPct = Math.round(Math.min(95, anchoPx / videoWidth * 100));
-    this.ovaloAltoPct = Math.round(Math.min(95, altoPx / videoHeight * 100));
+    const b = det.box;
+    this.ovaloXPct = Math.round((1 - (b.x + b.width / 2) / vw) * 1000) / 10;
+    this.ovaloYPct = Math.round(((b.y + b.height / 2) / vh) * 1000) / 10;
+    this.ovaloAnchoPct = Math.round(Math.min(98, b.width * this.OVALO_X_ANCHO / vw * 100));
+    this.ovaloAltoPct = Math.round(Math.min(98, b.height * this.OVALO_X_ALTO / vh * 100));
 
-    // Si para tener el mínimo de pixeles hay que estar más cerca de lo
-    // cómodo, la cámara tiene poca resolución.
-    this.bCamaraBajaResolucion = this.faceRecognitionServ.fn_distanciaCm(this.IPD_MINIMO_PX, videoWidth) < this.DIST_MIN_CM;
+  }
+
+  // Si ni con el rostro lo más grande que cabe se llega a los pixeles
+  // mínimos entre los ojos, la cámara no alcanza.
+  private fn_revisarResolucion(vw: number, vh: number) {
+
+    if (!vw || !vh) {
+      return;
+    }
+
+    this.bCamaraBajaResolucion = Math.min(vw, vh) * this.RATIO_MAX / this.ANCHO_X_IPD < this.IPD_MINIMO_PX;
 
   }
 
@@ -427,14 +473,8 @@ export class FaceVerificationComponent implements OnDestroy {
     const vh = det.videoHeight;
     const box = det.box;
 
-    const distanciaCm = this.faceRecognitionServ.fn_distanciaCm(det.ipdPx, vw);
-    this.distanciaCm = Math.round(distanciaCm);
-
-    // Hasta dónde se puede alejar sin perder calidad; con una cámara de
-    // poca resolución el rango se recorre hacia más cerca.
-    const distMaxCalidad = this.faceRecognitionServ.fn_distanciaCm(this.IPD_MINIMO_PX, vw);
-    const rangoMax = Math.min(this.DIST_MAX_CM, distMaxCalidad);
-    const rangoMin = this.bCamaraBajaResolucion ? this.DIST_MIN_ABSOLUTA_CM : this.DIST_MIN_CM;
+    // Qué fracción del lado corto del video ocupa el rostro.
+    const ratio = box.width / Math.min(vw, vh);
 
     const margen = 0.02;
     const bCortada = box.x < vw * margen || box.y < vh * margen
@@ -442,15 +482,15 @@ export class FaceVerificationComponent implements OnDestroy {
 
     const centroX = (box.x + box.width / 2) / vw;
     const centroY = (box.y + box.height / 2) / vh;
-    const bCentrado = Math.abs(centroX - 0.5) <= 0.15 && Math.abs(centroY - 0.45) <= 0.17;
+    const bCentrado = Math.abs(centroX - 0.5) <= 0.2 && Math.abs(centroY - 0.47) <= 0.22;
 
-    if (bCortada || distanciaCm < rangoMin) {
+    if (bCortada || ratio > this.RATIO_MAX) {
       this.guiaEstado = 'reacomoda';
-      this.guiaMensaje = 'Aléjate un poco';
+      this.guiaMensaje = bCortada && ratio <= this.RATIO_MAX ? 'Centra tu rostro en la pantalla' : 'Aléjate un poco';
       return false;
     }
 
-    if (distanciaCm > rangoMax || det.ipdPx < this.IPD_MINIMO_PX) {
+    if (ratio < this.RATIO_MIN || det.ipdPx < this.IPD_MINIMO_PX) {
       this.guiaEstado = 'reacomoda';
       this.guiaMensaje = 'Acércate un poco';
       return false;
@@ -458,7 +498,7 @@ export class FaceVerificationComponent implements OnDestroy {
 
     if (!bCentrado) {
       this.guiaEstado = 'reacomoda';
-      this.guiaMensaje = 'Centra tu rostro dentro del óvalo';
+      this.guiaMensaje = 'Centra tu rostro en la pantalla';
       return false;
     }
 
@@ -563,6 +603,10 @@ export class FaceVerificationComponent implements OnDestroy {
 
     if (!this.bGrabando) {
       return;
+    }
+
+    if (det) {
+      this.fn_moverOvalo(det, det.videoWidth, det.videoHeight);
     }
 
     let oMedida: FaceMedida | null = null;
@@ -737,6 +781,16 @@ export class FaceVerificationComponent implements OnDestroy {
 
   }
 
+  // El servidor respondió que el rostro no coincide con nadie (o no con
+  // quien se esperaba): se cierra la cámara y se avisa con una alerta que
+  // hay que cerrar (analisis/042). Reintentar solo dejaba a la persona
+  // frente a la cámara sin entender por qué no pasaba nada. Quien abrió el
+  // modal recibe `null`, igual que si cancelaran.
+  private fn_rostroNoReconocido(sMensaje: string) {
+    this.fn_close();
+    this.servicesGServ.showAlert('W', 'Rostro no reconocido', sMensaje);
+  }
+
   // 1:N en el servidor. Los FALLOS los registra el servidor.
   private fn_identificarEnServidor(captura: CapturaRostro) {
 
@@ -763,19 +817,18 @@ export class FaceVerificationComponent implements OnDestroy {
               tipoPersona: d.persona.tipoPersona,
               idPersona: d.persona.idPersona,
               ticket: d.ticket,
-              sugerirActualizarFaceId: !!d.persona.sugerirActualizarFaceId
+              sugerirActualizarFaceId: !!d.persona.sugerirActualizarFaceId,
+              imgPersona: d.persona.imgPersona || null
             };
 
           } else if (d.resultado === 'VARIOS') {
 
             // Más de una persona plausible: no se elige sola, se le
             // pregunta al operador cuál de ellas es.
-            this.candidatosPendientes = (d.candidatos || []).map((c: any) => ({ referencia: c, similitud: c.similitud }));
+            this.candidatosPendientes = (d.candidatos || []).map((c: any) => ({ referencia: c }));
 
           } else {
-            this.mensaje = 'No se encontró coincidencia con nadie enrolado.';
-            this.bMostrarAutorizacionManual = !this.bOcultarAutorizacionManual;
-            this.tPausaHasta = Date.now() + this.MS_PAUSA_TRAS_FALLO;
+            this.fn_rostroNoReconocido(resp.message || 'No se encontró coincidencia con nadie enrolado.');
           }
 
         },
@@ -812,13 +865,12 @@ export class FaceVerificationComponent implements OnDestroy {
               tipoPersona: d.persona.tipoPersona,
               idPersona: d.persona.idPersona,
               ticket: d.ticket,
-              sugerirActualizarFaceId: !!d.persona.sugerirActualizarFaceId
+              sugerirActualizarFaceId: !!d.persona.sugerirActualizarFaceId,
+              imgPersona: d.persona.imgPersona || null
             };
 
           } else {
-            this.mensaje = `No coincide con ${ nombrePersona || d.nombrePersona || 'la persona esperada' } (similitud ${ ((d.similitud || 0) * 100).toFixed(0) }%). Intenta de nuevo${ this.bOcultarAutorizacionManual ? '' : ' o usa la autorización manual' }.`;
-            this.bMostrarAutorizacionManual = !this.bOcultarAutorizacionManual;
-            this.tPausaHasta = Date.now() + this.MS_PAUSA_TRAS_FALLO;
+            this.fn_rostroNoReconocido(resp.message || `No coincide con ${ nombrePersona || d.nombrePersona || 'la persona esperada' }.`);
           }
 
         },
@@ -835,7 +887,7 @@ export class FaceVerificationComponent implements OnDestroy {
   // por buena la similitud ya calculada — se pide una captura nueva y se
   // vuelve a verificar 1:1 solo contra esta persona, excluyendo al resto,
   // para evitar que la ambigüedad original se cuele como aceptación.
-  fn_elegirCandidato(candidato: { referencia: any; similitud: number }) {
+  fn_elegirCandidato(candidato: { referencia: any }) {
     this.candidatosPendientes = null;
     this.candidatoParaReverificar = candidato.referencia;
     this.mensaje = `Verifica de nuevo para confirmar a ${ candidato.referencia.nombrePersona }`;
@@ -843,12 +895,11 @@ export class FaceVerificationComponent implements OnDestroy {
 
   async fn_cancelarCandidatos() {
 
-    const oCandidatos = this.candidatosPendientes;
     this.candidatosPendientes = null;
     this.mensaje = 'Ninguno de los candidatos era correcto. Puedes intentar de nuevo.';
 
-    const mejorSimilitud = oCandidatos && oCandidatos.length > 0 ? oCandidatos[0].similitud : 0;
-    await this.fn_logResultado('FALLO', null, 0, mejorSimilitud);
+    // Los candidatos ya no traen similitud (analisis/042).
+    await this.fn_logResultado('FALLO', null, 0, null);
     this.bMostrarAutorizacionManual = !this.bOcultarAutorizacionManual;
 
   }
