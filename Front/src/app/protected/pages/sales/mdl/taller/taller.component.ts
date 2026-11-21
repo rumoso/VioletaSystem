@@ -4,6 +4,7 @@ import { DateAdapter, MAT_DATE_LOCALE } from '@angular/material/core';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialog } from '@angular/material/dialog';
 import { MatSelect } from '@angular/material/select';
 import { MatDatepicker } from '@angular/material/datepicker';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { AuthService } from 'src/app/auth/services/auth.service';
 import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { SalesService } from 'src/app/protected/services/sales.service';
@@ -33,7 +34,7 @@ import { TallerReimprimirComponent } from '../taller-reimprimir/taller-reimprimi
 @Component({
   selector: 'app-taller',
   templateUrl: './taller.component.html',
-  styleUrls: ['./taller.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './taller.component.css']
 })
 export class TallerComponent implements OnInit {
 
@@ -391,7 +392,25 @@ export class TallerComponent implements OnInit {
   manoObraList: any[] = [];
   totalManoObra: number = 0;
   totalTaller: number = 0;
-  cbxTecnicos: any[] = [];
+  // Combo de técnicos (mano de obra) con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxTecnicos = new ComboPaginado(
+    ( start, limit ) => this.userServ.CCbxGetTecnicosCombo( this.manoObraForm.tecnicoDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxTecnicos(): any[] {
+    return this.oCbxTecnicos.aItems;
+  }
+  set cbxTecnicos( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxTecnicos.fn_limpiar();
+    }else{
+      this.oCbxTecnicos.aItems = aValor;
+    }
+  }
 
   selectCajas: any = {
     idSucursal: 0,
@@ -693,12 +712,24 @@ export class TallerComponent implements OnInit {
   // que el listado (getTallerPaginado): solo Cotización, Pedido y Asignado;
   // sin fecha prometida (rápidas) nunca vence.
   get iDiasVencido(): number {
+    const iDias = this._iDiasDesdePrometida;
+    return iDias !== null && iDias > 0 ? iDias : 0;
+  }
+
+  // La fecha prometida es hoy: todavía a tiempo, pero hay que entregar.
+  get bVenceHoy(): boolean {
+    return this._iDiasDesdePrometida === 0;
+  }
+
+  // Días de hoy menos la fecha prometida (negativo = aún falta, 0 = hoy).
+  // null cuando el folio no aplica (no guardado, otro estatus, sin fecha).
+  private get _iDiasDesdePrometida(): number | null {
 
     const idStatus = Number( this.tallerForm.idTallerStatus );
     const fecha = this.tallerForm.fechaPrometidaEntrega;
 
     if( !( Number( this.tallerForm.idTaller ) > 0 ) || idStatus < 1 || idStatus > 3 || !fecha ){
-      return 0;
+      return null;
     }
 
     let oPrometida: Date;
@@ -707,16 +738,14 @@ export class TallerComponent implements OnInit {
     }else{
       const [ y, m, d ] = String( fecha ).substring( 0, 10 ).split('-').map( Number );
       if( !y || !m || !d ){
-        return 0;
+        return null;
       }
       oPrometida = new Date( y, m - 1, d );
     }
 
     const oHoy = new Date();
     const oHoySinHora = new Date( oHoy.getFullYear(), oHoy.getMonth(), oHoy.getDate() );
-    const iDias = Math.round( ( oHoySinHora.getTime() - oPrometida.getTime() ) / 86400000 );
-
-    return iDias > 0 ? iDias : 0;
+    return Math.round( ( oHoySinHora.getTime() - oPrometida.getTime() ) / 86400000 );
   }
 
   //#endregion
@@ -907,11 +936,13 @@ export class TallerComponent implements OnInit {
 
   // Imprime el ticket de cada técnico del folio. Se usa al asignar y
   // también al crear el pedido cuando el folio ya trae técnicos.
-  private fn_printTicketsTecnicos() {
-    if (this.selectPrinter.idPrinter <= 0) { return; }
+  // Regresa false si no hay impresora (no salió ningún papel).
+  private fn_printTicketsTecnicos(): boolean {
+    if (!( this.selectPrinter?.idPrinter > 0 )) { return false; }
     for (const tecnico of this.fn_tecnicosDelFolio()) {
       this.printTicketServ.printTicketTaller('TallerHeader', this.tallerForm.idTaller, this.selectPrinter.idPrinter, 1, false, false, 'TECNICO', tecnico.tecnicoDesc);
     }
+    return true;
   }
 
   // Al nacer el pedido salen el del cliente y el del sobre del taller.
@@ -1364,15 +1395,13 @@ export class TallerComponent implements OnInit {
   }
 
   fn_focusNextRefaccion(campo: string) {
-    setTimeout(() => {
-      if (campo === 'cantidad') {
-        this.refaccionPorDefinirCantidadInput?.nativeElement?.focus();
-      } else if (campo === 'costo') {
-        this.refaccionPorDefinirCostoInput?.nativeElement?.focus();
-      } else if (campo === 'precio') {
-        this.refaccionPorDefinirPrecioInput?.nativeElement?.focus();
-      }
-    }, 50);
+    if (campo === 'cantidad') {
+      this.nextInputFocus(this.refaccionPorDefinirCantidadInput, 50);
+    } else if (campo === 'costo') {
+      this.nextInputFocus(this.refaccionPorDefinirCostoInput, 50);
+    } else if (campo === 'precio') {
+      this.nextInputFocus(this.refaccionPorDefinirPrecioInput, 50);
+    }
   }
 
   fn_focusProductCombo() {
@@ -1513,6 +1542,10 @@ export class TallerComponent implements OnInit {
                 .subscribe({
                   next: (resp: ResponseDB_CRUD) => {
                     if (resp.status === 0) {
+                      // Si era la que se estaba editando, la edición se quita.
+                      if (Number(this.refaccionForm.idRefaccion) === Number(idRefaccion)) {
+                        this.fn_closeRefaccionForm();
+                      }
                       this.getTallerRefaccciones( this.tallerForm.idTaller );
                       this.fn_calcularTotalRefacciones();
                     }
@@ -1709,6 +1742,10 @@ export class TallerComponent implements OnInit {
                 .subscribe({
                   next: (resp: ResponseDB_CRUD) => {
                     if (resp.status === 0) {
+                      // Si era la que se estaba editando, la edición se quita.
+                      if (Number(this.manoObraForm.idManoObra) === Number(item.idManoObra)) {
+                        this.fn_resetManoObraForm();
+                      }
                       this.getTallerManoObra( this.tallerForm.idTaller );
                       this.fn_calcularTotalManoObra();
                     }
@@ -2036,6 +2073,10 @@ export class TallerComponent implements OnInit {
                 .subscribe({
                   next: (resp: ResponseDB_CRUD) => {
                     if (resp.status === 0) {
+                      // Si era el que se estaba editando, la edición se quita.
+                      if (Number(this.servicioExternoForm.idServicioExternoDetalle) === Number(item.idServicioExternoDetalle)) {
+                        this.fn_closeServicioExternoForm();
+                      }
                       this.getTallerServiciosExternos( this.tallerForm.idTaller );
                       this.fn_calcularTotalServiciosExternos();
                     }
@@ -2298,6 +2339,10 @@ export class TallerComponent implements OnInit {
                 .subscribe({
                   next: (resp: ResponseDB_CRUD) => {
                     if (resp.status === 0) {
+                      // Si era el que se estaba editando, la edición se quita.
+                      if (Number(this.metalAgranelForm.idMetalAgranel) === Number(idMetalAgranel)) {
+                        this.fn_closeMetalAgranelForm();
+                      }
                       this.getTallerMetalesAgranel( this.tallerForm.idTaller );
                       this.fn_calcularTotalMetalAgranel();
                     }
@@ -2503,6 +2548,10 @@ export class TallerComponent implements OnInit {
                 .subscribe({
                   next: (resp: ResponseDB_CRUD) => {
                     if (resp.status === 0) {
+                      // Si era el que se estaba editando, la edición se quita.
+                      if (Number(this.metalClienteForm.idMetalCliente) === Number(idMetalCliente)) {
+                        this.fn_closeMetalClienteForm();
+                      }
                       this.getTallerMetalesCliente( this.tallerForm.idTaller );
                       this.fn_calcularTotalMetalCliente();
                     }
@@ -3208,13 +3257,14 @@ export class TallerComponent implements OnInit {
                 .subscribe({
                   next: (respUpdate: ResponseDB_CRUD) => {
                     if (respUpdate.status === 0) {
-                      this.servicesGServ.showSnakbar('Pedido de taller asignado correctamente');
                       this.tallerForm.idTallerStatus = 3;
                       // Al asignar sale el ticket de cada técnico del folio:
                       // si al crear el pedido todavía no había técnico, este
                       // es el momento en que ese papel se imprime
-                      // (analisis/030).
-                      this.fn_printTicketsTecnicos();
+                      // (analisis/030). Sin impresora se avisa, no se calla.
+                      this.servicesGServ.showSnakbar( this.fn_printTicketsTecnicos()
+                        ? 'Pedido de taller asignado: se imprimió el ticket de cada técnico.'
+                        : 'Pedido de taller asignado, pero no hay impresora seleccionada: los tickets de los técnicos no salieron.' );
                       this.fn_insertFirmaStatus(3);
                       // Ya asignado no se advierte nada del metal.
                       this.fn_loadAlertaMetalSucursal();
@@ -3795,6 +3845,11 @@ export class TallerComponent implements OnInit {
           this.bShowActionAuthorization = false;
           if( auth_idUser ){
             this.fn_insertFirmaStatus( idTallerStatus );
+            // Re-Asignar: el folio vuelve con los técnicos, así que su
+            // ticket sale de nuevo, igual que al asignar.
+            if( Number( idTallerStatus ) === 3 && !this.fn_printTicketsTecnicos() ){
+              this.servicesGServ.showSnakbar('No hay impresora seleccionada: los tickets de los técnicos no salieron.');
+            }
           }
         }
       });
@@ -3942,30 +3997,28 @@ export class TallerComponent implements OnInit {
   //--------------------------------------------------------------------------
     // MÉTODOS PARA COMBO DE ÁREAS
 
-    cbxProducts: any[] = [];
+    // Combo de productos (refacción) con scroll infinito (de 10 en 10, tope de 100) y
+    // pie con página y total (regla de combos, analisis/046).
+    readonly oCbxProducts = new ComboPaginado(
+      ( start, limit ) => this.productsServ.CCbxGetProductsCombo( { iOption: 2, search: this.refaccionForm.productDesc, start, limit } )
+      , () => {}
+      , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+    );
+
+    // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+    get cbxProducts(): any[] {
+      return this.oCbxProducts.aItems;
+    }
+    set cbxProducts( aValor: any[] ) {
+      if( !aValor || aValor.length === 0 ){
+        this.oCbxProducts.fn_limpiar();
+      }else{
+        this.oCbxProducts.aItems = aValor;
+      }
+    }
 
     cbxProducts_Search() {
-
-      var oParams: any = {
-        iOption: 2,
-        search: this.refaccionForm.productDesc
-      }
-
-      this.productsServ.CCbxGetProductsCombo( oParams )
-        .subscribe( {
-          next: (resp: ResponseGet) =>{
-            if(resp.status === 0){
-              this.cbxProducts = resp.data
-            }
-            else{
-            this.cbxProducts = [];
-            }
-          },
-          error: (ex) => {
-            this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-            this.bShowSpinner = false;
-          }
-        });
+      this.oCbxProducts.fn_buscar( this.refaccionForm.productDesc );
     }
 
     cbxProducts_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -4021,25 +4074,21 @@ export class TallerComponent implements OnInit {
     this.timeCBXskeyup.next( cbxKeyUp );
   }
 
-  cbxCustomers_Search() {
-      this.customersServ.CCbxGetCustomersCombo( this.tallerForm.customerDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxCustomers = resp.data;
-             this.tallerForm.customerResp = '';
+  // Combo de clientes con scroll infinito (de 10 en 10): al llegar al
+  // final de la lista se pide la siguiente página.
+  readonly oCbxCustomers = new ComboPaginado(
+    ( start, limit ) => this.customersServ.CCbxGetCustomersCombo( this.tallerForm.customerDesc, this.idUserLogON, start, limit )
+    , ( resp, bPrimera ) => {
+        this.cbxCustomers = this.oCbxCustomers.aItems;
+        if( bPrimera ){
+          this.tallerForm.customerResp = resp.status === 0 ? '' : resp.message;
+        }
+      }
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
 
-           }
-           else{
-            this.cbxCustomers = [];
-            this.tallerForm.customerResp = resp.message;
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+  cbxCustomers_Search() {
+    this.oCbxCustomers.fn_buscar( this.tallerForm.customerDesc );
   }
 
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -4074,25 +4123,20 @@ export class TallerComponent implements OnInit {
 
   cbxSellers: any[] = [];
 
-  cbxSellers_Search() {
-      this.userServ.CCbxGetSellersCombo( this.tallerForm.sellerDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSellers = resp.data;
-             this.tallerForm.sellerResp = '';
+  // Combo de vendedores con scroll infinito (de 10 en 10).
+  readonly oCbxSellers = new ComboPaginado(
+    ( start, limit ) => this.userServ.CCbxGetSellersCombo( this.tallerForm.sellerDesc, this.idUserLogON, start, limit )
+    , ( resp, bPrimera ) => {
+        this.cbxSellers = this.oCbxSellers.aItems;
+        if( bPrimera ){
+          this.tallerForm.sellerResp = resp.status === 0 ? '' : resp.message;
+        }
+      }
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
 
-           }
-           else{
-            this.cbxSellers = [];
-            this.tallerForm.sellerResp = resp.message;
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+  cbxSellers_Search() {
+    this.oCbxSellers.fn_buscar( this.tallerForm.sellerDesc );
   }
 
   cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -4149,6 +4193,11 @@ export class TallerComponent implements OnInit {
       const el: HTMLElement | undefined = inputRef?.nativeElement ?? inputRef;
       if (el && typeof (el as any).focus === 'function') {
         (el as HTMLElement).focus();
+        // Al llegar a un campo se selecciona lo que tenga, para escribir encima.
+        // Los botones y mat-select no tienen select(): ahí solo pasa el foco.
+        if (typeof (el as any).select === 'function') {
+          (el as any).select();
+        }
       }
     }, time);
   }
@@ -4157,19 +4206,28 @@ export class TallerComponent implements OnInit {
 
   //--------------------------------------------------------------------------
 
-  cbxServiciosExternos: any[] = [];
+  // Combo de servicios externos con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxServiciosExternos = new ComboPaginado(
+    ( start, limit ) => this.salesServ.CCbxGetServiciosExternosCombo( this.servicioExternoForm.servicioExternoDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxServiciosExternos(): any[] {
+    return this.oCbxServiciosExternos.aItems;
+  }
+  set cbxServiciosExternos( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxServiciosExternos.fn_limpiar();
+    }else{
+      this.oCbxServiciosExternos.aItems = aValor;
+    }
+  }
 
   cbxServiciosExternos_Search() {
-    this.salesServ.CCbxGetServiciosExternosCombo( this.servicioExternoForm.servicioExternoDesc )
-      .subscribe({
-        next: (resp: ResponseGet) => {
-          this.cbxServiciosExternos = resp.status === 0 ? resp.data : [];
-        },
-        error: (ex) => {
-          this.servicesGServ.showSnakbar("Problemas con el servicio");
-          this.bShowSpinner = false;
-        }
-      });
+    this.oCbxServiciosExternos.fn_buscar( this.servicioExternoForm.servicioExternoDesc );
   }
 
   cbxServiciosExternos_SelectedOption(event: MatAutocompleteSelectedEvent) {
@@ -4232,15 +4290,7 @@ export class TallerComponent implements OnInit {
   // MÉTODOS PARA COMBO DE TÉCNICOS
 
   cbxTecnicos_Search() {
-    this.userServ.CCbxGetTecnicosCombo(this.manoObraForm.tecnicoDesc)
-      .subscribe({
-        next: (resp: ResponseGet) => {
-          this.cbxTecnicos = resp.status === 0 ? resp.data : [];
-        },
-        error: (ex) => {
-          this.servicesGServ.showSnakbar("Problemas al cargar técnicos");
-        }
-      });
+    this.oCbxTecnicos.fn_buscar( this.manoObraForm.tecnicoDesc );
   }
 
   cbxTecnicos_SelectedOption(event: MatAutocompleteSelectedEvent) {

@@ -1,265 +1,232 @@
-<mat-accordion >
-    
-    <mat-expansion-panel (opened)="panelOpenState = true"
-                         (closed)="panelOpenState = false"
-                         [expanded]="true"
-                         class="divMain"
-                         style="margin-top: 10px !important;">
-      <mat-expansion-panel-header class="autoHeight">
-        <mat-panel-title class="text-align: center">
-          Filtros
-        </mat-panel-title>
-      </mat-expansion-panel-header>
-      
-      <div class="row">
-        <div class="col-md-12">
+<div class="vl-page">
 
-                <br>
-                
-                <div class="row">
-                                
-                    <div class="col-md-12">
-                        <mat-label>Sucursal: </mat-label>
-                        <mat-form-field
-                        style="width: 100%;"
-                        (click)="cbxSucursales_Search()">
-                            <input type="text"
-                                    id="cbxSucursal"
-                                    style="width: 100%;"
-                                    placeholder="Selecciona..."
-                                    aria-label="Number"
-                                    matInput
-                                    [(ngModel)]="parametersForm.sucursalDesc"
-                                    [matAutocomplete]="cbxSucursal"
-                                    (input)="cbxSucursales_Search()">
-                                    <button *ngIf="parametersForm.sucursalDesc" matSuffix mat-icon-button aria-label="Clear" (click)="cbxSucursales_Clear()">
-                                        <mat-icon>close</mat-icon>
-                                    </button>
-                            <mat-autocomplete autoActiveFirstOption
-                                                #cbxSucursal="matAutocomplete"
-                                                (optionSelected)="cbxSucursales_SelectedOption( $event )">
-                                <mat-option *ngFor="let role of cbxSucursales" [value]="role">
-                                    {{ role.name }}
-                                </mat-option>
-                
-                                <mat-option value="" *ngIf="cbxSucursales.length == 0 && parametersForm.sucursalDesc">
-                                    No se encontró nada...
-                                </mat-option>
-                
-                            </mat-autocomplete>
-                        </mat-form-field>
-                    </div>
+  <!-- ═══════════════ FILTROS ═══════════════ -->
+  <div class="vl-card vl-filtros">
 
-                </div>
+    <div class="vl-filtros-row">
 
-                <div class="row">
-                    <div class="col-md-12" style="text-align: left;">
-                        <mat-form-field class="with100">
-                            <mat-label>Fecha de creación:</mat-label>
-                            <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
-                                <input matStartDate [(ngModel)]="parametersForm.startDate" placeholder="Start date">
-                                <input matEndDate [(ngModel)]="parametersForm.endDate" placeholder="End date">
-                            </mat-date-range-input>
-                            <mat-hint>DD/MM/YYYY – DD/MM/YYYY</mat-hint>
-                            <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
-                            <mat-date-range-picker #picker></mat-date-range-picker>
-                            
-                            </mat-form-field>
-                    </div>
-                </div>
-    
-                <div class="row">
-                                
-                    <div class="col-md-9">
-                        <mat-label>Vendedor: </mat-label>
-                        <mat-form-field
-                        style="width: 100%;">
-                            <input #cbxSellerCBX
-                            type="text"
-                                    id="cbxSeller"
-                                    style="width: 100%;"
-                                    placeholder="Selecciona..."
-                                    aria-label="Number"
-                                    matInput
-                                    [(ngModel)]="parametersForm.sellerDesc"
-                                    [matAutocomplete]="cbxSeller"
-                                    
-                                    (keyup)="CBXskeyup( 1, cbxSellerCBX.value )"
-
-                                    (click)="cbxSellers_Clear()">
-                                    <button *ngIf="parametersForm.sellerDesc" matSuffix mat-icon-button aria-label="Clear" (click)="cbxSellers_Clear()">
-                                        <mat-icon>close</mat-icon>
-                                    </button>
-                            <mat-autocomplete autoActiveFirstOption
-                                                #cbxSeller="matAutocomplete"
-                                                (optionSelected)="cbxSellers_SelectedOption( $event )">
-                                <mat-option *ngFor="let item of cbxSellers" [value]="item">
-                                    {{ item.name }}
-                                </mat-option>
-                
-                                <mat-option value="" *ngIf="parametersForm?.sellerDesc?.length > 0 && parametersForm?.sellerResp?.length > 0">
-                                    {{ parametersForm.sellerResp }}
-                                </mat-option>
-                
-                            </mat-autocomplete>
-                        </mat-form-field>
-                    </div>
-
-                    <div class="col-md-3">
-                        
-                        <mat-label>Grupo: </mat-label>
-                            <mat-form-field
-                            style="width: 100%;"
-                            (click)="cbxGroups_Search()">
-                                <input type="text"
-                                        id="cbxGroups"
-                                        style="width: 100%;"
-                                        placeholder="Selecciona..."
-                                        aria-label="Number"
-                                        matInput
-                                        [(ngModel)]="parametersForm.groupDesc"
-                                        [matAutocomplete]="cbxGroups"
-                                        (input)="cbxGroups_Search()">
-                                        <button *ngIf="parametersForm.groupDesc" matSuffix mat-icon-button aria-label="Clear" (click)="cbxGroups_Clear()">
-                                            <mat-icon>close</mat-icon>
-                                            </button>
-                                <mat-autocomplete autoActiveFirstOption
-                                                    #cbxGroups="matAutocomplete"
-                                                    (optionSelected)="cbxGroups_SelectedOption( $event )">
-                                    <mat-option *ngFor="let item of cbxGroupsList" [value]="item">
-                                        {{ item.name }}
-                                    </mat-option>
-                    
-                                    <mat-option value="" *ngIf="cbxGroupsList.length == 0 && parametersForm.groupDesc">
-                                        No se encontró nada...
-                                    </mat-option>
-                    
-                                </mat-autocomplete>
-                            </mat-form-field>
-
-                    </div>
-                    
-                </div>
-
-                <div class="row top10px">
-                    <div class="col-md-12">
-                        <div style="float: left;">
-                            
-                            <button mat-raised-button
-                            color="primary"
-                            type="submit"
-                            class="marginRight10px"
-                            (click)="fn_CGet_rep_getUtilidades()">
-                            <mat-icon matPrefix class="my-icon">search</mat-icon>
-                            Buscar</button>
-                            
-                            <button mat-raised-button
-                            type="button"
-                            (click)="parametersForm_Clear()">
-                            <mat-icon matPrefix class="my-icon">clear</mat-icon>
-                            limpiar</button>                
-                            
-                        </div>
-                    </div>
-                </div>
-
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Sucursal</label>
+        <div class="vl-wrap" (click)="cbxSucursales_Search()">
+          <input type="text"
+            id="cbxSucursal"
+            class="vl-input"
+            placeholder="Selecciona..."
+            aria-label="Number"
+            [(ngModel)]="parametersForm.sucursalDesc"
+            [matAutocomplete]="cbxSucursal"
+            (input)="cbxSucursales_Search_Escribiendo()">
+          <mat-icon *ngIf="parametersForm.sucursalDesc"
+            class="vl-clear"
+            aria-label="Clear"
+            (click)="$event.stopPropagation(); cbxSucursales_Clear()">close</mat-icon>
         </div>
+        <mat-autocomplete autoActiveFirstOption
+          #cbxSucursal="matAutocomplete"
+          (optionSelected)="cbxSucursales_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxSucursales.fn_cargarMas()" (paginaVisible)="oCbxSucursales.iPaginaVisible = $event">
+          <mat-option *ngFor="let role of cbxSucursales" [value]="role">
+            {{ role.name }}
+          </mat-option>
+          <mat-option value="" *ngIf="cbxSucursales.length == 0 && parametersForm.sucursalDesc">
+            No se encontró nada...
+          </mat-option>
+          <mat-option *ngIf="oCbxSucursales.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxSucursales.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxSucursales.sConteo }}</span>
+          </mat-option>
+        </mat-autocomplete>
+      </div>
+
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Fecha de creación</label>
+        <mat-form-field class="vl-mff">
+          <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
+            <input matStartDate [(ngModel)]="parametersForm.startDate" placeholder="Desde">
+            <input matEndDate [(ngModel)]="parametersForm.endDate" placeholder="Hasta">
+          </mat-date-range-input>
+          <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+          <mat-date-range-picker #picker></mat-date-range-picker>
+        </mat-form-field>
+      </div>
 
     </div>
 
-    </mat-expansion-panel>
-  </mat-accordion>
+    <div class="vl-filtros-row">
 
-<div class="divSection">
-    
-
-    <div class="row" style="margin-top: -35px;">
-        <div class="col-md-12">
-            <div class="badge bg-primary text-wrap" style="font-size: 15px;">
-                Utilidad
-            </div>
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Vendedor</label>
+        <div class="vl-wrap">
+          <input #cbxSellerCBX
+            type="text"
+            id="cbxSeller"
+            class="vl-input"
+            placeholder="Selecciona..."
+            aria-label="Number"
+            [(ngModel)]="parametersForm.sellerDesc"
+            [matAutocomplete]="cbxSeller"
+            (keyup)="CBXskeyup( 1, cbxSellerCBX.value )"
+            (click)="cbxSellers_Clear()">
+          <mat-icon *ngIf="parametersForm.sellerDesc"
+            class="vl-clear"
+            aria-label="Clear"
+            (click)="$event.stopPropagation(); cbxSellers_Clear()">close</mat-icon>
         </div>
+        <mat-autocomplete autoActiveFirstOption
+          #cbxSeller="matAutocomplete"
+          (optionSelected)="cbxSellers_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxSellers.fn_cargarMas()" (paginaVisible)="oCbxSellers.iPaginaVisible = $event">
+          <mat-option *ngFor="let item of cbxSellers" [value]="item">
+            {{ item.name }}
+          </mat-option>
+          <mat-option value="" *ngIf="parametersForm?.sellerDesc?.length > 0 && parametersForm?.sellerResp?.length > 0">
+            {{ parametersForm.sellerResp }}
+          </mat-option>
+          <mat-option *ngIf="oCbxSellers.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxSellers.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxSellers.sConteo }}</span>
+          </mat-option>
+        </mat-autocomplete>
+      </div>
+
+      <div class="vl-field">
+        <label class="vl-label">Grupo</label>
+        <div class="vl-wrap" (click)="cbxGroups_Search()">
+          <input type="text"
+            id="cbxGroups"
+            class="vl-input"
+            placeholder="Selecciona..."
+            aria-label="Number"
+            [(ngModel)]="parametersForm.groupDesc"
+            [matAutocomplete]="cbxGroups"
+            (input)="cbxGroups_Search_Escribiendo()">
+          <mat-icon *ngIf="parametersForm.groupDesc"
+            class="vl-clear"
+            aria-label="Clear"
+            (click)="$event.stopPropagation(); cbxGroups_Clear()">close</mat-icon>
+        </div>
+        <mat-autocomplete autoActiveFirstOption
+          #cbxGroups="matAutocomplete"
+          (optionSelected)="cbxGroups_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxGroups.fn_cargarMas()" (paginaVisible)="oCbxGroups.iPaginaVisible = $event">
+          <mat-option *ngFor="let item of cbxGroupsList" [value]="item">
+            {{ item.name }}
+          </mat-option>
+          <mat-option value="" *ngIf="cbxGroupsList.length == 0 && parametersForm.groupDesc">
+            No se encontró nada...
+          </mat-option>
+          <mat-option *ngIf="oCbxGroups.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxGroups.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxGroups.sConteo }}</span>
+          </mat-option>
+        </mat-autocomplete>
+      </div>
+
     </div>
 
-    <div class="row">
-        <div class="col-md-3" style="position: relative;">
-            <img style="display: inline-block;" width="60" src="assets/img/icons/currencyIco.gif" alt="">
-            <h2 style="display: inline-block;">{{ sumUtilidad | currency }}</h2>
-        </div>
-        <div class="col-md-5" style="position: relative;" *ngIf="parametersForm.idSeller_idUser > 0">
-            <h2 style="display: inline-block;">{{  parametersForm.comision  }}% de comisión</h2>
-            <img style="display: inline-block;" width="60" src="assets/img/icons/currencyIco.gif" alt="">
-            <h2 style="display: inline-block;">{{ sumUtilidad * ( parametersForm.comision / 100 ) | currency }}</h2>
-        </div>
+    <div class="vl-botones">
+      <button mat-stroked-button
+        class="vl-btn-secondary"
+        type="button"
+        (click)="parametersForm_Clear()">
+        <mat-icon>filter_alt_off</mat-icon>
+        Limpiar</button>
+
+      <button mat-flat-button
+        class="vl-btn-primary"
+        type="submit"
+        (click)="fn_CGet_rep_getUtilidades()">
+        <mat-icon>search</mat-icon>
+        Buscar</button>
+
+      <ng-container *ngIf="oData.length > 0">
+        <div class="vl-divider-v"></div>
+        <span class="vl-count-badge">{{ oData.length | number }} registros</span>
+      </ng-container>
     </div>
-</div>
 
-<div class="divMain" style="width: 100%; margin-top: 10px !important;">
+  </div>
 
-    <div class="row top20px">
-            <div class="col-md-12">
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            
-                            <th class="textAlingLeft padding-th"># Folio</th>
-                            <th class="textAlingRight padding-th">Costo</th>
-                            <th class="textAlingRight padding-th">Total</th>
-                            <th class="textAlingRight padding-th">Pagos Histórico</th>
-                            <th class="textAlingRight padding-th">Pagos en el rango</th>
-                            <th class="textAlingRight padding-th">Utilidad</th>
-                            <th class="textAlingLeft padding-th">Descripción</th>
-
-                        </thead>
-                        <tbody>
-                            <tr *ngFor="let item of oData">
-
-                                <td class="textAlingLeft">
-                                    <div style="width: 130px; padding: 2px;">
-                                        {{ item.idSale }}
-                                    </div>
-                                </td>
-
-                                <td class="textAlingRight">
-                                    <div style="width: 100px; padding: 2px;">
-                                        {{ item.costSale | currency }}
-                                    </div>
-                                </td>
-
-                                <td class="textAlingRight">
-                                    <div style="width: 100px; padding: 2px;">
-                                        {{ item.impSale | currency }}
-                                    </div>
-                                </td>
-
-                                <td class="textAlingRight">
-                                    <div style="width: 100px; padding: 2px;">
-                                        {{ item.paymentsHist | currency }}
-                                    </div>
-                                </td>
-
-                                <td class="textAlingRight">
-                                    <div style="width: 100px; padding: 2px;">
-                                        {{ item.paymentsRange | currency }}
-                                    </div>
-                                </td>
-
-                                <td class="textAlingRight">
-                                    <div style="width: 100px; padding: 2px;">
-                                        {{ item.fUtilidad | currency }}
-                                    </div>
-                                </td>
-                                
-                                <td class="textAlingLeft">{{ item.ventaDesc }}</td>
-                            </tr>
-
-                        </tbody>
-                    </table>
-                </div>
-            
-            </div>
+  <!-- ═══════════════ RESUMEN ═══════════════ -->
+  <div class="vl-resumen">
+    <div class="vl-card vl-kpi vl-kpi--ok">
+      <div class="vl-kpi-label">Utilidad</div>
+      <div class="vl-kpi-valor">{{ sumUtilidad | currency }}</div>
     </div>
-    
+    <div class="vl-card vl-kpi" *ngIf="parametersForm.idSeller_idUser > 0">
+      <div class="vl-kpi-label">{{  parametersForm.comision  }}% de comisión</div>
+      <div class="vl-kpi-valor">{{ sumUtilidad * ( parametersForm.comision / 100 ) | currency }}</div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ LISTA ═══════════════ -->
+  <div class="vl-card" [class.vl-con-tarjetas]="oVista.bTarjetas">
+
+    <div class="vl-botones vl-botones--solo">
+      <div class="vl-spacer"></div>
+      <div class="vl-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+      </div>
+    </div>
+
+    <div class="vl-empty" *ngIf="oData.length === 0 && !bShowSpinner">
+      <mat-icon>trending_up</mat-icon>
+      <span>No hay ventas con estos filtros</span>
+    </div>
+
+    <!-- Lista -->
+    <div class="vl-vista-lista vl-table-wrapper" *ngIf="oData.length > 0">
+      <table class="vl-table">
+        <thead>
+          <tr>
+            <th># Folio</th>
+            <th class="vl-right">Costo</th>
+            <th class="vl-right">Total</th>
+            <th class="vl-right">Pagos Histórico</th>
+            <th class="vl-right">Pagos en el rango</th>
+            <th class="vl-right">Utilidad</th>
+            <th>Descripción</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of oData">
+            <td class="vl-folio">{{ item.idSale }}</td>
+            <td class="vl-right vl-amount">{{ item.costSale | currency }}</td>
+            <td class="vl-right vl-amount">{{ item.impSale | currency }}</td>
+            <td class="vl-right vl-amount">{{ item.paymentsHist | currency }}</td>
+            <td class="vl-right vl-amount">{{ item.paymentsRange | currency }}</td>
+            <td class="vl-right vl-amount">{{ item.fUtilidad | currency }}</td>
+            <td>{{ item.ventaDesc }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Tarjetas -->
+    <div class="vl-vista-tarjetas" *ngIf="oData.length > 0">
+      <div class="vl-tarjeta" *ngFor="let item of oData">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo">{{ item.ventaDesc }}</span>
+          <span class="vl-folio">#{{ item.idSale }}</span>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt>Costo</dt><dd class="vl-amount">{{ item.costSale | currency }}</dd>
+          <dt>Total</dt><dd class="vl-amount">{{ item.impSale | currency }}</dd>
+          <dt>Pagos Histórico</dt><dd class="vl-amount">{{ item.paymentsHist | currency }}</dd>
+          <dt>Pagos en el rango</dt><dd class="vl-amount">{{ item.paymentsRange | currency }}</dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">Utilidad</span>
+          <span class="vl-amount">{{ item.fUtilidad | currency }}</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
 </div>
 
 <app-spinner [hidden]="!bShowSpinner"></app-spinner>

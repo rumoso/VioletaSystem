@@ -13,11 +13,13 @@ import { environment } from 'src/environments/environment';
 import { ComisionComponent } from '../comision/comision.component';
 import { ActionAuthorizationComponent } from '../../security/users/mdl/action-authorization/action-authorization.component';
 import { GenComisionComponent } from '../gen-comision/gen-comision.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-comisiones',
   templateUrl: './comisiones.component.html',
-  styleUrls: ['./comisiones.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './comisiones.component.css']
 })
 export class ComisionesComponent implements OnInit, OnDestroy {
 
@@ -36,6 +38,8 @@ export class ComisionesComponent implements OnInit, OnDestroy {
   oData: any[] = [];
 
   panelOpenState: boolean = false;
+
+  oVista = new VistaLista( 'comisiones' );
 
   sumComisiones: number = 0;
   
@@ -353,7 +357,29 @@ export class ComisionesComponent implements OnInit, OnDestroy {
 //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSellers: any[] = [];
+  // Combo de vendedores con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSellers = new ComboPaginado(
+    ( start, limit ) => this.userServ.CCbxGetSellersCombo( this.parametersForm.sellerDesc, this.idUserLogON, start, limit )
+    , ( resp, bPrimera ) => {
+        if( bPrimera ){
+          this.parametersForm.sellerResp = resp.status === 0 ? '' : resp.message;
+        }
+      }
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSellers(): any[] {
+    return this.oCbxSellers.aItems;
+  }
+  set cbxSellers( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSellers.fn_limpiar();
+    }else{
+      this.oCbxSellers.aItems = aValor;
+    }
+  }
 
   CBXskeyup( iOption: number, txt: string ){
 
@@ -366,24 +392,7 @@ export class ComisionesComponent implements OnInit, OnDestroy {
   }
 
   cbxSellers_Search() {
-      this.userServ.CCbxGetSellersCombo( this.parametersForm.sellerDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSellers = resp.data;
-             this.parametersForm.sellerResp = '';
-             
-           }
-           else{
-            this.cbxSellers = [];
-            this.parametersForm.sellerResp = resp.message;
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxSellers.fn_buscar( this.parametersForm.sellerDesc );
   }
 
   cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {

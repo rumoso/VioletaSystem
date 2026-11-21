@@ -6,11 +6,12 @@ import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { ResponseDB_CRUD } from 'src/app/protected/interfaces/global.interfaces';
 import { CajasService } from 'src/app/protected/services/cajas.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-select-caja',
   templateUrl: './select-caja.component.html',
-  styleUrls: ['./select-caja.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './select-caja.component.css']
 })
 export class SelectCajaComponent {
 
@@ -147,24 +148,33 @@ export class SelectCajaComponent {
 //--------------------------------------------------------------------------
 // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxCajas: any[] = [];
+  // Combo de cajas con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxCajas = new ComboPaginado(
+    ( start, limit ) => this.cajasServ.CGetCajasBySec( this.selectCajaForm.cajaDesc, this.selectCajaForm.idUser, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxCajas(): any[] {
+    return this.oCbxCajas.aItems;
+  }
+  set cbxCajas( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxCajas.fn_limpiar();
+    }else{
+      this.oCbxCajas.aItems = aValor;
+    }
+  }
 
   cbxCajas_Search() {
-    this.cajasServ.CGetCajasBySec( this.selectCajaForm.cajaDesc, this.selectCajaForm.idUser )
-    .subscribe( {
-      next: (resp: ResponseGet) =>{
-        if(resp.status === 0){
-          this.cbxCajas = resp.data
-        }
-        else{
-          this.cbxCajas = [];
-        }
-      },
-      error: (ex) => {
-        this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-        this.bShowSpinner = false;
-      }
-    });
+    this.oCbxCajas.fn_buscar( this.selectCajaForm.cajaDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxCajas_Search_Escribiendo() {
+    this.oCbxCajas.fn_buscarDespues( this.selectCajaForm.cajaDesc );
   }
 
   cbxCajas_SelectedOption( event: MatAutocompleteSelectedEvent ) {

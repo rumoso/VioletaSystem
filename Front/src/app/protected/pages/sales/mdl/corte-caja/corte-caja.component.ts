@@ -14,7 +14,7 @@ import { DatePipe } from '@angular/common';
 @Component({
   selector: 'app-corte-caja',
   templateUrl: './corte-caja.component.html',
-  styleUrls: ['./corte-caja.component.css'],
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './corte-caja.component.css'],
   providers: [DatePipe]
 })
 export class CorteCajaComponent {

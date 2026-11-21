@@ -1,0 +1,7 @@
+/* ACT — Modal de acciones (diseño vm-*) */
+.act-botones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+}

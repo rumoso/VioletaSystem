@@ -12,25 +12,25 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { environment } from 'src/environments/environment';
 import { NsaleComponent } from '../mdl/nsale/nsale.component';
 import { ResponseDB_CRUD } from 'src/app/protected/interfaces/global.interfaces';
-import { SelectPrintComponent } from '../mdl/select-print/select-print.component';
-import { PrintersService } from 'src/app/protected/services/printers.service';
+import { CajaImpresoraService } from 'src/app/protected/services/caja-impresora.service';
+import { ChangepwdsecretwordComponent } from '../../security/mdl/changepwdsecretword/changepwdsecretword.component';
 import { PrintTicketService } from 'src/app/protected/services/print-ticket.service';
 import { ActionAuthorizationComponent } from '../../security/users/mdl/action-authorization/action-authorization.component';
 import { SalestypeService } from 'src/app/protected/services/salestype.service';
 import { UsersService } from 'src/app/protected/services/users.service';
 import { QuestionCancelSalePaymentsComponent } from '../mdl/question-cancel-sale-payments/question-cancel-sale-payments.component';
 import { TallerComponent } from '../mdl/taller/taller.component';
-import { CajasService } from 'src/app/protected/services/cajas.service';
-import { SelectCajaComponent } from '../mdl/select-caja/select-caja.component';
 import { TallerFirmaHistorialModalComponent } from '../mdl/taller/taller-firma-historial-modal.component';
 import { GarantiaComponent } from '../mdl/garantia/garantia.component';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { TallerCancelacionService } from 'src/app/protected/services/taller-cancelacion.service';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-taller-list',
   templateUrl: './taller-list.component.html',
-  styleUrls: ['./taller-list.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './taller-list.component.css']
 })
 export class TallerListComponent implements OnInit, OnDestroy {
 //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -46,9 +46,29 @@ export class TallerListComponent implements OnInit, OnDestroy {
   @ViewChild('cbxTecnicosCBX') cbxTecnicosCBX!: ElementRef;
 
   oTallerStatus: any[] = [];
-  cbxTecnicos: any[] = [];
+  // Combo de técnicos con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxTecnicos = new ComboPaginado(
+    ( start, limit ) => this.usersServ.CCbxGetTecnicosCombo( this.parametersForm.tecnicoDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxTecnicos(): any[] {
+    return this.oCbxTecnicos.aItems;
+  }
+  set cbxTecnicos( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxTecnicos.fn_limpiar();
+    }else{
+      this.oCbxTecnicos.aItems = aValor;
+    }
+  }
 
   title: string = 'Taller';
+
+  oVista = new VistaLista( 'tallerList' );
   bShowSpinner: boolean = false;
 
   panelOpenState: boolean = false;
@@ -135,17 +155,32 @@ export class TallerListComponent implements OnInit, OnDestroy {
     this.bFiltrosAbiertos = bGuardado || this.iFiltrosActivos > 0;
   }
 
-  selectPrinter: any = {
-    idSucursal: 0,
-    idPrinter: 0,
-    printerName: ''
+  // Caja e impresora del usuario: se eligen en "Mi cuenta" y viven en
+  // CajaImpresoraService (mismos objetos en todas las pantallas).
+  get selectPrinter(): any {
+    return this.cajaImpServ.selectPrinter;
   }
 
-  selectCajas: any = {
-    idSucursal: 0,
-    idCaja: 0,
-    cajaDesc: '',
-    idPrinter: 0
+  get selectCajas(): any {
+    return this.cajaImpServ.selectCajas;
+  }
+
+  // Lo que falta, para el aviso que abre "Mi cuenta". La caja solo se
+  // reclama a quien puede abrirla.
+  get sAvisoCajaImpresora(): string {
+    if( !this.cajaImpServ.bCargado ) return '';
+    const aFalta: string[] = [];
+    if( !this.cajaImpServ.bCajaAbierta && this._idSucursal > 0 && this.hasPermissionAction('ventas_abrirCaja') ){
+      aFalta.push('caja');
+    }
+    if( !this.cajaImpServ.bConImpresora ){
+      aFalta.push('impresora');
+    }
+    return aFalta.length ? 'Sin ' + aFalta.join(' ni ') : '';
+  }
+
+  fn_abrirMiCuentaCaja(): void {
+    this.servicesGServ.showModalWithParams( ChangepwdsecretwordComponent, { sAbrir: 'caja' }, '560px' );
   }
 
 
@@ -163,10 +198,9 @@ constructor(
   , private authServ: AuthService
   , private customersServ: CustomersService
   , private salesServ: SalesService
-  , private printersServ: PrintersService
   , private printTicketServ: PrintTicketService
   , private salesTypeServ: SalestypeService
-  , private cajasServ: CajasService
+  , private cajaImpServ: CajaImpresoraService
   , private router: Router
   , private usersServ: UsersService
   , private pageTitleServ: PageTitleService
@@ -257,8 +291,7 @@ constructor(
     // }, 1000);
 
     this.fn_getVentasListWithPage();
-    this.fn_getSelectPrintByIdUser( this.idUserLogON );
-    this.fn_getSelectCajaByIdUser( this.idUserLogON );
+    this.cajaImpServ.fn_cargar( this.idUserLogON );
     this.fn_getTallerStatusCat();
 
   }
@@ -413,177 +446,6 @@ fn_getVentasListWithPage() {
 
 
 
-fn_getSelectPrintByIdUser( idUser: number ) {
-
-  this.printersServ.CGetSelectPrinterByIdUser( idUser )
-  .subscribe({
-
-    next: ( resp: ResponseGet ) => {
-
-      if( resp.status == 0 ){
-
-        this.selectPrinter.idSucursal = resp.data.idSucursal;
-        this.selectPrinter.idPrinter = resp.data.idPrinter;
-        this.selectPrinter.printerName = resp.data.printerName;
-
-      }
-      else{
-
-        this.selectPrinter.idSucursal = 0;
-        this.selectPrinter.idPrinter = 0;
-        this.selectPrinter.printerName = '';
-
-      }
-
-      console.log( resp );
-    },
-    error: (ex: HttpErrorResponse) => {
-      this.servicesGServ.showSnakbar( ex.error.data );
-    }
-
-  })
-
-}
-
-
-
-
-
-fn_btnCerrarPrinter(){
-
-  if( this.selectPrinter.idPrinter > 0 ){
-
-    this.servicesGServ.showDialog('¿Estás seguro?'
-    , 'Está a punto de deseleccionar la impresora'
-    , '¿Desea continuar?'
-    , 'Si', 'No')
-    .afterClosed().subscribe({
-      next: ( resp ) =>{
-
-        if(resp){
-
-          this.selectPrinter.idUser = this.idUserLogON;
-
-          this.printersServ.CDeleteSelectPrinter( this.selectPrinter )
-          .subscribe({
-            next: async (resp: ResponseDB_CRUD) => {
-
-              if( resp.status === 0 ){
-                this.fn_getSelectPrintByIdUser( this.idUserLogON );
-              }
-
-              this.servicesGServ.showAlertIA( resp );
-              this.bShowSpinner = false;
-
-            },
-            error: (ex) => {
-
-              this.servicesGServ.showSnakbar( ex.error.message );
-              this.bShowSpinner = false;
-
-            }
-          });
-
-        }
-
-      }
-
-    });
-
-  }
-
-}
-
-fn_getSelectCajaByIdUser( idUser: number ) {
-
-  this.cajasServ.CGetSelectCajaByIdUser( idUser )
-  .subscribe({
-
-    next: ( resp: ResponseGet ) => {
-
-      if( resp.status == 0 ){
-
-        this.selectCajas.idSucursal = resp.data.idSucursal;
-        this.selectCajas.idCaja = resp.data.idCaja;
-        this.selectCajas.cajaDesc = resp.data.name;
-        this.selectCajas.idPrinter = resp.data.idPrinter;
-
-        this.selectPrinter.idSucursal = resp.data.idSucursal;
-        this.selectPrinter.idPrinter = resp.data.idPrinter;
-        this.selectPrinter.printerName = resp.data.printerName;
-
-      }
-      else{
-
-        this.selectCajas.idSucursal = 0;
-        this.selectCajas.idCaja = 0;
-        this.selectCajas.cajaDesc = '';
-        this.selectCajas.idPrinter = 0;
-
-      }
-
-      console.log( resp );
-    },
-    error: (ex: HttpErrorResponse) => {
-      this.servicesGServ.showSnakbar( ex.error.data );
-    }
-
-  })
-
-}
-
-fn_cerrarCaja(){
-
-  this.selectCajas.idUser = this.idUserLogON;
-
-  this.cajasServ.CDeleteSelectCaja( this.selectCajas )
-  .subscribe({
-    next: async (resp: ResponseDB_CRUD) => {
-
-      if( resp.status === 0 ){
-        this.fn_getSelectCajaByIdUser( this.idUserLogON );
-        this.fn_getSelectPrintByIdUser( this.idUserLogON );
-      }
-
-      this.servicesGServ.showAlertIA( resp );
-      this.bShowSpinner = false;
-
-    },
-    error: (ex) => {
-
-      this.servicesGServ.showSnakbar( ex.error.message );
-      this.bShowSpinner = false;
-
-    }
-  });
-
-}
-
-fn_btnCerrarCaja(){
-
-  if( this.selectCajas.idCaja > 0 ){
-
-    this.servicesGServ.showDialog('¿Estás seguro?'
-    , 'Está a punto de salir de la caja'
-    , '¿Desea continuar?'
-    , 'Si', 'No')
-    .afterClosed().subscribe({
-      next: ( resp ) =>{
-
-        if(resp){
-
-          this.fn_cerrarCaja();
-
-        }
-
-      }
-
-    });
-
-  }
-
-}
-
 fn_CDisabledSale( idSale: number, auth_idUser: number ){
 
   var oParams: any = {
@@ -668,40 +530,6 @@ fn_ShowGarantia(){
 }
 
 
-
-fn_ShowSelectPrint(){
-
-  var paramsMDL: any = {
-    idUser: this.idUserLogON
-  }
-
-  this.servicesGServ.showModalWithParams( SelectPrintComponent, paramsMDL, '2000px')
-  .afterClosed().subscribe({
-    next: ( resp ) =>{
-
-      this.fn_getSelectPrintByIdUser( this.idUserLogON );
-
-    }
-  });
-
-}
-
-fn_ShowSelectCaja(){
-
-  var paramsMDL: any = {
-    idUser: this.idUserLogON
-  }
-
-  this.servicesGServ.showModalWithParams( SelectCajaComponent, paramsMDL, '2000px')
-  .afterClosed().subscribe({
-    next: ( resp ) =>{
-
-      this.fn_getSelectCajaByIdUser( this.idUserLogON );
-
-    }
-  });
-
-}
 
 
 
@@ -922,7 +750,29 @@ fn_ClearFilters(){
 //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxCustomers: any[] = [];
+  // Combo de clientes con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxCustomers = new ComboPaginado(
+    ( start, limit ) => this.customersServ.CCbxGetCustomersCombo( this.parametersForm.customerDesc, this.idUserLogON, start, limit )
+    , ( resp, bPrimera ) => {
+        if( bPrimera ){
+          this.parametersForm.customerResp = resp.status === 0 ? '' : resp.message;
+        }
+      }
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxCustomers(): any[] {
+    return this.oCbxCustomers.aItems;
+  }
+  set cbxCustomers( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxCustomers.fn_limpiar();
+    }else{
+      this.oCbxCustomers.aItems = aValor;
+    }
+  }
 
   CBXskeyup( iOption: number, txt: string ){
 
@@ -935,24 +785,7 @@ fn_ClearFilters(){
   }
 
   cbxCustomers_Search() {
-      this.customersServ.CCbxGetCustomersCombo( this.parametersForm.customerDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxCustomers = resp.data;
-             this.parametersForm.customerResp = '';
-
-           }
-           else{
-            this.cbxCustomers = [];
-            this.parametersForm.customerResp = resp.message;
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxCustomers.fn_buscar( this.parametersForm.customerDesc );
   }
 
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -995,15 +828,7 @@ fn_ClearFilters(){
   // MÉTODOS PARA COMBO DE TÉCNICOS
 
   cbxTecnicos_Search() {
-    this.usersServ.CCbxGetTecnicosCombo( this.parametersForm.tecnicoDesc )
-      .subscribe({
-        next: (resp: ResponseGet) => {
-          this.cbxTecnicos = resp.status === 0 ? resp.data : [];
-        },
-        error: () => {
-          this.servicesGServ.showSnakbar('Problemas al cargar técnicos');
-        }
-      });
+    this.oCbxTecnicos.fn_buscar( this.parametersForm.tecnicoDesc );
   }
 
   cbxTecnicos_SelectedOption( event: MatAutocompleteSelectedEvent ) {

@@ -1711,6 +1711,7 @@ button:hover {
     border: 1px solid #ffcc80;
 }
 .taller-header-vencido mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.taller-header-vence-hoy { background: #fff8e1; color: #8d6e00; border-color: #ffe082; }
 
 .gar-band--cancelado { background: #ffebee; border-left: 4px solid #c62828; font-size: 13px; color: #5d4037; }
 .gar-band--cancelado .gar-band-tit { color: #b71c1c; margin-bottom: 4px; }
@@ -1891,12 +1892,17 @@ button:hover {
     align-items: baseline;
     gap: 6px;
     padding: 4px 12px;
-    border-radius: 14px;
-    background: rgba(255, 255, 255, .12);
-    color: #fff;
+    border-radius: 6px;
+    /* El encabezado es blanco: antes iba en blanco sobre blanco y se
+       veía como un hueco entre el total y la X. */
+    background: #e8f5e9;
+    border: 1px solid #a5d6a7;
+    color: #1b5e20;
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 700;
+    line-height: 18px;
     white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .taller-header-utilidad .thu-cobrada {
@@ -1904,3 +1910,7 @@ button:hover {
     font-weight: 500;
     opacity: .8;
 }
+
+/* Precio al cliente de la garantía: input slim (antes mat-form-field) */
+.gar-band-precio-fld .inline-input:disabled { background: #f5f5f5; color: #757575; cursor: not-allowed; }
+.gar-band-precio-fld { margin-bottom: 6px; }

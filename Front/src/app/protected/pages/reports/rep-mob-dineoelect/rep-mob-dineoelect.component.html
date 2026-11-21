@@ -1,178 +1,157 @@
-<mat-accordion>
-    
-    <mat-expansion-panel (opened)="panelOpenState = true"
-                         (closed)="panelOpenState = false"
-                         class="divMain"
-                         style="margin-top: 10px !important;">
-      <mat-expansion-panel-header class="autoHeight">
-        <mat-panel-title class="text-align: center">
-          Filtros
-        </mat-panel-title>
-      </mat-expansion-panel-header>
-      
-      <div class="row">
-        <div class="col-md-12">
+<div class="vl-page">
 
-            <br>
+  <!-- ═══════════════ FILTROS ═══════════════ -->
+  <div class="vl-card vl-filtros">
 
-            <div class="row">
-                <div class="col-md-3 top20px" style="text-align: left;">
-                    <mat-form-field class="with100">
-                        <mat-label>Fecha de creación:</mat-label>
-                        <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
-                            <input matStartDate [(ngModel)]="parametersForm.startDate" placeholder="Start date">
-                            <input matEndDate [(ngModel)]="parametersForm.endDate" placeholder="End date">
-                        </mat-date-range-input>
-                        <mat-hint>DD/MM/YYYY – DD/MM/YYYY</mat-hint>
-                        <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
-                        <mat-date-range-picker #picker></mat-date-range-picker>
-                        
-                        </mat-form-field>
-                </div>
+    <div class="vl-filtros-row">
 
-                <div class="col-md-9">
-                    <mat-label>Cliente: </mat-label>
-                    
-                    <mat-form-field
-                    style="width: 100%;">
-                        <input #cbxCustomerCBX
-                        type="text"
-                                id="cbxCustomer"
-                                style="width: 100%;"
-                                placeholder="Selecciona..."
-                                aria-label="Number"
-                                matInput
-                                [(ngModel)]="parametersForm.customerDesc"
-                                [matAutocomplete]="cbxCustomer"
-                                
-                                (keyup)="CBXskeyup( 1, cbxCustomerCBX.value )"
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Fecha de creación</label>
+        <mat-form-field class="vl-mff">
+          <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
+            <input matStartDate [(ngModel)]="parametersForm.startDate" placeholder="Start date">
+            <input matEndDate [(ngModel)]="parametersForm.endDate" placeholder="End date">
+          </mat-date-range-input>
+          <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+          <mat-date-range-picker #picker></mat-date-range-picker>
+        </mat-form-field>
+      </div>
 
-                                (click)="cbxCustomers_Clear()">
-                                <button *ngIf="parametersForm.customerDesc" matSuffix mat-icon-button aria-label="Clear" (click)="cbxCustomers_Clear()">
-                                    <mat-icon>close</mat-icon>
-                                </button>
-                        <mat-autocomplete autoActiveFirstOption
-                                            #cbxCustomer="matAutocomplete"
-                                            (optionSelected)="cbxCustomers_SelectedOption( $event )">
-                            <mat-option *ngFor="let item of cbxCustomers" [value]="item">
-                                {{ item.name }}
-                            </mat-option>
-            
-                            <mat-option value="" *ngIf="parametersForm.customerResp.length > 0 && parametersForm.customerResp.length > 0">
-                                {{ parametersForm.customerResp }}
-                            </mat-option>
-            
-                        </mat-autocomplete>
-                    </mat-form-field>
-                </div>
-
-            </div>
-
-            <div class="row top10px">
-                <div class="col-md-12">
-                    <div style="float: left;">
-                        
-                        <button mat-raised-button
-                        color="primary"
-                        type="submit"
-                        class="marginRight10px"
-                        (click)="fn_getRepElectronicMoneyListWithPage()">
-                        <mat-icon matPrefix class="my-icon">search</mat-icon>
-                        Buscar</button>
-                        
-                        <button mat-raised-button
-                        type="button"
-                        (click)="parametersForm_Clear()">
-                        <mat-icon matPrefix class="my-icon">clear</mat-icon>
-                        limpiar</button>                
-                        
-                    </div>
-                </div>
-            </div>
-                
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Cliente</label>
+        <div class="vl-wrap">
+          <input #cbxCustomerCBX
+            type="text"
+            id="cbxCustomer"
+            class="vl-input"
+            placeholder="Selecciona..."
+            aria-label="Number"
+            [(ngModel)]="parametersForm.customerDesc"
+            [matAutocomplete]="cbxCustomer"
+            (keyup)="CBXskeyup( 1, cbxCustomerCBX.value )"
+            (click)="cbxCustomers_Clear()">
+          <mat-icon *ngIf="parametersForm.customerDesc"
+            class="vl-clear"
+            aria-label="Clear"
+            (click)="$event.stopPropagation(); cbxCustomers_Clear()">close</mat-icon>
         </div>
+        <mat-autocomplete autoActiveFirstOption
+          #cbxCustomer="matAutocomplete"
+          (optionSelected)="cbxCustomers_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxCustomers.fn_cargarMas()" (paginaVisible)="oCbxCustomers.iPaginaVisible = $event">
+          <mat-option *ngFor="let item of cbxCustomers" [value]="item">
+            {{ item.name }}
+          </mat-option>
+          <mat-option value="" *ngIf="parametersForm.customerResp.length > 0 && parametersForm.customerResp.length > 0">
+            {{ parametersForm.customerResp }}
+          </mat-option>
+          <mat-option *ngIf="oCbxCustomers.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxCustomers.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxCustomers.sConteo }}</span>
+          </mat-option>
+        </mat-autocomplete>
+      </div>
 
     </div>
 
-    </mat-expansion-panel>
-  </mat-accordion>
+    <div class="vl-botones">
+      <button mat-stroked-button class="vl-btn-secondary" type="button" (click)="parametersForm_Clear()">
+        <mat-icon>filter_alt_off</mat-icon>
+        Limpiar</button>
 
-  <div class="divSection">
-    
+      <button mat-flat-button class="vl-btn-primary" type="submit" (click)="fn_getRepElectronicMoneyListWithPage()">
+        <mat-icon>search</mat-icon>
+        Buscar</button>
 
-    <div class="row" style="margin-top: -35px;">
-        <div class="col-md-12">
-            <div class="badge bg-primary text-wrap" style="font-size: 15px;">
-                Sumas de Dinero electrónico
-            </div>
-        </div>
+      <div class="vl-divider-v"></div>
+      <span class="vl-count-badge">{{ pagination.length | number }} registros</span>
     </div>
 
-    <div class="row">
-        <div class="col-md-3" style="position: relative;">
-            <img style="display: inline-block;" width="60" src="assets/img/icons/currencyIco.gif" alt="">
-            <h2 style="display: inline-block;">Acomulado: {{ oCustomerHeader.sumDineroElectronico | currency }}</h2>
-        </div>
-        <div class="col-md-3" style="position: relative;">
-            <img style="display: inline-block;" width="60" src="assets/img/icons/currencyIco.gif" alt="">
-            <h2 style="display: inline-block;">Otorgado: {{ oCustomerHeader.electronicMoneyOtorgado | currency }}</h2>
-        </div>
-        <div class="col-md-3" style="position: relative;">
-            <img style="display: inline-block;" width="60" src="assets/img/icons/currencyIco.gif" alt="">
-            <h2 style="display: inline-block;">Gastado: {{ oCustomerHeader.electronicMoneyGastado | currency }}</h2>
-        </div>
+  </div>
+
+  <!-- ═══════════════ SUMAS DE DINERO ELECTRÓNICO ═══════════════ -->
+  <div class="vl-resumen">
+    <div class="vl-card vl-kpi">
+      <div class="vl-kpi-label">Acomulado</div>
+      <div class="vl-kpi-valor">{{ oCustomerHeader.sumDineroElectronico | currency }}</div>
     </div>
-</div>
-
-<div class="divMain" style="width: 100%; margin-top: 10px !important;">
-
-    <div class="row top20px">
-            <div class="col-md-12">
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <th class="textAlingLeft padding-th">Movimiento</th>
-                            <th class="textAlingRight padding-th">Importe</th>
-                            <th class="textAlingLeft padding-th">Cliente</th>
-                            <th class="textAlingCenter padding-th">Creado</th>
-                        </thead>
-                        <tbody>
-                            <tr *ngFor="let item of catlist">
-                                
-                                <td class="textAlingLeft">{{ item.description }}</td>
-                                <td class="textAlingRight">{{ item.amount | currency }}</td>
-                                <td class="textAlingLeft">{{ item.customerName }}</td>
-
-                                <td class="textAlingCenter">
-
-                                    <div style="width: 120px;">
-    
-                                        <div class="row">
-                                            <div class="col-md-1">
-                                                <mat-icon style="margin-top: 5px;" matPrefix class="my-icon">calendar_today</mat-icon>
-                                                
-                                            </div>
-                                            <div class="col-md-10">
-                                                <label style="margin-left: 10px;">{{ item.createDate | date:'dd-MM-yyyy' }}</label>
-                                                <label style="margin-left: 10px;">{{ item.createDate | date:'h:mm:ss a' }}</label>
-                                            </div>
-                                        </div>
-    
-                                    </div>
-                                    
-                                </td>
-
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <app-pagination *ngIf="catlist" [IPagination]="pagination"
-                                (OPagination)="changePagination($event)">
-                </app-pagination>
-            
-            </div>
+    <div class="vl-card vl-kpi vl-kpi--ok">
+      <div class="vl-kpi-label">Otorgado</div>
+      <div class="vl-kpi-valor">{{ oCustomerHeader.electronicMoneyOtorgado | currency }}</div>
     </div>
-    
+    <div class="vl-card vl-kpi vl-kpi--warn">
+      <div class="vl-kpi-label">Gastado</div>
+      <div class="vl-kpi-valor">{{ oCustomerHeader.electronicMoneyGastado | currency }}</div>
+    </div>
+  </div>
+
+  <!-- ═══════════════ LISTA ═══════════════ -->
+  <div class="vl-card" [class.vl-con-tarjetas]="oVista.bTarjetas">
+
+    <div class="vl-botones vl-botones--solo">
+      <div class="vl-spacer"></div>
+      <div class="vl-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+      </div>
+    </div>
+
+    <div class="vl-empty" *ngIf="catlist.length === 0 && !bShowSpinner">
+      <mat-icon>account_balance_wallet</mat-icon>
+      <span>No hay movimientos con estos filtros</span>
+    </div>
+
+    <!-- Lista -->
+    <div class="vl-vista-lista vl-table-wrapper" *ngIf="catlist.length > 0">
+      <table class="vl-table">
+        <thead>
+          <tr>
+            <th>Movimiento</th>
+            <th class="vl-right">Importe</th>
+            <th>Cliente</th>
+            <th class="vl-center">Creado</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of catlist">
+            <td>{{ item.description }}</td>
+            <td class="vl-right vl-amount">{{ item.amount | currency }}</td>
+            <td>{{ item.customerName }}</td>
+            <td class="vl-center vl-nowrap">
+              {{ item.createDate | date:'dd-MM-yyyy' }}
+              <span class="vl-sub">{{ item.createDate | date:'h:mm:ss a' }}</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Tarjetas -->
+    <div class="vl-vista-tarjetas" *ngIf="catlist.length > 0">
+      <div class="vl-tarjeta" *ngFor="let item of catlist">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo">{{ item.description }}</span>
+          <span class="vl-amount">{{ item.amount | currency }}</span>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt>Cliente</dt><dd>{{ item.customerName }}</dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">{{ item.createDate | date:'dd-MM-yyyy' }} {{ item.createDate | date:'h:mm:ss a' }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="vl-pagination">
+      <app-pagination *ngIf="catlist" [IPagination]="pagination"
+        (OPagination)="changePagination($event)">
+      </app-pagination>
+    </div>
+
+  </div>
+
 </div>
 
 <app-spinner [hidden]="!bShowSpinner"></app-spinner>

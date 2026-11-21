@@ -1,0 +1,17 @@
+/* Ingresos / egresos manuales (prefijo ime-) — sobre estilos/vio-lista.css y vio-modal.css */
+
+/* Descripción ancha + monto angosto */
+.ime-captura {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: 12px 14px;
+  align-items: start;
+}
+.ime-captura .vl-field { min-width: 0; }
+.ime-monto { font-size: 15px; font-weight: 600; }
+
+.ime-acciones { min-width: 50px; }
+
+@media (max-width: 599.98px) {
+  .ime-captura { grid-template-columns: 1fr; }
+}

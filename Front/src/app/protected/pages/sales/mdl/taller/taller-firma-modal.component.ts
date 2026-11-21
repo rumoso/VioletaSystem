@@ -9,7 +9,7 @@ import { ResponseDB_CRUD } from 'src/app/protected/interfaces/global.interfaces'
 @Component({
   selector: 'app-taller-firma-modal',
   templateUrl: './taller-firma-modal.component.html',
-  styleUrls: ['./taller-firma-modal.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './taller-firma-modal.component.css']
 })
 export class TallerFirmaModalComponent implements OnInit {
 

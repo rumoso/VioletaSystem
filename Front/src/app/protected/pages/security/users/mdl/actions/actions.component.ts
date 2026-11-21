@@ -13,7 +13,7 @@ import { environment } from 'src/environments/environment';
 @Component({
   selector: 'app-actions',
   templateUrl: './actions.component.html',
-  styleUrls: ['./actions.component.css']
+  styleUrls: ['../../../../estilos/vio-lista.css', '../../../../estilos/vio-modal.css', './actions.component.css']
 })
 export class ActionsComponent {
 

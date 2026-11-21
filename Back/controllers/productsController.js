@@ -4,6 +4,7 @@ const moment = require('moment');
 
 const { createConexion, dbConnection, dbSPConnection } = require('../database/config');
 const Product = require('../models/Product');
+const { fn_ejecutarCombo } = require('../helpers/busquedaCombo');
 
 const getProductsListWithPage = async(req, res = response) => {
 
@@ -288,24 +289,52 @@ const cbxGetProductsCombo = async(req, res = response) => {
 
     const {
         iOption = 1
-        , search = ''
-
         , idUserLogON
-        , idSucursalLogON
     } = req.body;
-
-    //console.log(req.body)
 
     try{
 
-        var OSQL = await dbConnection.query(`call cbxGetProductsCombo( ${ iOption }, '${ search }', ${ idUserLogON } )`)
+        // Combo estándar (helpers/busquedaCombo.js), búsqueda por palabras
+        // sobre el texto que ve el usuario (código - nombre). Mismos filtros
+        // que el SP cbxGetProductsCombo: activo, vendible, de las sucursales
+        // del usuario y, salvo iOption 2, con existencia. Antes la búsqueda
+        // se pegaba directo en el SQL; ahora todo va como parámetro.
+        // Sin start/limit, 5 como antes.
+        const sTexto = `CONCAT( P.barCode, ' - ', P.name)`;
+        const { aRows, iTotal } = await fn_ejecutarCombo({
+            sSelect: `P.idProduct
+                , P.barCode
+                , ROUND( P.cost, 2) AS cost
+                , ROUND( P.cost * 1.30, 2) AS costPlusPorcent
+                , ROUND( P.price, 2) AS price
+                , P.name
+                , ${ sTexto } AS nameConcat
+                , IFNULL( IIL.catInventary, 0) AS catInventary`,
+            sFrom: `products AS P
+                LEFT JOIN (
+                    SELECT IL.idProduct, ROUND( SUM( IL.cantidad ), 2) AS catInventary
+                    FROM inventarylog AS IL
+                    WHERE IL.active = 1 AND IL.firmaVer = 1 AND IL.firmaMost = 1
+                    GROUP BY IL.idProduct
+                ) AS IIL ON IIL.idProduct = P.idProduct
+                INNER JOIN sucursalesconfig AS SC ON P.idSucursal = SC.idSucursal`,
+            sWhere: `P.active = 1
+                AND P.bSalable = 1
+                AND SC.idUser = :idUser
+                AND ( :iOption = 2 OR IIL.catInventary > 0 )`,
+            replacements: { idUser: Number( idUserLogON ) || 0, iOption: Number( iOption ) || 1 },
+            sTexto,
+            sDesempate: `P.idProduct DESC`,
+            body: req.body
+        });
 
-        if(OSQL.length == 0){
+        if(aRows.length == 0){
 
                 res.json({
                     status:3,
                     message:"No se encontró información.",
-                    data: null
+                    data: null,
+                    total: iTotal
                 });
 
             }
@@ -314,7 +343,8 @@ const cbxGetProductsCombo = async(req, res = response) => {
                 res.json({
                     status:0,
                     message:"Ejecutado correctamente.",
-                    data: OSQL
+                    data: aRows,
+                    total: iTotal
                 });
 
             }

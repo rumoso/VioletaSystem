@@ -1,135 +1,113 @@
-<div style="padding: 10px;">
+<div class="vm-modal">
 
-    <button mat-icon-button
-            style="position: absolute; top: 10px; right: 10px;"
-            (click)="fn_CerrarMDL()">
-        <mat-icon>close</mat-icon>
-    </button>
-
-    <div class="row top20px">
-
-        <div class="col-md-12">
-
-            <h1>EL dinero electrónico se puede utilizar en las compras</h1>
-            <h1>EL dinero electrónico acomulado: {{ electronicMoneySum | currency }}</h1>
-
+    <div mat-dialog-title class="vm-header">
+        <div class="vm-header-texto">
+            <span class="vm-titulo"><mat-icon>account_balance_wallet</mat-icon> Dinero electrónico</span>
+            <span class="vm-subtitulo">EL dinero electrónico se puede utilizar en las compras</span>
         </div>
-
+        <button mat-icon-button type="button" (click)="fn_CerrarMDL()">
+            <mat-icon>close</mat-icon>
+        </button>
     </div>
 
-    <div class="row">
+    <mat-dialog-content class="vm-content">
 
-        <div class="col-md-6">
-
-            <mat-form-field class="example-full-width with100">
-                <mat-label>Descripción</mat-label>
-                <textarea #tbxDescription
-                matInput
-                cdkTextareaAutosize
-                placeholder="Ingrese el motivo"
-                [(ngModel)]="electronicMoneyForm.description"
-                (keyup)="ev_fn_description_keyup_enter( $event )"></textarea>
-            </mat-form-field>
-
+        <div class="vm-dato">
+            <span class="vm-dato-label">EL dinero electrónico acomulado</span>
+            <span class="vm-dato-valor vm-dato-valor--grande">{{ electronicMoneySum | currency }}</span>
         </div>
 
-        <div class="col-md-6">
+        <div class="vm-seccion">
+            <div class="vm-seccion-titulo"><mat-icon>add_circle_outline</mat-icon> Nuevo movimiento</div>
+            <div class="vm-seccion-cuerpo">
 
-            <mat-form-field class="with100">
-                <mat-label>Monto</mat-label>
-                <input #tbxMonto
-                class="textAlingRight colorGreen fontSize"
+                <div class="vm-grid">
 
-                matInput
-                currencyMask
-                placeholder="Monto"
-                [(ngModel)]="electronicMoneyForm.amount"
-                (keyup)="ev_fn_amount_keyup_enter( $event )">
-            </mat-form-field>
+                    <div class="vl-field">
+                        <label class="vl-label">Descripción</label>
+                        <div class="vl-wrap vl-wrap--area">
+                            <textarea #tbxDescription
+                            class="vl-input"
+                            cdkTextareaAutosize
+                            placeholder="Ingrese el motivo"
+                            [(ngModel)]="electronicMoneyForm.description"
+                            (keyup)="ev_fn_description_keyup_enter( $event )"></textarea>
+                        </div>
+                    </div>
 
-        </div>
+                    <div class="vl-field">
+                        <label class="vl-label">Monto</label>
+                        <div class="vl-wrap">
+                            <input #tbxMonto
+                            class="vl-input vl-input--right colorGreen em-monto"
+                            currencyMask
+                            placeholder="Monto"
+                            [(ngModel)]="electronicMoneyForm.amount"
+                            (keyup)="ev_fn_amount_keyup_enter( $event )">
+                        </div>
+                    </div>
 
-    </div>
+                </div>
 
-    <div class="row top10px">
-        <div class="col-md-12">
-            <div style="float: left;">
+                <div class="em-botones">
+                    <button mat-stroked-button class="vl-btn-secondary"
+                    type="button"
+                    (click)="event_clear()">
+                    <mat-icon>close</mat-icon>
+                    Limpiar</button>
 
-                <button mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-                (click)="fn_insertElectronicMoney()"
-                [disabled]="electronicMoneyForm.description.length == 0 || electronicMoneyForm.amount == 0">
-                <mat-icon matPrefix class="my-icon">save</mat-icon>
-                Guardar</button>
+                    <button mat-stroked-button class="vl-btn-secondary"
+                    type="submit"
+                    (click)="ev_PrintTicket()"
+                    [disabled]="selectPrinter.idPrinter == 0">
+                    <mat-icon>print</mat-icon>
+                    Imprimir comprobante de acomulado</button>
 
-                <button mat-raised-button
-                                color="primary"
-                                type="submit"
-                                class="marginRight10px"
-                                (click)="ev_PrintTicket()"
-                                [disabled]="selectPrinter.idPrinter == 0">
-                                <mat-icon matPrefix class="my-icon">print</mat-icon>
-                                Imprimir comprobante de acomulado</button>
-
-                <button mat-raised-button
-                type="button"
-                class="marginRight10px"
-                (click)="event_clear()">
-                <mat-icon matPrefix class="my-icon">close</mat-icon>
-                Limpiar</button>
-
-                <button mat-raised-button
-                type="button"
-                class="marginRight10px"
-                (click)="fn_CerrarMDL()">
-                <mat-icon matPrefix class="my-icon">close</mat-icon>
-                Cerrar</button>
+                    <button mat-flat-button class="vl-btn-primary"
+                    type="submit"
+                    (click)="fn_insertElectronicMoney()"
+                    [disabled]="electronicMoneyForm.description.length == 0 || electronicMoneyForm.amount == 0">
+                    <mat-icon>save</mat-icon>
+                    Guardar</button>
+                </div>
 
             </div>
         </div>
-    </div>
 
-    <div class="row top20px">
-        <div class="col-md-12">
-            <div class="table-responsive">
-                <table class="table table-hover">
+        <div class="vm-seccion">
+            <div class="vl-table-wrapper">
+                <table class="vl-table">
                     <thead>
-                        <th class="textAlingCenter padding-th">Acciones</th>
-                        <th class="textAlingLeft">Descripción</th>
-                        <th class="textAlingRight">Monto</th>
-                        <th class="textAlingCenter">Fecha</th>
-                        <th class="textAlingLeft">Creado</th>
+                        <tr>
+                            <th class="vl-center">Acciones</th>
+                            <th>Descripción</th>
+                            <th class="vl-right">Monto</th>
+                            <th class="vl-center">Fecha</th>
+                            <th>Creado</th>
+                        </tr>
                     </thead>
 
                     <tbody>
                         <tr *ngFor="let item of electronicMoneyList; let i = index">
 
-                            <td class="textAlingCenter">
-                                <div style="width: 80px;">
-                                    <span class="material-icons manitaSobre colorRed"
+                            <td class="vl-center">
+                                <div class="vl-acciones">
+                                    <mat-icon class="vl-accion vl-accion--borrar"
                                         (click)="fn_deleteElectronicMoney( item.keyx )"
-                                        *ngIf="item.idRelation == 0">
-                                        delete_outline
-                                    </span>
+                                        *ngIf="item.idRelation == 0">delete_outline</mat-icon>
                                 </div>
                             </td>
 
-                            <td class="textAlingLeft">{{ item.description }}</td>
+                            <td>{{ item.description }}</td>
 
-                            <td class="textAlingRight">{{ item.amount | currency }}</td>
-                            <td class="textAlingCenter">
-
-                                <div class="row">
-                                    <div class="col-md-12">
-                                        <mat-icon style="margin-top: -5px;" matPrefix class="my-icon">calendar_today</mat-icon>
-                                        <label style="margin-left: 10px;">{{ item.createDate | date:'dd-MM-yyyy h:mm:ss a' }}</label>
-                                    </div>
-                                </div>
-
+                            <td class="vl-right vl-amount">{{ item.amount | currency }}</td>
+                            <td class="vl-center">
+                                <span class="vl-code">
+                                    <mat-icon>calendar_today</mat-icon>
+                                    {{ item.createDate | date:'dd-MM-yyyy h:mm:ss a' }}
+                                </span>
                             </td>
-                            <td class="textAlingLeft">{{ item.createUserName }}</td>
+                            <td>{{ item.createUserName }}</td>
 
                         </tr>
 
@@ -138,13 +116,22 @@
                 </table>
             </div>
 
-            <app-pagination *ngIf="electronicMoneyList" [IPagination]="pagination"
-                        (OPagination)="changePagination($event)">
-            </app-pagination>
-
+            <div class="vl-pagination">
+                <app-pagination *ngIf="electronicMoneyList" [IPagination]="pagination"
+                            (OPagination)="changePagination($event)">
+                </app-pagination>
+            </div>
         </div>
 
-    </div>
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end" class="vm-actions">
+        <button mat-stroked-button class="vl-btn-secondary"
+        type="button"
+        (click)="fn_CerrarMDL()">
+        <mat-icon>close</mat-icon>
+        Cerrar</button>
+    </mat-dialog-actions>
 
 </div>
 

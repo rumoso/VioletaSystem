@@ -44,6 +44,7 @@ class Server{
             timecard:'/api/timecard',
             dashboard:'/api/dashboard',
             constantes:'/api/constantes',
+            menusVisitas:'/api/menusVisitas',
 
         }
 
@@ -152,6 +153,7 @@ class Server{
         this.app.use(this.paths.timecard, require('../routes/timecardRoute'));
         this.app.use(this.paths.dashboard, require('../routes/dashboardRoute'));
         this.app.use(this.paths.constantes, require('../routes/constantesRoute'));
+        this.app.use(this.paths.menusVisitas, require('../routes/menusVisitasRoute'));
     }
 
     listen(){

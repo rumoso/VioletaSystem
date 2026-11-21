@@ -1,255 +1,217 @@
-<mat-accordion>
-    
-    <mat-expansion-panel (opened)="panelOpenState = true"
-                         (closed)="panelOpenState = false"
-                         [expanded]="true"
-                         class="divMain"
-                         style="margin-top: 10px !important;">
-      <mat-expansion-panel-header class="autoHeight">
-        <mat-panel-title class="text-align: center">
-          Filtros
-        </mat-panel-title>
-      </mat-expansion-panel-header>
-      
-      <div class="row">
-        <div class="col-md-12">
+<div class="vl-page">
 
-                <br>
-                
-                <div class="row">
+  <!-- ═══════════════ FILTROS ═══════════════ -->
+  <div class="vl-card vl-filtros">
 
-                    <div class="col-md-4" style="text-align: left; margin-top: 20px;">
-                        <mat-form-field class="with100">
-                            <mat-label>Fecha:</mat-label>
-                            <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
-                                <input matStartDate [(ngModel)]="parametersForm.startDate" placeholder="Fecha inicio">
-                                <input matEndDate [(ngModel)]="parametersForm.endDate" placeholder="Fecha fin">
-                            </mat-date-range-input>
-                            <mat-hint>DD/MM/YYYY – DD/MM/YYYY</mat-hint>
-                            <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
-                            <mat-date-range-picker #picker></mat-date-range-picker>
-                            
-                            </mat-form-field>
-                    </div>
+    <div class="vl-filtros-row">
 
-                    <div class="col-md-8">
-                        <mat-label>Vendedor: </mat-label>
-                        <mat-form-field
-                        style="width: 100%;">
-                            <input #cbxSellerCBX
-                            type="text"
-                                    id="cbxSeller"
-                                    style="width: 100%;"
-                                    placeholder="Selecciona..."
-                                    aria-label="Number"
-                                    matInput
-                                    [(ngModel)]="parametersForm.sellerDesc"
-                                    [matAutocomplete]="cbxSeller"
-                                    
-                                    (keyup)="CBXskeyup( 1, cbxSellerCBX.value )"
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Fecha</label>
+        <mat-form-field class="vl-mff">
+          <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
+            <input matStartDate [(ngModel)]="parametersForm.startDate" placeholder="Fecha inicio">
+            <input matEndDate [(ngModel)]="parametersForm.endDate" placeholder="Fecha fin">
+          </mat-date-range-input>
+          <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+          <mat-date-range-picker #picker></mat-date-range-picker>
+        </mat-form-field>
+      </div>
 
-                                    (click)="cbxSellers_Clear()">
-                                    <button *ngIf="parametersForm.sellerDesc" matSuffix mat-icon-button aria-label="Clear" (click)="cbxSellers_Clear()">
-                                        <mat-icon>close</mat-icon>
-                                    </button>
-                            <mat-autocomplete autoActiveFirstOption
-                                                #cbxSeller="matAutocomplete"
-                                                (optionSelected)="cbxSellers_SelectedOption( $event )">
-                                <mat-option *ngFor="let item of cbxSellers" [value]="item">
-                                    {{ item.name }}
-                                </mat-option>
-                
-                                <mat-option value="" *ngIf="parametersForm?.sellerDesc?.length > 0 && parametersForm?.sellerResp?.length > 0">
-                                    {{ parametersForm.sellerResp }}
-                                </mat-option>
-                
-                            </mat-autocomplete>
-                        </mat-form-field>
-                    </div>
-
-                </div>
-    
-                <div class="row">
-                                
-                    <div class="col-md-6">
-                        <mat-checkbox class="example-margin" [(ngModel)]="parametersForm.bPending">En revisión</mat-checkbox>
-                        <mat-checkbox class="example-margin" [(ngModel)]="parametersForm.bPagada">Pagada</mat-checkbox>
-                        <mat-checkbox class="example-margin" [(ngModel)]="parametersForm.bCancel">Cancelada</mat-checkbox>
-                    </div>
-        
-                </div>
-
-                <div class="row top10px">
-                    <div class="col-md-12">
-                        <div style="float: left;">
-                            
-                            <button mat-raised-button
-                            color="primary"
-                            type="submit"
-                            class="marginRight10px"
-                            (click)="fn_getComisionesListWithPage()">
-                            <mat-icon matPrefix class="my-icon">search</mat-icon>
-                            Buscar</button>
-                            
-                            <button mat-raised-button
-                            type="button"
-                            class="marginRight10px"
-                            (click)="fn_ClearParameters()">
-                            <mat-icon matPrefix class="my-icon">clear</mat-icon>
-                            limpiar</button>
-
-                            <button mat-raised-button
-                            color="primary"
-                            type="submit"
-                            class="marginRight10px"
-                            (click)="fn_ShowGenComision()">
-                            <mat-icon matPrefix class="my-icon">monetization_on</mat-icon>
-                            GENERAR COMISIÓN</button>
-                            
-                        </div>
-                    </div>
-                </div>
-
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Vendedor</label>
+        <div class="vl-wrap">
+          <mat-icon class="vl-prefix-icon">person</mat-icon>
+          <input #cbxSellerCBX
+            type="text"
+            id="cbxSeller"
+            class="vl-input vl-input--prefix"
+            placeholder="Selecciona..."
+            aria-label="Number"
+            [(ngModel)]="parametersForm.sellerDesc"
+            [matAutocomplete]="cbxSeller"
+            (keyup)="CBXskeyup( 1, cbxSellerCBX.value )"
+            (click)="cbxSellers_Clear()">
+          <mat-icon *ngIf="parametersForm.sellerDesc"
+            class="vl-clear"
+            aria-label="Clear"
+            (click)="$event.stopPropagation(); cbxSellers_Clear()">close</mat-icon>
         </div>
+        <mat-autocomplete autoActiveFirstOption
+          #cbxSeller="matAutocomplete"
+          (optionSelected)="cbxSellers_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxSellers.fn_cargarMas()" (paginaVisible)="oCbxSellers.iPaginaVisible = $event">
+          <mat-option *ngFor="let item of cbxSellers" [value]="item">
+            {{ item.name }}
+          </mat-option>
+          <mat-option value="" *ngIf="parametersForm?.sellerDesc?.length > 0 && parametersForm?.sellerResp?.length > 0">
+            {{ parametersForm.sellerResp }}
+          </mat-option>
+          <mat-option *ngIf="oCbxSellers.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxSellers.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxSellers.sConteo }}</span>
+          </mat-option>
+        </mat-autocomplete>
+      </div>
+
+      <div class="vl-field vl-field--auto">
+        <label class="vl-label">Estatus</label>
+        <div class="vl-checks">
+          <mat-checkbox [(ngModel)]="parametersForm.bPending">En revisión</mat-checkbox>
+          <mat-checkbox [(ngModel)]="parametersForm.bPagada">Pagada</mat-checkbox>
+          <mat-checkbox [(ngModel)]="parametersForm.bCancel">Cancelada</mat-checkbox>
+        </div>
+      </div>
 
     </div>
 
-    </mat-expansion-panel>
-  </mat-accordion>
+    <div class="vl-botones">
+      <button mat-stroked-button
+        class="vl-btn-secondary"
+        type="button"
+        (click)="fn_ClearParameters()">
+        <mat-icon>filter_alt_off</mat-icon>
+        Limpiar</button>
 
-<div class="divSection" *ngIf="sumComisiones != 0">
-    
+      <button mat-flat-button
+        class="vl-btn-primary"
+        type="submit"
+        (click)="fn_getComisionesListWithPage()">
+        <mat-icon>search</mat-icon>
+        Buscar</button>
 
-    <div class="row" style="margin-top: -35px;">
-        <div class="col-md-12">
-            <div class="badge bg-primary text-wrap" style="font-size: 15px;">
-                Suma de comisiones
-            </div>
-        </div>
+      <div class="vl-divider-v"></div>
+
+      <button mat-flat-button
+        class="vl-btn-primary"
+        type="submit"
+        (click)="fn_ShowGenComision()">
+        <mat-icon>monetization_on</mat-icon>
+        GENERAR COMISIÓN</button>
+
+      <div class="vl-divider-v"></div>
+      <span class="vl-count-badge">{{ pagination.length | number }} registros</span>
     </div>
 
-    <div class="row">
-        <div class="col-md-3" style="position: relative;">
-            <img style="display: inline-block;" width="60" src="assets/img/icons/currencyIco.gif" alt="">
-            <h2 style="display: inline-block;">{{ sumComisiones | currency }}</h2>
-        </div>
+  </div>
+
+  <!-- ═══════════════ TOTAL ═══════════════ -->
+  <div class="vl-resumen" *ngIf="sumComisiones != 0">
+    <div class="vl-card vl-kpi vl-kpi--ok">
+      <div class="vl-kpi-label">Suma de comisiones</div>
+      <div class="vl-kpi-valor">{{ sumComisiones | currency }}</div>
     </div>
+  </div>
+
+  <!-- ═══════════════ LISTA ═══════════════ -->
+  <div class="vl-card" [class.vl-con-tarjetas]="oVista.bTarjetas">
+
+    <div class="vl-botones vl-botones--solo">
+      <div class="vl-spacer"></div>
+      <div class="vl-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+      </div>
+    </div>
+
+    <div class="vl-empty" *ngIf="oData.length === 0 && !bShowSpinner">
+      <mat-icon>monetization_on</mat-icon>
+      <span>No hay comisiones con estos filtros</span>
+    </div>
+
+    <!-- Lista -->
+    <div class="vl-vista-lista vl-table-wrapper" *ngIf="oData.length > 0">
+      <table class="vl-table">
+        <thead>
+          <tr>
+            <th class="vl-center">Acciones</th>
+            <th># Comisión</th>
+            <th>Estatus</th>
+            <th>Empleado</th>
+            <th class="vl-right">Comisión</th>
+            <th class="vl-center">Rango</th>
+            <th class="vl-center">Fecha de creación</th>
+            <th>Creador</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of oData">
+            <td class="vl-center">
+              <div class="vl-acciones">
+                <ng-container *ngTemplateOutlet="tplAcciones; context: { $implicit: item }"></ng-container>
+              </div>
+            </td>
+            <td class="vl-folio">{{ item.idComision }}</td>
+            <td class="vl-nowrap">
+              <ng-container *ngTemplateOutlet="tplEstatus; context: { $implicit: item }"></ng-container>
+            </td>
+            <td>{{ item.userName }}</td>
+            <td class="vl-right vl-amount">{{ item.comision | currency }}</td>
+            <td class="vl-center vl-nowrap">{{ item.startDate }} {{ item.endDate }}</td>
+            <td class="vl-center vl-nowrap">
+              {{ item.createDateDate }}
+              <span class="vl-sub">{{ item.createDateHours }}</span>
+            </td>
+            <td>{{ item.createUserName }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Tarjetas -->
+    <div class="vl-vista-tarjetas" *ngIf="oData.length > 0">
+      <div class="vl-tarjeta" *ngFor="let item of oData"
+        [class.vl-tarjeta--ok]="item.idStatus == 2"
+        [class.vl-tarjeta--danger]="item.idStatus == 3">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo">{{ item.userName }}</span>
+          <span class="vl-folio">#{{ item.idComision }}</span>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt>Comisión</dt><dd class="vl-amount">{{ item.comision | currency }}</dd>
+          <dt>Rango</dt><dd>{{ item.startDate }} {{ item.endDate }}</dd>
+          <dt>Creada</dt><dd>{{ item.createDateDate }} {{ item.createDateHours }}</dd>
+          <dt>Creador</dt><dd>{{ item.createUserName }}</dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-nowrap">
+            <ng-container *ngTemplateOutlet="tplEstatus; context: { $implicit: item }"></ng-container>
+          </span>
+          <div class="vl-acciones">
+            <ng-container *ngTemplateOutlet="tplAcciones; context: { $implicit: item }"></ng-container>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="vl-pagination" *ngIf="oData.length > 0">
+      <app-pagination *ngIf="oData" [IPagination]="pagination"
+        (OPagination)="changePagination($event)">
+      </app-pagination>
+    </div>
+
+  </div>
+
 </div>
- 
-<div class="divMain" style="width: 100%; margin-top: 10px !important;" *ngIf="oData.length > 0">
 
-    <div class="row">
-            <div class="col-md-12">
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            
-                            <th class="textAlingCenter padding-th">Acciones</th>
-                            <th class="textAlingLeft padding-th"># Comisión</th>
-                            <th class="textAlingLeft padding-th">Estatus</th>
-                            <th class="textAlingLeft padding-th">Empleado</th>
-                            <th class="textAlingRight padding-th">Comisión</th>
-                            <th class="textAlingCenter padding-th">Rango</th>
-                            <th class="textAlingCenter padding-th">Fecha de creación</th>
-                            <th class="textAlingLeft padding-th">Creador</th>
+<ng-template #tplAcciones let-item>
+  <mat-icon class="vl-accion vl-accion--editar"
+    matTooltip="Editar comisión"
+    (click)="fn_ShowComision(item)">edit</mat-icon>
+  <mat-icon class="vl-accion vl-accion--borrar"
+    matTooltip="Eliminar Comisión"
+    *ngIf="item.active"
+    (click)="fn_disabledComision( item.idComision)">delete_outline</mat-icon>
+</ng-template>
 
-                        </thead>
-                        <tbody>
-                            <tr *ngFor="let item of oData">
-
-                                <td class="textAlingCenter">
-                                    <div style="width: 100px;">
-                                        <span class="material-icons manitaSobre colorGreen"
-                                        matTooltip="Editar comisión"
-                                        (click)="fn_ShowComision(item)">
-                                            edit
-                                        </span>
-
-                                        <span class="material-icons manitaSobre colorRed"
-                                        matTooltip="Eliminar Comisión"
-                                        (click)="fn_disabledComision( item.idComision)"
-                                            
-                                            *ngIf="item.active">
-                                            delete_outline
-                                        </span>
-
-                                    </div>
-                                </td>
-
-                                <td class="textAlingLeft">
-                                    <div style="width: 130px; padding: 2px;">
-                                        {{ item.idComision }}
-                                    </div>
-                                </td>
-
-                                <td class="textAlingLeft">
-                                    <div style="width: 200px; padding: 2px;">
-                                        <div class="row">
-                                            <div class="col-md-1">
-                                                <span *ngIf="item.idStatus == 1" class="material-icons manitaSobre colorBlue">autorenew</span>
-                                                <span *ngIf="item.idStatus == 2" class="material-icons manitaSobre colorGreen">done_all</span>
-                                                <span *ngIf="item.idStatus == 3" class="material-icons manitaSobre colorRed">cancel</span>
-                                            </div>
-                                            <div class="col-md-10">
-                                                <label style="margin-left: 10px;">{{ item.statusName }}</label>
-                                            </div>
-                                        </div>    
-                                    </div>
-                                    
-                                    
-                                </td>
-
-                                <td class="textAlingLeft">
-                                    <div style="width: 200px; padding: 2px;">
-                                        {{ item.userName }}
-                                    </div>
-                                </td>
-
-                                <td class="textAlingRight">
-                                    <div style="width: 100px; padding: 2px;">
-                                        {{ item.comision | currency }}
-                                    </div>
-                                </td>
-
-                                <td class="textAlingCenter">
-                                    <div style="width: 100px; padding: 2px;">
-                                        {{ item.startDate }} {{ item.endDate }}
-                                    </div>
-                                </td>
-
-                                <td class="textAlingCenter">
-
-                                    <div style="width: 120px;">
-    
-                                        <div class="row">
-                                            <div class="col-md-1">
-                                                <mat-icon style="margin-top: 5px;" matPrefix class="my-icon">calendar_today</mat-icon>
-                                                
-                                            </div>
-                                            <div class="col-md-10">
-                                                <label style="margin-left: 10px;">{{ item.createDateDate }}</label>
-                                                <label style="margin-left: 10px;">{{ item.createDateHours }}</label>
-                                            </div>
-                                        </div>
-    
-                                    </div>
-                                    
-                                </td>
-                                
-                                <td class="textAlingLeft">{{ item.createUserName }}</td>
-                            </tr>
-
-                        </tbody>
-                    </table>
-                </div>
-
-                <app-pagination *ngIf="oData" [IPagination]="pagination"
-                            (OPagination)="changePagination($event)">
-                </app-pagination>
-            
-            </div>
-    </div>
-    
-</div>
+<ng-template #tplEstatus let-item>
+  <span class="cms-estatus">
+    <span *ngIf="item.idStatus == 1" class="material-icons manitaSobre colorBlue">autorenew</span>
+    <span *ngIf="item.idStatus == 2" class="material-icons manitaSobre colorGreen">done_all</span>
+    <span *ngIf="item.idStatus == 3" class="material-icons manitaSobre colorRed">cancel</span>
+    {{ item.statusName }}
+  </span>
+</ng-template>
 
 <app-spinner [hidden]="!bShowSpinner"></app-spinner>

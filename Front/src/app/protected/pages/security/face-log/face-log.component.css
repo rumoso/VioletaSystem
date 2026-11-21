@@ -58,19 +58,9 @@
 
 /* ---------- Tabla ---------- */
 
-.fl-table {
-    font-size: 13px;
-    margin-bottom: 0;
-}
-
-.fl-table th {
-    padding: 6px 8px;
-    font-size: 12px;
-}
-
+/* La tabla usa .vl-table (estilos/vio-lista.css); aquí solo lo propio. */
 .fl-table td {
-    padding: 4px 8px;
-    vertical-align: middle;
+    font-size: 13px;
 }
 
 .fl-badge {
@@ -97,4 +87,11 @@
 
 .fl-evidencia:hover {
     opacity: 0.75;
+}
+
+/* ---------- Vista de tarjetas ---------- */
+
+/* La tarjeta ya trae su padding lateral (.fl-card) */
+.fl-tarjetas {
+    padding: 16px 0 8px;
 }

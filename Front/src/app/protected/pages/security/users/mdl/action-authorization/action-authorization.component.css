@@ -1,22 +1,9 @@
-/* Modal de autorización por código/rostro. */
-
-.aa-modal {
-    padding: 30px;
-    position: relative;
-}
-
-/* X de cierre en la esquina superior derecha (reemplaza al botón
-   "Cerrar" del pie) */
-.aa-cerrar {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    color: #757575;
-}
+/* Modal de autorización por código/rostro (diseño vm-*).
+   Se abre a 400px desde muchas pantallas: sin anchos mínimos propios. */
 
 /* Texto opcional (ODataP.sTitulo) para decir qué se está autorizando */
 .aa-titulo {
+    font-size: 13px;
+    color: #455a64;
     font-weight: 500;
-    font-size: 15px;
-    margin: 0 24px 16px 0;
 }

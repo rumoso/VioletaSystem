@@ -685,3 +685,9 @@
     font-weight: 600 !important;
     background: #eef1fb !important;
 }
+
+/* ══ Vista lista / tarjetas (analisis/005) ══ */
+.sll-vista { margin-left: auto; }
+.vl-tarjeta-datos dd.sll-td--danger { color: #c62828; }
+.sll-tarjetas-vacio { grid-column: 1 / -1; }
+.vl-tarjeta-pie .sll-actions { justify-content: flex-end; flex-wrap: wrap; }

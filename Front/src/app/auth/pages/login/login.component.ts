@@ -8,7 +8,7 @@ import { TimecardChecadorComponent } from 'src/app/protected/pages/personal/time
 @Component({
   selector: 'app-login',
   templateUrl: './login.component.html',
-  styleUrls: ['./login.component.css']
+  styleUrls: ['../../../protected/pages/estilos/vio-lista.css', './login.component.css']
 })
 export class LoginComponent {
 

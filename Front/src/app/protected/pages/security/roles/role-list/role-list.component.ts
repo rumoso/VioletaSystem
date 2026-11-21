@@ -11,13 +11,17 @@ import { environment } from 'src/environments/environment';
 import { ActionsconfComponent } from '../../mdl/actionsconf/actionsconf.component';
 import { MenupermisosComponent } from '../../mdl/menupermisos/menupermisos.component';
 import { RoleComponent } from '../role/role.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 @Component({
   selector: 'app-role-list',
   templateUrl: './role-list.component.html',
-  styleUrls: ['./role-list.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', './role-list.component.css']
 })
 export class RoleListComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'roleList' );
+
   
   private _appMain: string = environment.appMain;
 

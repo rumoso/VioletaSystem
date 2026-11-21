@@ -34,12 +34,20 @@
         <button mat-flat-button class="pcl-btn-add" (click)="fn_abrirTracking(null)">
             <mat-icon>manage_search</mat-icon>
             Ver todo el tracking</button>
+
+        <div class="vl-spacer"></div>
+        <div class="vl-vista">
+          <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+            matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+          <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+            matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+        </div>
     </div>
 
   </div>
 
   <!-- ═══════════════ CONTENIDO ═══════════════ -->
-  <div class="pcl-card pcl-content">
+  <div class="pcl-card pcl-content" [class.vl-con-tarjetas]="oVista.bTarjetas">
 
     <div class="pcl-vacio" *ngIf="catlist.length === 0 && !bShowSpinner">
         <mat-icon class="pcl-vacio-icon">payments</mat-icon>
@@ -47,7 +55,7 @@
     </div>
 
     <!-- Resumen por empleado: total sin cobrar en el rango -->
-    <div class="table-responsive" *ngIf="catlist.length > 0">
+    <div class="table-responsive vl-vista-lista" *ngIf="catlist.length > 0">
         <table class="pcl-tabla">
             <thead>
                 <tr>
@@ -83,6 +91,37 @@
                 </tr>
             </tbody>
         </table>
+    </div>
+
+    <!-- Tarjetas -->
+    <div class="vl-vista-tarjetas" *ngIf="catlist.length > 0">
+        <div class="vl-tarjeta ctl-row" *ngFor="let item of catlist"
+            [class.vl-tarjeta--gris]="item.iPendientes == 0"
+            (click)="fn_abrirTracking(item)">
+            <div class="vl-tarjeta-head">
+                <div class="pcl-persona">
+                    <div class="pcl-avatar" [style.background-color]="fn_avatarColor(item.nombreEmpleado)">
+                        {{ fn_inicial(item.nombreEmpleado) }}
+                    </div>
+                    <span class="pcl-principal">{{ item.nombreEmpleado }}</span>
+                </div>
+            </div>
+            <dl class="vl-tarjeta-datos">
+                <dt>Movimientos</dt><dd>{{ item.iMovimientos }}</dd>
+                <dt>Pendientes</dt>
+                <dd>
+                    <span class="pcl-chip" [class.pcl-chip-activo]="item.iPendientes > 0" [class.pcl-chip-neutro]="item.iPendientes == 0">
+                        {{ item.iPendientes }}
+                    </span>
+                </dd>
+                <dt>Total sin cobrar</dt>
+                <dd class="ctl-monto" [class.ctl-monto-negativo]="item.totalPendiente < 0">{{ item.totalPendiente | currency }}</dd>
+            </dl>
+            <div class="vl-tarjeta-pie">
+                <span></span>
+                <mat-icon class="grid-action-icon colorGreen" matTooltip="Ver tracking" (click)="$event.stopPropagation(); fn_abrirTracking(item)">manage_search</mat-icon>
+            </div>
+        </div>
     </div>
 
     <div class="pcl-pagination">

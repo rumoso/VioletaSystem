@@ -8,6 +8,7 @@ import { FormapagoService } from 'src/app/protected/services/formapago.service';
 import { PrintTicketService } from 'src/app/protected/services/print-ticket.service';
 import { SalesService } from 'src/app/protected/services/sales.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-payments',
@@ -537,24 +538,33 @@ ev_getSumElectronicCurrency(){
 //--------------------------------------------------------------------------
 // MÉTODOS PARA COMBO DE ÁREAS
 
-cbxFormasPago: any[] = [];
+// Combo de formas de pago con scroll infinito (de 10 en 10, tope de 100) y
+// pie con página y total (regla de combos, analisis/046).
+readonly oCbxFormasPago = new ComboPaginado(
+  ( start, limit ) => this.formaPagoServ.CCbxGetFormaPagoCombo( this.paymentForm.formaPagoDesc, this.paymentForm.idCustomer, start, limit )
+  , () => {}
+  , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+);
+
+// Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+get cbxFormasPago(): any[] {
+  return this.oCbxFormasPago.aItems;
+}
+set cbxFormasPago( aValor: any[] ) {
+  if( !aValor || aValor.length === 0 ){
+    this.oCbxFormasPago.fn_limpiar();
+  }else{
+    this.oCbxFormasPago.aItems = aValor;
+  }
+}
 
 cbxFormasPago_Search() {
-    this.formaPagoServ.CCbxGetFormaPagoCombo( this.paymentForm.formaPagoDesc, this.paymentForm.idCustomer )
-     .subscribe( {
-       next: (resp: ResponseGet) =>{
-         if(resp.status === 0){
-           this.cbxFormasPago = resp.data
-         }
-         else{
-          this.cbxFormasPago = [];
-         }
-       },
-       error: (ex) => {
-         this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-         this.bShowSpinner = false;
-       }
-     });
+  this.oCbxFormasPago.fn_buscar( this.paymentForm.formaPagoDesc );
+}
+
+// Al escribir: espera 500 ms después de la última tecla.
+cbxFormasPago_Search_Escribiendo() {
+  this.oCbxFormasPago.fn_buscarDespues( this.paymentForm.formaPagoDesc );
 }
 
 cbxFormasPago_SelectedOption( event: MatAutocompleteSelectedEvent ) {

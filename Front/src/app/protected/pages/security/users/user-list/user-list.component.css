@@ -302,3 +302,9 @@
   font-size: 10px;
   font-weight: 600;
 }
+
+/* ══ Vista lista / tarjetas (analisis/005) ══ */
+.vl-tarjeta-head .ucl-user-chip { min-width: 0; }
+.ucl-tarjeta-puestos { justify-content: flex-end; }
+.ucl-tarjetas-vacio { grid-column: 1 / -1; }
+.vl-tarjeta-pie .ucl-actions { justify-content: flex-end; flex-wrap: wrap; }

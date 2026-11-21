@@ -12,7 +12,7 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 @Component({
   selector: 'app-cortecajadetail',
   templateUrl: './cortecajadetail.component.html',
-  styleUrls: ['./cortecajadetail.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './cortecajadetail.component.css']
 })
 export class CortecajadetailComponent {
   //////////////////////////////////////////////////////////////////////////////////////////////////

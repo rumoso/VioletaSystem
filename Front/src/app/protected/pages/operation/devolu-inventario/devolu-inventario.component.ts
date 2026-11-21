@@ -10,11 +10,13 @@ import { PageTitleService } from 'src/app/protected/services/page-title.service'
 import { environment } from 'src/environments/environment';
 import { ActionAuthorizationComponent } from '../../security/users/mdl/action-authorization/action-authorization.component';
 import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-devolu-inventario',
   templateUrl: './devolu-inventario.component.html',
-  styleUrls: ['./devolu-inventario.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './devolu-inventario.component.css']
 })
 export class DevoluInventarioComponent implements OnInit, OnDestroy {
 
@@ -32,6 +34,8 @@ bShowSpinner: boolean = false;
 catlist: any[] = [];
 
 panelOpenState: boolean = false;
+
+oVista = new VistaLista( 'devolu_inv' );
 
 //-------------------------------
 // VARIABLES PARA LA PAGINACIÓN
@@ -558,30 +562,33 @@ fn_getInventarylog_devolution() {
 //--------------------------------------------------------------------------
 // MÉTODOS PARA COMBO DE ÁREAS
 
-cbxProducts: any[] = [];
+// Combo de productos con scroll infinito (de 10 en 10, tope de 100) y
+// pie con página y total (regla de combos, analisis/046).
+readonly oCbxProducts = new ComboPaginado(
+  ( start, limit ) => this.productsServ.CCbxGetProductsCombo( { iOption: 2, search: this.parametersForm.productDesc, start, limit } )
+  , () => {}
+  , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+);
+
+// Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+get cbxProducts(): any[] {
+  return this.oCbxProducts.aItems;
+}
+set cbxProducts( aValor: any[] ) {
+  if( !aValor || aValor.length === 0 ){
+    this.oCbxProducts.fn_limpiar();
+  }else{
+    this.oCbxProducts.aItems = aValor;
+  }
+}
 
 cbxProducts_Search() {
+  this.oCbxProducts.fn_buscar( this.parametersForm.productDesc );
+}
 
-  var oParams: any = {
-    iOption: 2,
-    search: this.parametersForm.productDesc
-  }
-
-  this.productsServ.CCbxGetProductsCombo( oParams )
-    .subscribe( {
-      next: (resp: ResponseGet) =>{
-        if(resp.status === 0){
-          this.cbxProducts = resp.data
-        }
-        else{
-        this.cbxProducts = [];
-        }
-      },
-      error: (ex) => {
-        this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-        this.bShowSpinner = false;
-      }
-    });
+// Al escribir: espera 500 ms después de la última tecla.
+cbxProducts_Search_Escribiendo() {
+  this.oCbxProducts.fn_buscarDespues( this.parametersForm.productDesc );
 }
 
 cbxProducts_SelectedOption( event: MatAutocompleteSelectedEvent ) {

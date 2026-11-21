@@ -233,3 +233,7 @@
 .rcl-tipo-chip--2 { background: #fff3e0; color: #e65100; }
 .rcl-tipo-chip--3 { background: #e8eaf6; color: #283593; }
 .rcl-tipo-vacio { color: #bdbdbd; }
+
+/* ══ Vista lista / tarjetas (analisis/005) ══ */
+.rcl-tarjetas-vacio { grid-column: 1 / -1; }
+.vl-tarjeta-pie .rcl-actions { justify-content: flex-end; flex-wrap: wrap; }

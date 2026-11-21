@@ -18,6 +18,7 @@ import { EmpleadoBajaComponent } from '../../../personal/mdl/empleado-baja/emple
 import { RolesService } from 'src/app/protected/services/roles.service';
 import { EmpleadosService } from 'src/app/protected/services/empleados.service';
 import { TIPO_ROL } from 'src/app/protected/utils/puestos.const';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 // Pantalla Empleados (antes Usuarios) — analisis/018. Una sola pantalla
 // para la persona: sus puestos, acceso, Face ID, baja, reactivación y
@@ -26,7 +27,7 @@ import { TIPO_ROL } from 'src/app/protected/utils/puestos.const';
 @Component({
   selector: 'app-user-list',
   templateUrl: './user-list.component.html',
-  styleUrls: ['./user-list.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', './user-list.component.css']
 })
 export class UserListComponent implements OnInit, OnDestroy {
 
@@ -88,6 +89,8 @@ export class UserListComponent implements OnInit, OnDestroy {
     }
 
   title = 'Empleados';
+
+  oVista = new VistaLista( 'userList' );
   bShowSpinner: boolean = false;
   catlist: any[] = [];
   

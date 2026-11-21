@@ -6,11 +6,12 @@ import { AuthService } from 'src/app/auth/services/auth.service';
 import { ResponseDB_CRUD, ResponseGet } from 'src/app/protected/interfaces/global.interfaces';
 import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { PrintersService } from 'src/app/protected/services/printers.service';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-select-print',
   templateUrl: './select-print.component.html',
-  styleUrls: ['./select-print.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './select-print.component.css']
 })
 export class SelectPrintComponent {
 
@@ -148,24 +149,33 @@ public nextInputFocus( idInput: any, milliseconds: number ) {
 //--------------------------------------------------------------------------
 // MÉTODOS PARA COMBO DE ÁREAS
 
-cbxPrinters: any[] = [];
+// Combo de impresoras con scroll infinito (de 10 en 10, tope de 100) y
+// pie con página y total (regla de combos, analisis/046).
+readonly oCbxPrinters = new ComboPaginado(
+  ( start, limit ) => this.printersServ.CGetPrintersBySec( this.selectPrinterForm.printName, this.selectPrinterForm.idUser, start, limit )
+  , () => {}
+  , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+);
+
+// Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+get cbxPrinters(): any[] {
+  return this.oCbxPrinters.aItems;
+}
+set cbxPrinters( aValor: any[] ) {
+  if( !aValor || aValor.length === 0 ){
+    this.oCbxPrinters.fn_limpiar();
+  }else{
+    this.oCbxPrinters.aItems = aValor;
+  }
+}
 
 cbxPrinters_Search() {
-  this.printersServ.CGetPrintersBySec( this.selectPrinterForm.printName, this.selectPrinterForm.idUser )
-  .subscribe( {
-    next: (resp: ResponseGet) =>{
-      if(resp.status === 0){
-        this.cbxPrinters = resp.data
-      }
-      else{
-        this.cbxPrinters = [];
-      }
-    },
-    error: (ex) => {
-      this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-      this.bShowSpinner = false;
-    }
-  });
+  this.oCbxPrinters.fn_buscar( this.selectPrinterForm.printName );
+}
+
+// Al escribir: espera 500 ms después de la última tecla.
+cbxPrinters_Search_Escribiendo() {
+  this.oCbxPrinters.fn_buscarDespues( this.selectPrinterForm.printName );
 }
 
 cbxPrinters_SelectedOption( event: MatAutocompleteSelectedEvent ) {

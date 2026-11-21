@@ -45,6 +45,31 @@ Estas instrucciones definen cómo debe colaborar GitHub Copilot en este reposito
 - Reusar componentes y modales existentes cuando sea posible.
 - No introducir cambios visuales globales fuera del alcance pedido.
 
+## Combos (autocompletes) — regla obligatoria
+Todo combo de búsqueda (`mat-autocomplete` que consulta al Back) se comporta igual en todo el sistema. **Ya aplicada en los 64 combos del sistema** (`VioletaPlan/analisis/046`, `tareas/046`); todo combo nuevo sigue el mismo patrón. Ejemplos: `sales/mdl/taller` (vendedor, cliente, producto, técnico, servicio externo) y, en el Back, `fn_responderCombo` en cualquier `cbxGet…Combo`. Los SP de combo quedaron sin uso en `Back/` (ver `VioletaPlan/docs/arquitectura.md`).
+
+**Consulta (Back, `Back/helpers/busquedaCombo.js` → `fn_ejecutarCombo`):** consulta directa sobre `dbConnection` (no SP nuevo). Recibe `sSelect`, `sFrom`, `sWhere` (filtro propio del combo), `sTexto` (expresión con el texto que ve el usuario), `sDesempate`, `bPorPalabras` y `body` (`search`, `start`, `limit`). Regresa la página y, en la primera página de un combo paginado, el total. La respuesta agrega `total`: `{ status, message, data, total }`.
+
+**Tipo de búsqueda según el catálogo:**
+- **Por palabras con relevancia (`bPorPalabras: true`)**, para catálogos cuyo texto tiene varias palabras: clientes, vendedores, técnicos, empleados, productos y proveedores.
+  1. Lo escrito se separa en palabras (máx. 6) y cada una se busca en cualquier parte del texto, en cualquier orden.
+  2. Basta con que coincida una palabra para aparecer, pero sale primero el que coincide con más palabras.
+  3. A igual número de palabras pesa más la frase completa tal cual (palabras juntas y en orden) y la palabra al inicio de una palabra del texto ("more" en MORENO) que a media palabra.
+  4. El empate lo decide el orden propio del combo (normalmente el registro más nuevo: `id DESC`).
+- **Simple (`bPorPalabras: false`)**, para catálogos de una sola palabra o frase corta: grupos, familias, calidad, origen, sucursales, tipos de venta, estatus, formas de pago, servicios externos, cajas, impresoras, puestos. El texto tal cual, en cualquier parte, con el orden propio del combo.
+- En ambas, mayúsculas y acentos no importan (colación `*_general_ci`) y `%` y `_` escritos por el usuario se buscan literales.
+
+**Paginación (scroll infinito), en TODOS los combos sin importar el tipo de búsqueda:**
+1. El endpoint acepta `start` y `limit` opcionales (`limit` entre 1 y 50). Sin ellos regresa los mismos registros que antes (compatibilidad con pantallas no migradas).
+2. El Front pide páginas de **10** y se detiene en **100** resultados por búsqueda.
+3. Front: el estado vive en `ComboPaginado` (`Front/src/app/protected/utils/combo-paginado.ts`). El panel lleva la directiva `appCbxPaginado (cargarMas)="oCbx.fn_cargarMas()" (paginaVisible)="oCbx.iPaginaVisible = $event"` (`Front/src/app/components/directives/cbx-paginado.directive.ts`).
+4. **Pie fijo** al final del desplegable: `<mat-option *ngIf="oCbx.bConPie" disabled class="cbx-pie">` con `oCbx.sEstado` a la izquierda ("Cargando más…" / "Escribe para afinar la búsqueda…") y `oCbx.sConteo` a la derecha ("Pág. 2 de 124 · 20 de 1,234": página que se está viendo, páginas totales, cargados y total).
+5. Escribir reinicia desde la página 1 con la espera de 500 ms; ningún combo consulta en cada letra. Si la pantalla ya tiene `debounceTime(500)` (`CBXskeyup`/`comboBoxKeyUp`), su `_Search()` llama `oCbx.fn_buscar( texto )`. Si el input busca en `(input)` sin espera, debe llamar `oCbx.fn_buscarDespues( texto )`, que espera los 500 ms él mismo. Una respuesta vieja que llega tarde se descarta.
+6. **Solo se consulta si el texto cambió.** El `_Search()` de la pantalla llama `oCbx.fn_buscar( this.<form>.<campo>Desc )`, **siempre con el texto**. Así las teclas que no escriben (flechas para moverse en el desplegable, Enter, Shift, Tab) no lanzan otra consulta ni regresan la lista a la página 1, aunque el `(keyup)` de la pantalla las deje pasar. Vaciar el combo (`= []` o `fn_limpiar()`) permite que la siguiente búsqueda vaya aunque el texto sea el mismo.
+7. La página nueva se agrega al final y el usuario se queda donde iba (scroll y opción marcada con ↓). Material vuelve a marcar la primera opción cada vez que cambian las opciones (`autoActiveFirstOption`) y la directiva lo deshace. No reemplazar la lista ni quitar la directiva para "arreglar" el brinco.
+
+Las listas desplegables fijas (`mat-select`, ej. kilates) no aplican.
+
 ## SQL (`SQL/`)
 - Motor: MySQL. Herramienta de diseño: MySQL Workbench.
 - Scripts nuevos deben ser idempotentes: usar `IF NOT EXISTS`, `IF EXISTS`, `INSERT IGNORE` o `ON DUPLICATE KEY UPDATE` según aplique.

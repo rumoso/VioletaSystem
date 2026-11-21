@@ -10,13 +10,16 @@ import { UsersService } from 'src/app/protected/services/users.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { environment } from 'src/environments/environment';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 @Component({
   selector: 'app-egresos-list',
   templateUrl: './egresos-list.component.html',
-  styleUrls: ['./egresos-list.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './egresos-list.component.css']
 })
 export class EgresosListComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'egresosList' );
 
 // #region VARIABLES
 

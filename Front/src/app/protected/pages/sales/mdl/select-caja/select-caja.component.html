@@ -1,80 +1,75 @@
-<div style="padding: 10px;">
+<div class="vm-modal">
 
-    <div class="row">
-        <div class="col-md-12">
-            <button mat-icon-button
-                style="float: right;"
-                    (click)="fn_CerrarMDL(0)">
-                <mat-icon>close</mat-icon>
-            </button>
+    <!-- Encabezado -->
+    <div class="vm-header" mat-dialog-title>
+        <div class="vm-header-texto">
+            <span class="vm-titulo"><mat-icon>point_of_sale</mat-icon>Seleccione una caja:</span>
         </div>
+        <button mat-icon-button type="button" (click)="fn_CerrarMDL(0)">
+            <mat-icon>close</mat-icon>
+        </button>
     </div>
 
-    <div class="row">
-                                    
-        <div class="col-md-12">
-            
-            <mat-label>Seleccione una caja:</mat-label>
-            <mat-form-field
-            style="width: 100%;"
-            (click)="cbxCajas_Search()">
+    <mat-dialog-content class="vm-content">
+
+        <div class="vl-field" (click)="cbxCajas_Search()">
+            <label class="vl-label">Caja</label>
+            <div class="vl-wrap">
+                <mat-icon class="vl-prefix-icon">search</mat-icon>
                 <input #cbxCajasCBX
-                        class="colorGreen fontSize"
+                        class="vl-input vl-input--prefix colorGreen"
                         type="text"
-                        style="width: 100%;"
                         placeholder="Selecciona..."
                         aria-label="Number"
-                        matInput
                         [(ngModel)]="selectCajaForm.cajaDesc"
                         [matAutocomplete]="cbxCaja"
-                        
-                        (input)="cbxCajas_Search()"
-                        (focus)="cbxCajas_Search()">
-                        <button *ngIf="selectCajaForm.cajaDesc" matSuffix mat-icon-button aria-label="Clear" (click)="cbxCajas_Clear()">
-                            <mat-icon>close</mat-icon>
-                        </button>
-                <mat-autocomplete autoActiveFirstOption
-                                    #cbxCaja="matAutocomplete"
-                                    (optionSelected)="cbxCajas_SelectedOption( $event )">
-                    <mat-option *ngFor="let item of cbxCajas" [value]="item">
-                        {{ item.name }}
-                    </mat-option>
-    
-                    <mat-option value="" *ngIf="cbxCajas.length == 0 && selectCajaForm.cajaDesc">
-                        No se encontró nada...
-                    </mat-option>
-    
-                </mat-autocomplete>
-            </mat-form-field>
-            
-        </div>
-            
-    </div>
 
-    <div class="row top10px">
-        <div class="col-md-12">
-            <div style="float: left;">
-                
-                <button mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-                *ngIf="selectCajaForm.idCaja > 0"
-                (click)="fn_insertSelectCaja()">
-                <mat-icon matPrefix class="my-icon">save</mat-icon>
-                Seleccionar caja </button>
-                
-                <button mat-raised-button
-                type="button"
-                class="marginRight10px"
-                (click)="fn_CerrarMDL( 0 )">
-                <mat-icon matPrefix class="my-icon">close</mat-icon>
-                Cerrar</button>
-                
+                        (input)="cbxCajas_Search_Escribiendo()"
+                        (focus)="cbxCajas_Search()">
+                <mat-icon *ngIf="selectCajaForm.cajaDesc"
+                        class="vl-clear"
+                        aria-label="Clear"
+                        (click)="cbxCajas_Clear()">close</mat-icon>
             </div>
+            <mat-autocomplete autoActiveFirstOption
+                                #cbxCaja="matAutocomplete"
+                                (optionSelected)="cbxCajas_SelectedOption( $event )"
+                appCbxPaginado (cargarMas)="oCbxCajas.fn_cargarMas()" (paginaVisible)="oCbxCajas.iPaginaVisible = $event">
+                <mat-option *ngFor="let item of cbxCajas" [value]="item">
+                    {{ item.name }}
+                </mat-option>
+
+                <mat-option value="" *ngIf="cbxCajas.length == 0 && selectCajaForm.cajaDesc">
+                    No se encontró nada...
+                </mat-option>
+                <mat-option *ngIf="oCbxCajas.bConPie" disabled class="cbx-pie">
+                  <span class="cbx-pie-estado">{{ oCbxCajas.sEstado }}</span>
+                  <span class="cbx-pie-conteo">{{ oCbxCajas.sConteo }}</span>
+                </mat-option>
+            </mat-autocomplete>
         </div>
-    </div>
+
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end" class="vm-actions">
+
+        <button mat-stroked-button
+        type="button"
+        class="vl-btn-secondary"
+        (click)="fn_CerrarMDL( 0 )">
+        <mat-icon>close</mat-icon>
+        Cerrar</button>
+
+        <button mat-flat-button
+        type="submit"
+        class="vl-btn-primary"
+        *ngIf="selectCajaForm.idCaja > 0"
+        (click)="fn_insertSelectCaja()">
+        <mat-icon>save</mat-icon>
+        Seleccionar caja </button>
+
+    </mat-dialog-actions>
 
 </div>
-    
+
 <app-spinner [hidden]="!bShowSpinner"></app-spinner>

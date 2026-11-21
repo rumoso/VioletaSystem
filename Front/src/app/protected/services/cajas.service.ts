@@ -20,7 +20,9 @@ export class CajasService {
     , private authServ: AuthService
   ) { }
 
-  CGetCajasBySec( search: string, idUser: number ): Observable<ResponseGet> {
+  // start/limit opcionales: el combo con scroll infinito pide por páginas;
+  // sin ellos el Back regresa el mismo tope de antes (analisis/046).
+  CGetCajasBySec( search: string, idUser: number, start?: number, limit?: number ): Observable<ResponseGet> {
     var data: any = {
       idUser: idUser,
       search: search
@@ -29,6 +31,10 @@ export class CajasService {
     data.idUserLogON = this.authServ.getIdUserSession();
     data.idSucursalLogON = this.idSucursal;
 
+    if( limit ){
+      data.start = start || 0;
+      data.limit = limit;
+    }
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getCajasBySec`, data);
   }
 

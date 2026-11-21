@@ -730,12 +730,18 @@ export class SalesService {
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getTallerRefaccciones`, data);
   }
 
-  CCbxGetServiciosExternosCombo( search: string ): Observable<ResponseGet> {
+  // start/limit opcionales: el combo con scroll infinito pide por páginas;
+  // sin ellos el Back regresa el mismo tope de antes (analisis/046).
+  CCbxGetServiciosExternosCombo( search: string, start?: number, limit?: number ): Observable<ResponseGet> {
     const data: any = {
       search: search
     };
     data.idUserLogON = this.authServ.getIdUserSession();
     data.idSucursalLogON = this.idSucursal;
+    if( limit ){
+      data.start = start || 0;
+      data.limit = limit;
+    }
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/cbxGetServiciosExternosCombo`, data);
   }
 

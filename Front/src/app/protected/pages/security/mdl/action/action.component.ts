@@ -10,7 +10,7 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 @Component({
   selector: 'app-action',
   templateUrl: './action.component.html',
-  styleUrls: ['./action.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './action.component.css']
 })
 export class ActionComponent {
 // #region VARIABLES

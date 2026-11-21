@@ -7,6 +7,7 @@ import { Subscription, debounceTime } from 'rxjs';
 import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { ComisionesTrackService } from 'src/app/protected/services/comisiones-track.service';
 import { UsersService } from 'src/app/protected/services/users.service';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 // Captura manual de un renglón en la bitácora de comisiones
 // (analisis/008): empleado, tipo, concepto, monto (puede ser negativo
@@ -34,9 +35,28 @@ export class ComisionManualComponent implements OnInit, OnDestroy {
   });
 
   empleadoSearchControl: FormControl = new FormControl('');
-  empleadosEncontrados: any[] = [];
+  // Combo de empleados con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046). Usuarios con puesto de vendedor o técnico (id = idUser): solo quien cobra comisión o destajo.
+  private _sBusquedaEmpleado: string = '';
+  readonly oCbxEmpleados = new ComboPaginado(
+    ( start, limit ) => this.usersServ.CCbxGetAllUsersCombo( this._sBusquedaEmpleado, [ TIPO_ROL.VENDEDOR, TIPO_ROL.TECNICO ], start, limit )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get empleadosEncontrados(): any[] {
+    return this.oCbxEmpleados.aItems;
+  }
+  set empleadosEncontrados( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxEmpleados.fn_limpiar();
+    }else{
+      this.oCbxEmpleados.aItems = aValor;
+    }
+  }
   empleadoSeleccionado: any = null;
-  bBuscandoEmpleados: boolean = false;
+  get bBuscandoEmpleados(): boolean {
+    return this.oCbxEmpleados.bCargando;
+  }
   private empleadoSearchSub: Subscription | null = null;
 
   @ViewChild('conceptoInput') conceptoInputRef!: ElementRef<HTMLInputElement>;
@@ -91,20 +111,8 @@ export class ComisionManualComponent implements OnInit, OnDestroy {
   }
 
   private fn_buscarEmpleados( search: string ) {
-
-    this.bBuscandoEmpleados = true;
-    // Solo quien cobra comisión o destajo: puestos de tipo vendedor y técnico.
-    this.usersServ.CCbxGetAllUsersCombo(search, [TIPO_ROL.VENDEDOR, TIPO_ROL.TECNICO])
-      .subscribe({
-        next: (resp: ResponseGet) => {
-          this.empleadosEncontrados = resp.status === 0 ? (resp.data || []) : [];
-          this.bBuscandoEmpleados = false;
-        },
-        error: () => {
-          this.empleadosEncontrados = [];
-          this.bBuscandoEmpleados = false;
-        }
-      });
+    this._sBusquedaEmpleado = search;
+    this.oCbxEmpleados.fn_buscar( search );
   }
 
   fn_displayEmpleado( empleado: any ): string {

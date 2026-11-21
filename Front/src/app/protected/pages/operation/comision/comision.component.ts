@@ -13,7 +13,7 @@ import { ActionAuthorizationComponent } from '../../security/users/mdl/action-au
 @Component({
   selector: 'app-comision',
   templateUrl: './comision.component.html',
-  styleUrls: ['./comision.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', '../../estilos/vio-modal.css', './comision.component.css']
 })
 export class ComisionComponent {
 

@@ -9,17 +9,21 @@ import { SalesService } from 'src/app/protected/services/sales.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { environment } from 'src/environments/environment';
-import { SelectPrintComponent } from '../mdl/select-print/select-print.component';
-import { PrintersService } from 'src/app/protected/services/printers.service';
+import { CajaImpresoraService } from 'src/app/protected/services/caja-impresora.service';
+import { ChangepwdsecretwordComponent } from '../../security/mdl/changepwdsecretword/changepwdsecretword.component';
 import { ResponseDB_CRUD } from 'src/app/protected/interfaces/global.interfaces';
 import { CortecajadetailComponent } from '../mdl/cortecajadetail/cortecajadetail.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 @Component({
   selector: 'app-cortes-caja',
   templateUrl: './cortes-caja.component.html',
-  styleUrls: ['./cortes-caja.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './cortes-caja.component.css']
 })
 export class CortesCajaComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'cortesCaja' );
+
   //////////////////////////////////////////////////////////////////////////////////////////////////
 // SECCIÓN DE VARIABLES
 //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -59,10 +63,18 @@ parametersForm: any = {
 
 };
 
-selectPrinter: any = {
-  idSucursal: 0,
-  idPrinter: 0,
-  printerName: ''
+// Impresora del usuario: se elige en "Mi cuenta" y vive en
+// CajaImpresoraService (mismo objeto en todas las pantallas).
+get selectPrinter(): any {
+  return this.cajaImpServ.selectPrinter;
+}
+
+get bAvisoSinImpresora(): boolean {
+  return this.cajaImpServ.bCargado && !this.cajaImpServ.bConImpresora;
+}
+
+fn_abrirMiCuentaCaja(): void {
+  this.servicesGServ.showModalWithParams( ChangepwdsecretwordComponent, { sAbrir: 'caja' }, '560px' );
 }
 
 
@@ -80,7 +92,7 @@ private servicesGServ: ServicesGService
 , private salesServ: SalesService
 , private cajasServ: CajasService
 , private printTicketServ: PrintTicketService
-, private printersServ: PrintersService
+, private cajaImpServ: CajaImpresoraService
 , private pageTitleServ: PageTitleService
 
 ) { }
@@ -100,7 +112,7 @@ async ngOnInit() {
   this._adapter.setLocale(this._locale);
 
   this.fn_getCorteCajaListWithPage();
-  this.fn_getSelectPrintByIdUser( this.idUserLogON );
+  this.cajaImpServ.fn_cargar( this.idUserLogON );
 
 }
 
@@ -157,82 +169,6 @@ async ngOnInit() {
 
   }
 
-  fn_getSelectPrintByIdUser( idUser: number ) {
-
-    this.printersServ.CGetSelectPrinterByIdUser( idUser )
-    .subscribe({
-
-      next: ( resp: ResponseGet ) => {
-
-        if( resp.status == 0 ){
-
-          this.selectPrinter.idSucursal = resp.data.idSucursal;
-          this.selectPrinter.idPrinter = resp.data.idPrinter;
-          this.selectPrinter.printerName = resp.data.printerName;
-
-        }
-        else{
-
-          this.selectPrinter.idSucursal = 0;
-          this.selectPrinter.idPrinter = 0;
-          this.selectPrinter.printerName = '';
-
-        }
-
-      },
-      error: (ex: HttpErrorResponse) => {
-        this.servicesGServ.showSnakbar( ex.error.data );
-      }
-
-    })
-
-  }
-
-  fn_btnCerrarPrinter(){
-
-    if( this.selectPrinter.idPrinter > 0 ){
-
-      this.servicesGServ.showDialog('¿Estás seguro?'
-      , 'Está a punto de deseleccionar la impresora'
-      , '¿Desea continuar?'
-      , 'Si', 'No')
-      .afterClosed().subscribe({
-        next: ( resp ) =>{
-
-          if(resp){
-
-            this.selectPrinter.idUser = this.idUserLogON;
-
-            this.printersServ.CDeleteSelectPrinter( this.selectPrinter )
-            .subscribe({
-              next: async (resp: ResponseDB_CRUD) => {
-
-                if( resp.status === 0 ){
-                  this.fn_getSelectPrintByIdUser( this.idUserLogON );
-                }
-
-                this.servicesGServ.showAlertIA( resp );
-                this.bShowSpinner = false;
-
-              },
-              error: (ex) => {
-
-                this.servicesGServ.showSnakbar( ex.error.message );
-                this.bShowSpinner = false;
-
-              }
-            });
-
-          }
-
-        }
-
-      });
-
-    }
-
-  }
-
 //////////////////////////////////////////////////////////////////////////////////////////////////
 // FIN SECCIÓN DE CONEXIONES AL BACK
 //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -270,23 +206,6 @@ fn_ClearFilters(){
   };
 
   this.fn_buscar();
-
-}
-
-fn_ShowSelectPrint(){
-
-  var paramsMDL: any = {
-    idUser: this.idUserLogON
-  }
-
-  this.servicesGServ.showModalWithParams( SelectPrintComponent, paramsMDL, '2000px')
-  .afterClosed().subscribe({
-    next: ( resp ) =>{
-
-      this.fn_getSelectPrintByIdUser( this.idUserLogON );
-
-    }
-  });
 
 }
 
@@ -352,65 +271,6 @@ fn_ShowCorteCajaDetail( idCorteCaja: any ){
 // SECCIÓN DE COMBOS
 //////////////////////////////////////////////////////////////////////////////////////////////////
 
-// //--------------------------------------------------------------------------
-// // MÉTODOS PARA COMBO DE ÁREAS
-
-// cbxCustomers: any[] = [];
-
-// CBXskeyup( iOption: number, txt: string ){
-
-//   let cbxKeyUp: any = {
-//     iOption: iOption,
-//     txt: txt
-//   }
-
-//   this.timeCBXskeyup.next( cbxKeyUp );
-// }
-
-// cbxCustomers_Search() {
-//     this.customersServ.CCbxGetCustomersCombo( this.parametersForm.customerDesc, this.idUserLogON )
-//      .subscribe( {
-//        next: (resp: ResponseGet) =>{
-//          if(resp.status === 0){
-//            this.cbxCustomers = resp.data;
-//            this.parametersForm.customerResp = '';
-
-//          }
-//          else{
-//           this.cbxCustomers = [];
-//           this.parametersForm.customerResp = resp.message;
-//          }
-//        },
-//        error: (ex) => {
-//          this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-//          this.bShowSpinner = false;
-//        }
-//      });
-// }
-
-// cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
-
-//   if(!event.option.value){
-//     return;
-//   }
-
-//   const ODataCbx: any = event.option.value;
-
-//   this.parametersForm.idCustomer =  ODataCbx.idCustomer;
-//   this.parametersForm.customerDesc = ODataCbx.name;
-
-//   // setTimeout (() => {
-//   //   this.inputFocus(idInput);
-//   // }, 500);
-
-// }
-
-// cbxCustomers_Clear(){
-//   this.parametersForm.idCustomer = 0;
-//   this.parametersForm.customerDesc = '';
-//   this.parametersForm.customerResp = '';
-// }
-// //--------------------------------------------------------------------------
 
 
 

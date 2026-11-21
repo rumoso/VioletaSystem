@@ -11,11 +11,12 @@ import { PageTitleService } from 'src/app/protected/services/page-title.service'
 import { environment } from 'src/environments/environment';
 import { CustomerComponent } from '../customer/customer.component';
 import { ElectronicMoneyMDLComponent } from '../mdl/electronic-money-mdl/electronic-money-mdl.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 @Component({
   selector: 'app-customer-list',
   templateUrl: './customer-list.component.html',
-  styleUrls: ['./customer-list.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './customer-list.component.css']
 })
 export class CustomerListComponent implements OnInit, OnDestroy {
 
@@ -68,6 +69,8 @@ export class CustomerListComponent implements OnInit, OnDestroy {
     }
 
   title = 'Lista de Clientes';
+
+  oVista = new VistaLista( 'customerList' );
   bShowSpinner: boolean = false;
   catlist: any[] = [];
 

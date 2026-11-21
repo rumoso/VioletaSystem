@@ -6,13 +6,16 @@ import { Pagination, ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { ProductsService } from 'src/app/protected/services/products.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 @Component({
   selector: 'app-inventary-log',
   templateUrl: './inventary-log.component.html',
-  styleUrls: ['./inventary-log.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', './inventary-log.component.css']
 })
 export class InventaryLogComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'inventaryLog' );
 
   idUserLogON: number = 0;
 

@@ -14,7 +14,7 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 @Component({
   selector: 'app-egresos',
   templateUrl: './egresos.component.html',
-  styleUrls: ['./egresos.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './egresos.component.css']
 })
 export class EgresosComponent {
 

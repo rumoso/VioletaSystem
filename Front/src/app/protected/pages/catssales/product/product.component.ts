@@ -23,6 +23,7 @@ import { CatComponent } from '../mdl/cat/cat.component';
 import { PrintTicketService } from 'src/app/protected/services/print-ticket.service';
 import { PrintersService } from 'src/app/protected/services/printers.service';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-product',
@@ -498,27 +499,33 @@ export class ProductComponent implements OnInit {
     //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE Familias
 
-  cbxFamiliesList: any[] = [];
+  // Combo de familias con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxFamilies = new ComboPaginado(
+    ( start, limit ) => this.familiesServ.CCbxGetFamiliesCombo( this.productForm.familyDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxFamiliesList(): any[] {
+    return this.oCbxFamilies.aItems;
+  }
+  set cbxFamiliesList( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxFamilies.fn_limpiar();
+    }else{
+      this.oCbxFamilies.aItems = aValor;
+    }
+  }
 
   cbxFamilies_Search() {
+    this.oCbxFamilies.fn_buscar( this.productForm.familyDesc );
+  }
 
-    //this.cbxFamilies_Clear();
-
-      this.familiesServ.CCbxGetFamiliesCombo( this.productForm.familyDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxFamiliesList = resp.data
-           }
-           else{
-            this.cbxFamiliesList = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxFamilies_Search_Escribiendo() {
+    this.oCbxFamilies.fn_buscarDespues( this.productForm.familyDesc );
   }
 
   cbxFamilies_SelectedOption( event: any ) {
@@ -547,25 +554,33 @@ export class ProductComponent implements OnInit {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE GRUPOS
 
-  cbxGroupsList: any[] = [];
+  // Combo de grupos con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxGroups = new ComboPaginado(
+    ( start, limit ) => this.groupsServ.CCbxGetGroupsCombo( this.productForm.groupDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxGroupsList(): any[] {
+    return this.oCbxGroups.aItems;
+  }
+  set cbxGroupsList( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxGroups.fn_limpiar();
+    }else{
+      this.oCbxGroups.aItems = aValor;
+    }
+  }
 
   cbxGroups_Search() {
+    this.oCbxGroups.fn_buscar( this.productForm.groupDesc );
+  }
 
-      this.groupsServ.CCbxGetGroupsCombo( this.productForm.groupDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxGroupsList = resp.data
-           }
-           else{
-            this.cbxGroupsList = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxGroups_Search_Escribiendo() {
+    this.oCbxGroups.fn_buscarDespues( this.productForm.groupDesc );
   }
 
   cbxGroups_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -594,25 +609,33 @@ export class ProductComponent implements OnInit {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE CALIDAD
 
-  cbxQualityList: any[] = [];
+  // Combo de calidades con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxQuality = new ComboPaginado(
+    ( start, limit ) => this.qualityServ.CCbxGetQualityCombo( this.productForm.qualityDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxQualityList(): any[] {
+    return this.oCbxQuality.aItems;
+  }
+  set cbxQualityList( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxQuality.fn_limpiar();
+    }else{
+      this.oCbxQuality.aItems = aValor;
+    }
+  }
 
   cbxQuality_Search() {
+    this.oCbxQuality.fn_buscar( this.productForm.qualityDesc );
+  }
 
-      this.qualityServ.CCbxGetQualityCombo( this.productForm.qualityDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxQualityList = resp.data
-           }
-           else{
-            this.cbxQualityList = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxQuality_Search_Escribiendo() {
+    this.oCbxQuality.fn_buscarDespues( this.productForm.qualityDesc );
   }
 
   cbxQuality_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -641,25 +664,33 @@ export class ProductComponent implements OnInit {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ORIGEN
 
-  cbxOriginList: any[] = [];
+  // Combo de orígenes con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxOrigin = new ComboPaginado(
+    ( start, limit ) => this.originServ.CCbxGetOriginCombo( this.productForm.originDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxOriginList(): any[] {
+    return this.oCbxOrigin.aItems;
+  }
+  set cbxOriginList( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxOrigin.fn_limpiar();
+    }else{
+      this.oCbxOrigin.aItems = aValor;
+    }
+  }
 
   cbxOrigin_Search() {
+    this.oCbxOrigin.fn_buscar( this.productForm.originDesc );
+  }
 
-      this.originServ.CCbxGetOriginCombo( this.productForm.originDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxOriginList = resp.data
-           }
-           else{
-            this.cbxOriginList = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxOrigin_Search_Escribiendo() {
+    this.oCbxOrigin.fn_buscarDespues( this.productForm.originDesc );
   }
 
   cbxOrigin_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -688,25 +719,33 @@ export class ProductComponent implements OnInit {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSucursales: any[] = [];
+  // Combo de sucursales con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSucursales = new ComboPaginado(
+    ( start, limit ) => this.sucursalesServ.CCbxGetSucursalesCombo( this.productForm.sucursalDesc, this.idUserLogON, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSucursales(): any[] {
+    return this.oCbxSucursales.aItems;
+  }
+  set cbxSucursales( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSucursales.fn_limpiar();
+    }else{
+      this.oCbxSucursales.aItems = aValor;
+    }
+  }
 
   cbxSucursales_Search() {
+    this.oCbxSucursales.fn_buscar( this.productForm.sucursalDesc );
+  }
 
-      this.sucursalesServ.CCbxGetSucursalesCombo( this.productForm.sucursalDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSucursales = resp.data
-           }
-           else{
-            this.cbxSucursales = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSucursales_Search_Escribiendo() {
+    this.oCbxSucursales.fn_buscarDespues( this.productForm.sucursalDesc );
   }
 
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -735,25 +774,33 @@ export class ProductComponent implements OnInit {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE CALIDAD
 
-  cbxSupplierList: any[] = [];
+  // Combo de proveedores con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSuppliers = new ComboPaginado(
+    ( start, limit ) => this.suppliersServ.CCbxGetSuppliersCombo( this.productForm.supplierDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSupplierList(): any[] {
+    return this.oCbxSuppliers.aItems;
+  }
+  set cbxSupplierList( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSuppliers.fn_limpiar();
+    }else{
+      this.oCbxSuppliers.aItems = aValor;
+    }
+  }
 
   cbxSupplier_Search() {
+    this.oCbxSuppliers.fn_buscar( this.productForm.supplierDesc );
+  }
 
-      this.suppliersServ.CCbxGetSuppliersCombo( this.productForm.supplierDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSupplierList = resp.data
-           }
-           else{
-            this.cbxSupplierList = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSupplier_Search_Escribiendo() {
+    this.oCbxSuppliers.fn_buscarDespues( this.productForm.supplierDesc );
   }
 
   cbxSupplier_SelectedOption( event: any ) {

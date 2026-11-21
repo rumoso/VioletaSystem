@@ -28,7 +28,7 @@
                         autocomplete="off"
                         [(ngModel)]="productForm.sucursalDesc"
                         [matAutocomplete]="cbxSucursal"
-                        (input)="cbxSucursales_Search()"
+                        (input)="cbxSucursales_Search_Escribiendo()"
                         (focus)="cbxSucursales_Clear(); cbxSucursales_Search()"
                         (click)="cbxSucursales_Clear(); cbxSucursales_Search()">
                     <mat-icon *ngIf="productForm.sucursalDesc"
@@ -39,9 +39,14 @@
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
                     #cbxSucursal="matAutocomplete"
-                    (optionSelected)="cbxSucursales_SelectedOption( $event )">
+                    (optionSelected)="cbxSucursales_SelectedOption( $event )"
+                    appCbxPaginado (cargarMas)="oCbxSucursales.fn_cargarMas()" (paginaVisible)="oCbxSucursales.iPaginaVisible = $event">
                     <mat-option *ngFor="let role of cbxSucursales" [value]="role">{{ role.name }}</mat-option>
                     <mat-option value="" *ngIf="cbxSucursales.length == 0 && productForm.sucursalDesc">No se encontró nada...</mat-option>
+                    <mat-option *ngIf="oCbxSucursales.bConPie" disabled class="cbx-pie">
+                      <span class="cbx-pie-estado">{{ oCbxSucursales.sEstado }}</span>
+                      <span class="cbx-pie-conteo">{{ oCbxSucursales.sConteo }}</span>
+                    </mat-option>
                 </mat-autocomplete>
             </div>
 
@@ -62,7 +67,7 @@
                         autocomplete="off"
                         [(ngModel)]="productForm.supplierDesc"
                         [matAutocomplete]="cbxSupplier"
-                        (input)="cbxSupplier_Search()"
+                        (input)="cbxSupplier_Search_Escribiendo()"
                         (focus)="cbxSupplier_Clear(); cbxSupplier_Search()"
                         (click)="cbxSupplier_Clear(); cbxSupplier_Search()">
                     <mat-icon *ngIf="productForm.supplierDesc"
@@ -73,9 +78,14 @@
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
                     #cbxSupplier="matAutocomplete"
-                    (optionSelected)="cbxSupplier_SelectedOption( $event )">
+                    (optionSelected)="cbxSupplier_SelectedOption( $event )"
+                    appCbxPaginado (cargarMas)="oCbxSuppliers.fn_cargarMas()" (paginaVisible)="oCbxSuppliers.iPaginaVisible = $event">
                     <mat-option *ngFor="let item of cbxSupplierList" [value]="item">{{ item.name }}</mat-option>
                     <mat-option value="" *ngIf="cbxSupplierList.length == 0 && productForm.supplierDesc">No se encontró nada...</mat-option>
+                    <mat-option *ngIf="oCbxSuppliers.bConPie" disabled class="cbx-pie">
+                      <span class="cbx-pie-estado">{{ oCbxSuppliers.sEstado }}</span>
+                      <span class="cbx-pie-conteo">{{ oCbxSuppliers.sConteo }}</span>
+                    </mat-option>
                 </mat-autocomplete>
             </div>
 
@@ -182,7 +192,7 @@
                         autocomplete="off"
                         [(ngModel)]="productForm.groupDesc"
                         [matAutocomplete]="cbxGroups"
-                        (input)="cbxGroups_Search()"
+                        (input)="cbxGroups_Search_Escribiendo()"
                         (focus)="cbxGroups_Clear(); cbxGroups_Search()"
                         (click)="cbxGroups_Clear(); cbxGroups_Search()">
                     <mat-icon *ngIf="productForm.groupDesc"
@@ -193,9 +203,14 @@
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
                     #cbxGroups="matAutocomplete"
-                    (optionSelected)="cbxGroups_SelectedOption( $event )">
+                    (optionSelected)="cbxGroups_SelectedOption( $event )"
+                    appCbxPaginado (cargarMas)="oCbxGroups.fn_cargarMas()" (paginaVisible)="oCbxGroups.iPaginaVisible = $event">
                     <mat-option *ngFor="let item of cbxGroupsList" [value]="item">{{ item.name }}</mat-option>
                     <mat-option value="" *ngIf="cbxGroupsList.length == 0 && productForm.groupDesc">No se encontró nada...</mat-option>
+                    <mat-option *ngIf="oCbxGroups.bConPie" disabled class="cbx-pie">
+                      <span class="cbx-pie-estado">{{ oCbxGroups.sEstado }}</span>
+                      <span class="cbx-pie-conteo">{{ oCbxGroups.sConteo }}</span>
+                    </mat-option>
                 </mat-autocomplete>
             </div>
 
@@ -218,7 +233,7 @@
                         autocomplete="off"
                         [(ngModel)]="productForm.familyDesc"
                         [matAutocomplete]="cbxFamilies"
-                        (input)="cbxFamilies_Search()"
+                        (input)="cbxFamilies_Search_Escribiendo()"
                         (focus)="cbxFamilies_Clear(); cbxFamilies_Search()"
                         (click)="cbxFamilies_Clear(); cbxFamilies_Search()">
                     <mat-icon *ngIf="productForm.familyDesc"
@@ -229,9 +244,14 @@
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
                     #cbxFamilies="matAutocomplete"
-                    (optionSelected)="cbxFamilies_SelectedOption( $event )">
+                    (optionSelected)="cbxFamilies_SelectedOption( $event )"
+                    appCbxPaginado (cargarMas)="oCbxFamilies.fn_cargarMas()" (paginaVisible)="oCbxFamilies.iPaginaVisible = $event">
                     <mat-option *ngFor="let item of cbxFamiliesList" [value]="item">{{ item.name }}</mat-option>
                     <mat-option value="" *ngIf="cbxFamiliesList.length == 0 && productForm.familyDesc">No se encontró nada...</mat-option>
+                    <mat-option *ngIf="oCbxFamilies.bConPie" disabled class="cbx-pie">
+                      <span class="cbx-pie-estado">{{ oCbxFamilies.sEstado }}</span>
+                      <span class="cbx-pie-conteo">{{ oCbxFamilies.sConteo }}</span>
+                    </mat-option>
                 </mat-autocomplete>
             </div>
 
@@ -253,7 +273,7 @@
                         autocomplete="off"
                         [(ngModel)]="productForm.qualityDesc"
                         [matAutocomplete]="cbxQuality"
-                        (input)="cbxQuality_Search()"
+                        (input)="cbxQuality_Search_Escribiendo()"
                         (focus)="cbxQuality_Clear(); cbxQuality_Search()"
                         (click)="cbxQuality_Clear(); cbxQuality_Search()">
                     <mat-icon *ngIf="productForm.qualityDesc"
@@ -264,9 +284,14 @@
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
                     #cbxQuality="matAutocomplete"
-                    (optionSelected)="cbxQuality_SelectedOption( $event )">
+                    (optionSelected)="cbxQuality_SelectedOption( $event )"
+                    appCbxPaginado (cargarMas)="oCbxQuality.fn_cargarMas()" (paginaVisible)="oCbxQuality.iPaginaVisible = $event">
                     <mat-option *ngFor="let item of cbxQualityList" [value]="item">{{ item.name }}</mat-option>
                     <mat-option value="" *ngIf="cbxQualityList.length == 0 && productForm.qualityDesc">No se encontró nada...</mat-option>
+                    <mat-option *ngIf="oCbxQuality.bConPie" disabled class="cbx-pie">
+                      <span class="cbx-pie-estado">{{ oCbxQuality.sEstado }}</span>
+                      <span class="cbx-pie-conteo">{{ oCbxQuality.sConteo }}</span>
+                    </mat-option>
                 </mat-autocomplete>
             </div>
 
@@ -288,7 +313,7 @@
                         autocomplete="off"
                         [(ngModel)]="productForm.originDesc"
                         [matAutocomplete]="cbxOrigin"
-                        (input)="cbxOrigin_Search()"
+                        (input)="cbxOrigin_Search_Escribiendo()"
                         (focus)="cbxOrigin_Clear(); cbxOrigin_Search()"
                         (click)="cbxOrigin_Clear(); cbxOrigin_Search()">
                     <mat-icon *ngIf="productForm.originDesc"
@@ -299,9 +324,14 @@
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
                     #cbxOrigin="matAutocomplete"
-                    (optionSelected)="cbxOrigin_SelectedOption( $event )">
+                    (optionSelected)="cbxOrigin_SelectedOption( $event )"
+                    appCbxPaginado (cargarMas)="oCbxOrigin.fn_cargarMas()" (paginaVisible)="oCbxOrigin.iPaginaVisible = $event">
                     <mat-option *ngFor="let item of cbxOriginList" [value]="item">{{ item.name }}</mat-option>
                     <mat-option value="" *ngIf="cbxOriginList.length == 0 && productForm.originDesc">No se encontró nada...</mat-option>
+                    <mat-option *ngIf="oCbxOrigin.bConPie" disabled class="cbx-pie">
+                      <span class="cbx-pie-estado">{{ oCbxOrigin.sEstado }}</span>
+                      <span class="cbx-pie-conteo">{{ oCbxOrigin.sConteo }}</span>
+                    </mat-option>
                 </mat-autocomplete>
             </div>
 

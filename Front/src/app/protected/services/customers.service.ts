@@ -40,10 +40,16 @@ export class CustomersService {
 
   }
 
-  CCbxGetCustomersCombo( search: string, idUser: number ): Observable<ResponseGet> {
-    var data = {
+  // start/limit opcionales: el combo con scroll infinito pide por páginas;
+  // sin ellos el Back regresa los primeros 5, como siempre.
+  CCbxGetCustomersCombo( search: string, idUser: number, start?: number, limit?: number ): Observable<ResponseGet> {
+    var data: any = {
       idUser: idUser,
       search: search
+    }
+    if( limit ){
+      data.start = start || 0;
+      data.limit = limit;
     }
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/cbxGetCustomersCombo`, data);
   }

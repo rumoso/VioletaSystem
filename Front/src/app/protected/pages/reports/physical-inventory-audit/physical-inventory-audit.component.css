@@ -187,23 +187,13 @@
 
 /* ---------- Tabs y tabla densas ---------- */
 
-.audit-tabs .table-responsive {
+.audit-tabs .audit-wrapper {
     margin-top: 8px;
 }
 
-.audit-table {
-    font-size: 13px;
-    margin-bottom: 0;
-}
-
-.audit-table th {
-    padding: 6px 8px;
-    font-size: 12px;
-}
-
+/* La tabla usa .vl-table (estilos/vio-lista.css); aquí solo lo propio. */
 .audit-table td {
-    padding: 4px 8px;
-    vertical-align: middle;
+    font-size: 13px;
 }
 
 .audit-action-icon {
@@ -220,4 +210,14 @@
 
 .audit-table .badge {
     font-size: 11px;
+}
+
+/* Cambio lista/tarjetas: al final del renglón de filtros */
+.audit-vista {
+    margin-left: auto;
+}
+
+/* Tarjetas dentro de la pestaña: sin el padding lateral extra */
+.audit-tarjetas {
+    padding: 12px 0 4px;
 }

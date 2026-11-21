@@ -10,13 +10,18 @@ import { PageTitleService } from 'src/app/protected/services/page-title.service'
 import { environment } from 'src/environments/environment';
 import { MetalKardexModalComponent } from './metal-kardex-modal/metal-kardex-modal.component';
 import { ActionAuthorizationComponent } from '../../security/users/mdl/action-authorization/action-authorization.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { of } from 'rxjs';
 
 @Component({
   selector: 'app-metal-inventario',
   templateUrl: './metal-inventario.component.html',
-  styleUrls: ['./metal-inventario.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './metal-inventario.component.css']
 })
 export class MetalInventarioComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'inventarioMetal' );
 
 // #region VARIABLES
 
@@ -172,12 +177,34 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
     return this.productosOrigen.find( p => p.idProduct == this.transferForm.idProduct );
   }
 
-  get filteredProductosMetal(): any[] {
+  // Producto de metal: la lista ya está completa en pantalla (catálogo
+  // corto, búsqueda simple), así que no se consulta al Back. Igual se
+  // pagina con ComboPaginado para que tenga el mismo desplegable y pie que
+  // el resto de los combos (analisis/046).
+  private fn_productosMetalFiltrados(): any[] {
     const sSearch = (this.transferForm.productoDesc || '').toLowerCase();
     if (!sSearch || this.transferForm.idProduct) {
       return this.productosOrigen;
     }
     return this.productosOrigen.filter( p => p.name.toLowerCase().includes(sSearch) );
+  }
+
+  readonly oCbxProductosMetal = new ComboPaginado(
+    ( start, limit ) => {
+      const aLista = this.fn_productosMetalFiltrados();
+      return of({ status: 0, message: '', data: aLista.slice( start, start + limit ), total: aLista.length } as any as ResponseGet);
+    }
+  );
+
+  get filteredProductosMetal(): any[] {
+    return this.oCbxProductosMetal.aItems;
+  }
+
+  // Al escribir o abrir: se vuelve a armar desde la página 1 (la lista de
+  // origen cambia con la operación y el técnico).
+  cbxProducto_Filtrar() {
+    this.oCbxProductosMetal.fn_limpiar();
+    this.oCbxProductosMetal.fn_buscar( this.transferForm.productoDesc );
   }
 
   get productoPlaceholder(): string {
@@ -513,7 +540,25 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
   //--------------------------------------------------------------------------
   // COMBO DE TÉCNICOS (transferencia)
 
-  cbxTecnicos: any[] = [];
+  // Combo de técnicos (traspaso) con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxTecnicos = new ComboPaginado(
+    ( start, limit ) => this.usersServ.CCbxGetTecnicosCombo( this.transferForm.tecnicoDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxTecnicos(): any[] {
+    return this.oCbxTecnicos.aItems;
+  }
+  set cbxTecnicos( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxTecnicos.fn_limpiar();
+    }else{
+      this.oCbxTecnicos.aItems = aValor;
+    }
+  }
 
   // Si ya hay un técnico seleccionado, el clic lo limpia para buscar de nuevo
   cbxTecnicos_Click() {
@@ -524,20 +569,12 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
   }
 
   cbxTecnicos_Search() {
-      this.usersServ.CCbxGetTecnicosCombo( this.transferForm.tecnicoDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxTecnicos = resp.data
-           }
-           else{
-            this.cbxTecnicos = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-         }
-       });
+    this.oCbxTecnicos.fn_buscar( this.transferForm.tecnicoDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxTecnicos_Search_Escribiendo() {
+    this.oCbxTecnicos.fn_buscarDespues( this.transferForm.tecnicoDesc );
   }
 
   cbxTecnicos_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -598,7 +635,25 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
   //--------------------------------------------------------------------------
   // COMBO DE TÉCNICOS (filtro del kardex)
 
-  cbxTecnicosKardex: any[] = [];
+  // Combo de técnicos (filtro del kardex) con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxTecnicosKardex = new ComboPaginado(
+    ( start, limit ) => this.usersServ.CCbxGetTecnicosCombo( this.parametersForm.tecnicoDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxTecnicosKardex(): any[] {
+    return this.oCbxTecnicosKardex.aItems;
+  }
+  set cbxTecnicosKardex( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxTecnicosKardex.fn_limpiar();
+    }else{
+      this.oCbxTecnicosKardex.aItems = aValor;
+    }
+  }
 
   cbxTecnicosKardex_Click() {
     if (this.parametersForm.idTecnico) {
@@ -608,20 +663,12 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
   }
 
   cbxTecnicosKardex_Search() {
-      this.usersServ.CCbxGetTecnicosCombo( this.parametersForm.tecnicoDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxTecnicosKardex = resp.data
-           }
-           else{
-            this.cbxTecnicosKardex = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-         }
-       });
+    this.oCbxTecnicosKardex.fn_buscar( this.parametersForm.tecnicoDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxTecnicosKardex_Search_Escribiendo() {
+    this.oCbxTecnicosKardex.fn_buscarDespues( this.parametersForm.tecnicoDesc );
   }
 
   cbxTecnicosKardex_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -654,6 +701,7 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
     if (this.transferForm.idProduct) {
       this.cbxProducto_Clear();
     }
+    this.cbxProducto_Filtrar();
   }
 
   cbxProducto_SelectedOption( event: MatAutocompleteSelectedEvent ) {

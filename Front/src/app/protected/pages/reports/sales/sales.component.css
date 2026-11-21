@@ -1,0 +1,2 @@
+/* Reporte de ventas: descripción con ancho mínimo para que no se aplaste */
+.rsales-desc { min-width: 150px; }

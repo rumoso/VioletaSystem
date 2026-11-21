@@ -218,3 +218,7 @@
   margin: 0 auto 10px;
 }
 .suc-empty span { display: block; font-size: 14px; }
+
+/* ══ Vista lista / tarjetas (analisis/005) ══ */
+.suc-tarjeta-acciones { white-space: nowrap; }
+.suc-tarjetas-vacio { grid-column: 1 / -1; }

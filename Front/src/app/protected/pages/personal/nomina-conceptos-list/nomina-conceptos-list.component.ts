@@ -7,6 +7,7 @@ import { NominaConceptosService } from 'src/app/protected/services/nomina-concep
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { NominaConceptoComponent } from '../mdl/nomina-concepto/nomina-concepto.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 // Catálogo de conceptos de nómina (analisis/006). Los conceptos de
 // fábrica (bSistema) solo se pueden inactivar — sin editar ni eliminar.
@@ -14,9 +15,11 @@ import { NominaConceptoComponent } from '../mdl/nomina-concepto/nomina-concepto.
 @Component({
   selector: 'app-nomina-conceptos-list',
   templateUrl: './nomina-conceptos-list.component.html',
-  styleUrls: ['../estilos/personal-lista.css']
+  styleUrls: ['../../estilos/vio-lista.css', '../estilos/personal-lista.css']
 })
 export class NominaConceptosListComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'nominaConceptosList' );
 
   bShowSpinner: boolean = false;
   catlist: any[] = [];

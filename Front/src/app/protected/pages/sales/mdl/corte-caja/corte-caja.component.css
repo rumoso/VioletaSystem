@@ -1,0 +1,34 @@
+/* Corte de caja (prefijo ccj-) — sobre estilos/vio-lista.css y vio-modal.css */
+
+.ccj-fecha { max-width: 260px; }
+
+/* Ingresos según registros: 3 columnas */
+.ccj-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 14px;
+  align-items: end;
+}
+
+/* Sistema | Caja renglón a renglón: 2 columnas */
+.ccj-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  align-items: end;
+}
+.ccj-grid-2 .vl-field,
+.ccj-grid-3 .vl-field { min-width: 0; }
+
+.ccj-titulo-doble {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.ccj-titulo-col { display: flex; align-items: center; gap: 6px; }
+
+.ccj-diferencia { font-weight: 700; }
+
+@media (max-width: 599.98px) {
+  .ccj-grid-3 { grid-template-columns: 1fr; }
+}

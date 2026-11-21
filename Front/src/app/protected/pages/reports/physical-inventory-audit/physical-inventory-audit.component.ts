@@ -10,13 +10,17 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { environment } from 'src/environments/environment';
 import { ActionAuthorizationComponent } from '../../security/users/mdl/action-authorization/action-authorization.component';
 import { PhysicalInventoryComponent } from '../physical-inventory/physical-inventory.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-physical-inventory-audit',
   templateUrl: './physical-inventory-audit.component.html',
-  styleUrls: ['./physical-inventory-audit.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './physical-inventory-audit.component.css']
 })
 export class PhysicalInventoryAuditComponent {
+
+  oVista = new VistaLista( 'physicalInventoryAudit' );
 
 // #region VARIABLES
 
@@ -282,7 +286,25 @@ export class PhysicalInventoryAuditComponent {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE SUCURSALES
 
-  cbxSucursales: any[] = [];
+  // Combo de sucursales con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSucursales = new ComboPaginado(
+    ( start, limit ) => this.sucursalesServ.CCbxGetSucursalesCombo( this.parametersForm.sucursalDesc, this.idUserLogON, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSucursales(): any[] {
+    return this.oCbxSucursales.aItems;
+  }
+  set cbxSucursales( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSucursales.fn_limpiar();
+    }else{
+      this.oCbxSucursales.aItems = aValor;
+    }
+  }
 
   fn_setSucursalDefault(){
     this.sucursalesServ.CCbxGetSucursalesCombo( '', this.idUserLogON )
@@ -302,21 +324,12 @@ export class PhysicalInventoryAuditComponent {
   }
 
   cbxSucursales_Search() {
-      this.sucursalesServ.CCbxGetSucursalesCombo( this.parametersForm.sucursalDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSucursales = resp.data
-           }
-           else{
-            this.cbxSucursales = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxSucursales.fn_buscar( this.parametersForm.sucursalDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSucursales_Search_Escribiendo() {
+    this.oCbxSucursales.fn_buscarDespues( this.parametersForm.sucursalDesc );
   }
 
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {

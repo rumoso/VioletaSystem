@@ -17,11 +17,13 @@ import { environment } from 'src/environments/environment';
 import { ActionAuthorizationComponent } from '../../security/users/mdl/action-authorization/action-authorization.component';
 import { PhysicalInventoryComponent } from '../physical-inventory/physical-inventory.component';
 import { PhysicalInventoryAuditComponent } from '../physical-inventory-audit/physical-inventory-audit.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-physical-inventory-list',
   templateUrl: './physical-inventory-list.component.html',
-  styleUrls: ['./physical-inventory-list.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './physical-inventory-list.component.css']
 })
 export class PhysicalInventoryListComponent implements OnInit, OnDestroy {
 
@@ -38,6 +40,8 @@ export class PhysicalInventoryListComponent implements OnInit, OnDestroy {
   physicalInventoryHeaderBySucursal: any[] = [];
 
   panelOpenState: boolean = false;
+
+  oVista = new VistaLista( 'inventarioFisicoList' );
 
   //-------------------------------
   // VARIABLES PARA LA PAGINACIÓN
@@ -349,24 +353,33 @@ fn_getPhysicalInventoryListWithPage() {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE Familias
 
-  cbxFamiliesList: any[] = [];
+  // Combo de familias con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxFamilies = new ComboPaginado(
+    ( start, limit ) => this.familiesServ.CCbxGetFamiliesCombo( this.parametersForm.familyDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxFamiliesList(): any[] {
+    return this.oCbxFamilies.aItems;
+  }
+  set cbxFamiliesList( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxFamilies.fn_limpiar();
+    }else{
+      this.oCbxFamilies.aItems = aValor;
+    }
+  }
 
   cbxFamilies_Search() {
-      this.familiesServ.CCbxGetFamiliesCombo( this.parametersForm.familyDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxFamiliesList = resp.data
-           }
-           else{
-            this.cbxFamiliesList = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxFamilies.fn_buscar( this.parametersForm.familyDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxFamilies_Search_Escribiendo() {
+    this.oCbxFamilies.fn_buscarDespues( this.parametersForm.familyDesc );
   }
 
   cbxFamilies_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -391,24 +404,33 @@ fn_getPhysicalInventoryListWithPage() {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE GRUPOS
 
-  cbxGroupsList: any[] = [];
+  // Combo de grupos con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxGroups = new ComboPaginado(
+    ( start, limit ) => this.groupsServ.CCbxGetGroupsCombo( this.parametersForm.groupDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxGroupsList(): any[] {
+    return this.oCbxGroups.aItems;
+  }
+  set cbxGroupsList( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxGroups.fn_limpiar();
+    }else{
+      this.oCbxGroups.aItems = aValor;
+    }
+  }
 
   cbxGroups_Search() {
-      this.groupsServ.CCbxGetGroupsCombo( this.parametersForm.groupDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxGroupsList = resp.data
-           }
-           else{
-            this.cbxGroupsList = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxGroups.fn_buscar( this.parametersForm.groupDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxGroups_Search_Escribiendo() {
+    this.oCbxGroups.fn_buscarDespues( this.parametersForm.groupDesc );
   }
 
   cbxGroups_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -433,24 +455,33 @@ fn_getPhysicalInventoryListWithPage() {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSucursales: any[] = [];
+  // Combo de sucursales con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSucursales = new ComboPaginado(
+    ( start, limit ) => this.sucursalesServ.CCbxGetSucursalesCombo( this.parametersForm.sucursalDesc, this.idUserLogON, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSucursales(): any[] {
+    return this.oCbxSucursales.aItems;
+  }
+  set cbxSucursales( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSucursales.fn_limpiar();
+    }else{
+      this.oCbxSucursales.aItems = aValor;
+    }
+  }
 
   cbxSucursales_Search() {
-      this.sucursalesServ.CCbxGetSucursalesCombo( this.parametersForm.sucursalDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSucursales = resp.data
-           }
-           else{
-            this.cbxSucursales = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxSucursales.fn_buscar( this.parametersForm.sucursalDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSucursales_Search_Escribiendo() {
+    this.oCbxSucursales.fn_buscarDespues( this.parametersForm.sucursalDesc );
   }
 
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {

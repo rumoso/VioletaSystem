@@ -32,6 +32,23 @@ export class EmpleadosService {
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getEmpleadosList`, data );
   }
 
+  // Combo de empleados con scroll infinito (analisis/046). Los filtros van
+  // en la consulta para que las páginas lleguen completas:
+  //   bSoloVigentes: solo empleados vigentes.
+  //   aExcluir:      idEmpleado ya elegidos en la pantalla.
+  // Regresa id = idEmpleado.
+  CCbxGetEmpleadosCombo( search: string, start: number, limit: number
+                         , oFiltros: { bSoloVigentes?: boolean, aExcluir?: number[] } = {} ): Observable<ResponseGet> {
+    const data: any = {
+      search,
+      start,
+      limit,
+      bSoloVigentes: !!oFiltros.bSoloVigentes,
+      aExcluir: oFiltros.aExcluir || []
+    };
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/cbxGetEmpleadosCombo`, data );
+  }
+
   CGetByIdUser( idUser: number ): Observable<any> {
     return this.http.post<any>( `${ this.baseURL }/${ this._api }/getEmpleadoByIdUser`, { idUser } );
   }

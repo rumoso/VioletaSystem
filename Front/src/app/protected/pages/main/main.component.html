@@ -55,6 +55,30 @@
             </div>
         </ng-container>
 
+        <!-- Accesos rápidos (analisis/045): las pantallas que este usuario
+             más visita. Sin historial no se pinta nada. -->
+        <nav class="topbar-accesos" *ngIf="accesosRapidos.length > 0"
+             [class.topbar-accesos--compacto]="!!pageTitleServ.title"
+             aria-label="Accesos rápidos">
+
+            <div class="topbar-divider"></div>
+
+            <button type="button" class="topbar-acceso"
+                    *ngFor="let acceso of accesosRapidos; trackBy: fn_trackAcceso"
+                    [class.topbar-acceso--actual]="acceso.linkList === sRutaActual"
+                    [attr.aria-current]="acceso.linkList === sRutaActual ? 'page' : null"
+                    [matTooltip]="acceso.name"
+                    matTooltipShowDelay="400"
+                    (click)="fn_abrirAcceso(acceso)">
+                <img *ngIf="acceso.imgDash; else accesoIcono" class="topbar-acceso-img" [src]="acceso.imgDash" alt="">
+                <ng-template #accesoIcono>
+                    <mat-icon class="topbar-acceso-icon">apps</mat-icon>
+                </ng-template>
+                <span class="topbar-acceso-label">{{ acceso.name }}</span>
+            </button>
+
+        </nav>
+
         <span class="topbar-spacer"></span>
 
         <div class="topbar-user manitaSobre" (click)="showChangePwdModal()" matTooltip="Mi cuenta">

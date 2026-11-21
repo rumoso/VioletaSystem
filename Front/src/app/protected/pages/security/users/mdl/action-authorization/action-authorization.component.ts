@@ -12,7 +12,7 @@ import { FaceVerificationComponent } from '../../../mdl/face-verification/face-v
 @Component({
   selector: 'app-action-authorization',
   templateUrl: './action-authorization.component.html',
-  styleUrls: ['./action-authorization.component.css']
+  styleUrls: ['../../../../estilos/vio-lista.css', '../../../../estilos/vio-modal.css', './action-authorization.component.css']
 })
 export class ActionAuthorizationComponent {
 //////////////////////////////////////////////////////////////////////////////////////////////////

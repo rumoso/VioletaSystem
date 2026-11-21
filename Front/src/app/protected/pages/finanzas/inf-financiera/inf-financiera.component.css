@@ -1,0 +1,7 @@
+/* Información financiera: gráficas lado a lado */
+.inff-graficas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+.inff-grafica { min-width: 0; }

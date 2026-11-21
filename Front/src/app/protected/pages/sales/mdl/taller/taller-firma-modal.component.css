@@ -1,3 +1,39 @@
 .with100 {
   width: 100%;
 }
+
+/* ── Modal de firma / devolución / regresar estatus (prefijo tfm-) ── */
+.tfm-modal { min-width: 420px; max-width: 550px; }
+
+.tfm-icono { font-size: 24px; width: 24px; height: 24px; }
+.vm-titulo .tfm-icono--naranja { color: #ef6c00; }
+.vm-titulo .tfm-icono--rojo    { color: #c62828; }
+.vm-titulo .tfm-icono--morado  { color: #6200ea; }
+
+.tfm-aviso {
+  border-radius: 8px;
+  padding: 12px 14px;
+  border-left: 4px solid #3949ab;
+  background: #e8eaf6;
+}
+.tfm-aviso p { margin: 0; font-size: 13px; color: #555; }
+.tfm-aviso .tfm-aviso-extra  { margin-top: 6px; }
+.tfm-aviso .tfm-aviso-meta   { margin-top: 4px; font-size: 12px; color: #888; }
+.tfm-aviso .tfm-aviso-status { margin-top: 6px; font-size: 16px; font-weight: 700; color: #6200ea; }
+.tfm-aviso--naranja { background: #fff3e0; border-left-color: #ef6c00; }
+.tfm-aviso--rojo    { background: #ffebee; border-left-color: #c62828; }
+.tfm-aviso--morado  { background: #f3e5f5; border-left-color: #6200ea; }
+
+.tfm-obligatorio { color: #c62828; text-transform: none; font-weight: 500; }
+.tfm-opcional    { color: #999;    text-transform: none; font-weight: 500; }
+
+.tfm-btn { border-radius: 8px !important; font-weight: 600 !important; color: #fff !important; }
+.tfm-btn[disabled] { opacity: 0.55; }
+.tfm-btn--naranja { background: #ef6c00 !important; }
+.tfm-btn--rojo    { background: #c62828 !important; }
+.tfm-btn--verde   { background: #2e7d32 !important; }
+.tfm-btn mat-icon { font-size: 18px !important; margin-right: 4px; vertical-align: middle; }
+
+@media (max-width: 599.98px) {
+  .tfm-modal { min-width: 0; }
+}

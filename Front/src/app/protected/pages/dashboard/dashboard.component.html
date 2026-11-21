@@ -1,27 +1,5 @@
 <div class="db-page">
 
-  <!-- ═══════════════ SELECTOR DE MODO (analisis/043) ═══════════════ -->
-  <div class="db-modo" *ngIf="bPrefCargada">
-    <div class="db-modo-switch" role="radiogroup" aria-label="Forma de ver el menú">
-      <button type="button"
-              class="db-modo-btn"
-              role="radio"
-              [class.db-modo-btn--activo]="sModo === 'tradicional'"
-              [attr.aria-checked]="sModo === 'tradicional'"
-              (click)="fn_cambiarModo('tradicional')">
-        <mat-icon>view_list</mat-icon>Tradicional
-      </button>
-      <button type="button"
-              class="db-modo-btn"
-              role="radio"
-              [class.db-modo-btn--activo]="sModo === 'secciones'"
-              [attr.aria-checked]="sModo === 'secciones'"
-              (click)="fn_cambiarModo('secciones')">
-        <mat-icon>grid_view</mat-icon>Por secciones
-      </button>
-    </div>
-  </div>
-
   <!-- ═══════════════ LAUNCHER ═══════════════ -->
   <div class="db-launcher" *ngIf="bPrefCargada && sModo === 'tradicional'">
 

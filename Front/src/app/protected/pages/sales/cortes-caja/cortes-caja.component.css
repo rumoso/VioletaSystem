@@ -316,3 +316,8 @@
   .ccl-page { padding: 12px 10px 30px; }
   .ccl-field { max-width: none; }
 }
+
+/* ══ Vista lista / tarjetas (analisis/005) ══ */
+.ccl-vista { margin-left: auto; }
+.vl-tarjeta > .ccl-cancelados { align-self: flex-start; }
+.ccl-tarjetas-vacio { grid-column: 1 / -1; }

@@ -1,47 +1,56 @@
-<div class="mtc-modal">
+<div class="vm-modal mtc-modal">
 
-  <div class="mtc-header">
-    <div class="mtc-header-tit">
-      <mat-icon class="mtc-ico">block</mat-icon>
-      <h2>{{ ODataP?.titulo || 'Cancelar' }}</h2>
+  <div class="vm-header" mat-dialog-title>
+    <div class="vm-header-texto">
+      <span class="vm-titulo mtc-titulo"><mat-icon class="mtc-ico">block</mat-icon>{{ ODataP?.titulo || 'Cancelar' }}</span>
     </div>
     <button mat-icon-button type="button" (click)="fn_cerrar()"><mat-icon>close</mat-icon></button>
   </div>
 
-  <div class="mtc-aviso" *ngIf="ODataP?.mensaje">
-    <mat-icon>warning_amber</mat-icon>
-    <span>{{ ODataP.mensaje }}</span>
-  </div>
+  <form class="mtc-form" [formGroup]="motivoForm" (ngSubmit)="fn_confirmar()">
 
-  <div class="mtc-datos" *ngIf="aDatos.length > 0">
-    <div class="mtc-lbl">Tiene capturado</div>
-    <div class="mtc-chips">
-      <span class="mtc-chip" *ngFor="let d of aDatos">{{ d.n }} {{ d.desc }}</span>
-    </div>
-  </div>
+    <mat-dialog-content class="vm-content">
 
-  <form [formGroup]="motivoForm" (ngSubmit)="fn_confirmar()">
+      <div class="vm-aviso vm-aviso--error" *ngIf="ODataP?.mensaje">
+        <mat-icon>warning_amber</mat-icon>
+        <span>{{ ODataP.mensaje }}</span>
+      </div>
 
-    <mat-form-field appearance="outline" class="mtc-full">
-      <!-- El mismo modal lo usan la cancelación y el rechazo del
-           encargado (analisis/029): la etiqueta la pone el llamador. -->
-      <mat-label>{{ ODataP?.sLabelMotivo || 'Motivo de cancelación' }}</mat-label>
-      <textarea matInput
-                formControlName="motivo"
-                rows="3"
-                cdkFocusInitial
-                [maxlength]="iMaxMotivo"
-                placeholder="Ej. El cliente ya no quiere el trabajo"></textarea>
-      <mat-hint align="end">{{ iCaracteres }} / {{ iMaxMotivo }}</mat-hint>
-      <mat-error *ngIf="motivoForm.get('motivo')?.invalid">El motivo es obligatorio.</mat-error>
-    </mat-form-field>
+      <div class="vm-dato" *ngIf="aDatos.length > 0">
+        <span class="vm-dato-label">Tiene capturado</span>
+        <div class="mtc-chips">
+          <span class="vl-chip vl-chip--neutro" *ngFor="let d of aDatos">{{ d.n }} {{ d.desc }}</span>
+        </div>
+      </div>
 
-    <div class="mtc-acciones">
-      <button mat-stroked-button type="button" (click)="fn_cerrar()">No</button>
-      <button mat-raised-button color="warn" type="submit">
+      <div class="vl-field">
+        <!-- El mismo modal lo usan la cancelación y el rechazo del
+             encargado (analisis/029): la etiqueta la pone el llamador. -->
+        <label class="vl-label">{{ ODataP?.sLabelMotivo || 'Motivo de cancelación' }}</label>
+        <div class="vl-wrap vl-wrap--area">
+          <textarea class="vl-input"
+                    formControlName="motivo"
+                    rows="3"
+                    cdkFocusInitial
+                    [maxlength]="iMaxMotivo"
+                    placeholder="Ej. El cliente ya no quiere el trabajo"></textarea>
+        </div>
+        <div class="mtc-pie">
+          <ng-container *ngIf="motivoForm.get('motivo')?.touched">
+            <span class="vm-error" *ngIf="motivoForm.get('motivo')?.invalid">El motivo es obligatorio.</span>
+          </ng-container>
+          <span class="mtc-contador">{{ iCaracteres }} / {{ iMaxMotivo }}</span>
+        </div>
+      </div>
+
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end" class="vm-actions">
+      <button mat-stroked-button type="button" class="vl-btn-secondary" (click)="fn_cerrar()">No</button>
+      <button mat-flat-button type="submit" class="vl-btn-danger mtc-btn-confirmar">
         <mat-icon>block</mat-icon>{{ ODataP?.sBotonConfirmar || 'Cancelar' }}
       </button>
-    </div>
+    </mat-dialog-actions>
 
   </form>
 

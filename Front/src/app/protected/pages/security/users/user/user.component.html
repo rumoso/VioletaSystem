@@ -174,18 +174,23 @@
                                         placeholder="Selecciona..."
                                         formControlName="sucursalDesc"
                                         [matAutocomplete]="cbxSucursal"
-                                        (input)="cbxSucursales_Search()">
+                                        (input)="cbxSucursales_Search_Escribiendo()">
                                     <button *ngIf="addSucursalForm.value.sucursalDesc" mat-icon-button
                                         type="button" (click)="cbxSucursales_Clear()">
                                         <mat-icon>close</mat-icon>
                                     </button>
                                     <mat-autocomplete autoActiveFirstOption #cbxSucursal="matAutocomplete" class="slim-autocomplete-panel"
-                                        (optionSelected)="cbxSucursales_SelectedOption( $event )">
+                                        (optionSelected)="cbxSucursales_SelectedOption( $event )"
+                                        appCbxPaginado (cargarMas)="oCbxSucursales.fn_cargarMas()" (paginaVisible)="oCbxSucursales.iPaginaVisible = $event">
                                         <mat-option *ngFor="let item of cbxSucursales" [value]="item">
                                             {{ item.name }}
                                         </mat-option>
                                         <mat-option value="" *ngIf="!cbxSucursales?.length && addSucursalForm.value.sucursalDesc">
                                             No se encontró nada...
+                                        </mat-option>
+                                        <mat-option *ngIf="oCbxSucursales.bConPie" disabled class="cbx-pie">
+                                          <span class="cbx-pie-estado">{{ oCbxSucursales.sEstado }}</span>
+                                          <span class="cbx-pie-conteo">{{ oCbxSucursales.sConteo }}</span>
                                         </mat-option>
                                     </mat-autocomplete>
                                 </div>
@@ -237,18 +242,23 @@
                                         placeholder="Selecciona..."
                                         formControlName="roleDesc"
                                         [matAutocomplete]="cbxRol"
-                                        (input)="cbxSearchRol()">
+                                        (input)="cbxSearchRol_Escribiendo()">
                                     <button *ngIf="addRoleForm.value.roleDesc" mat-icon-button
                                         type="button" (click)="cbxRolClear()">
                                         <mat-icon>close</mat-icon>
                                     </button>
                                     <mat-autocomplete autoActiveFirstOption #cbxRol="matAutocomplete" class="slim-autocomplete-panel"
-                                        (optionSelected)="cbxSelectedOptionRol( $event )">
+                                        (optionSelected)="cbxSelectedOptionRol( $event )"
+                                        appCbxPaginado (cargarMas)="oCbxRoles.fn_cargarMas()" (paginaVisible)="oCbxRoles.iPaginaVisible = $event">
                                         <mat-option *ngFor="let item of cbxRoles" [value]="item">
                                             {{ item.name }}
                                         </mat-option>
                                         <mat-option value="" *ngIf="!cbxRoles?.length && addRoleForm.value.roleDesc">
                                             No se encontró nada...
+                                        </mat-option>
+                                        <mat-option *ngIf="oCbxRoles.bConPie" disabled class="cbx-pie">
+                                          <span class="cbx-pie-estado">{{ oCbxRoles.sEstado }}</span>
+                                          <span class="cbx-pie-conteo">{{ oCbxRoles.sConteo }}</span>
                                         </mat-option>
                                     </mat-autocomplete>
                                 </div>

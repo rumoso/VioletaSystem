@@ -1,0 +1,4 @@
+
+/* Total dentro del modal: sin el margen inferior de página */
+.cmd-resumen { margin-bottom: 0; }
+.cmd-resumen .vl-card { box-shadow: none; border: 1px solid #eceff4; }

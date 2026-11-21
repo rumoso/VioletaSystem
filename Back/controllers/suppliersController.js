@@ -2,6 +2,7 @@ const { response } = require('express');
 const bcryptjs = require('bcryptjs');
 
 const { createConexion, dbConnection } = require('../database/config');
+const { fn_responderCombo } = require('../helpers/busquedaCombo');
 
 const getSupplierListWithPage = async(req, res = response) => {
 
@@ -61,43 +62,19 @@ const getSupplierListWithPage = async(req, res = response) => {
 
 const cbxGetSuppliersCombo = async(req, res = response) => {
 
-    const {
-      search = ''
-    } = req.body;
-
-    try
-    {
-
-        //console.log(req.body)
-        var OSQL = await dbConnection.query(`call cbxGetSuppliersCombo( '${search}' )`)
-      
-        if(OSQL.length == 0){
-      
-              res.json({
-                  status:3,
-                  message:"No se encontró información.",
-                  data: null
-              });
-      
-          }
-          else{
-      
-              res.json({
-                  status:0,
-                  message:"Ejecutado correctamente.",
-                  data: OSQL
-              });
-      
-          }
-
-    }catch(error){
-  
-        res.status(500).json({
-            status:2,
-            message:"Sucedió un error inesperado",
-            data: error.message
-        });
-    }
+    // Combo estándar (helpers/busquedaCombo.js, analisis/046): búsqueda
+    // por palabras con relevancia, paginada y con total. Antes
+    // llamaba al SP cbxGetSuppliersCombo pegando la búsqueda en el SQL; mismo filtro
+    // y orden. Sin start/limit, el mismo tope de antes (5).
+    return fn_responderCombo( req, res, {
+        sSelect: `S.idSupplier, S.name`,
+        sFrom: '`suppliers` AS S',
+        sWhere: `S.active = 1`,
+        sTexto: `CONCAT_WS( ' ', S.name, S.description )`,
+        sDesempate: `S.idSupplier DESC`,
+        bPorPalabras: true,
+        iDefault: 5
+    }, { iStatusVacio: 3, iStatusError: 2, bHttp500: true });
 
 };
 

@@ -5,16 +5,35 @@ import { ProductsService } from 'src/app/protected/services/products.service';
 import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { Subject, debounceTime } from 'rxjs';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-seleccionar-producto-modal',
   templateUrl: './seleccionar-producto-modal.component.html',
-  styleUrls: ['./seleccionar-producto-modal.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './seleccionar-producto-modal.component.css']
 })
 export class SeleccionarProductoModalComponent implements OnInit {
 
   productosList: any[] = [];
-  cbxProductos: any[] = [];
+  // Combo de productos con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxProductos = new ComboPaginado(
+    ( start, limit ) => this.productsServ.CCbxGetProductsCombo( { iOption: 2, search: this.productDesc, start, limit } )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxProductos(): any[] {
+    return this.oCbxProductos.aItems;
+  }
+  set cbxProductos( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxProductos.fn_limpiar();
+    }else{
+      this.oCbxProductos.aItems = aValor;
+    }
+  }
   refaccionActual: any;
   productDesc: string = '';
   selectedProducto: any = null;
@@ -41,25 +60,7 @@ export class SeleccionarProductoModalComponent implements OnInit {
   }
 
   cbxProducts_Search() {
-    const oParams: any = {
-      iOption: 2,
-      search: this.productDesc
-    };
-
-    this.productsServ.CCbxGetProductsCombo(oParams)
-      .subscribe({
-        next: (resp: ResponseGet) => {
-          if (resp.status === 0) {
-            this.cbxProductos = resp.data;
-          } else {
-            this.cbxProductos = [];
-          }
-        },
-        error: (ex) => {
-          this.servicesGServ.showSnakbar('Problemas con el servicio');
-          this.cbxProductos = [];
-        }
-      });
+    this.oCbxProductos.fn_buscar( this.productDesc );
   }
 
   // Lo que necesita el renglón que se convierte (analisis/033).

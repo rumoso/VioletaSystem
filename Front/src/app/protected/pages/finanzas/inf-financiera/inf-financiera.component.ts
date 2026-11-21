@@ -15,12 +15,17 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { environment } from 'src/environments/environment';
 
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+
 @Component({
   selector: 'app-inf-financiera',
   templateUrl: './inf-financiera.component.html',
-  styleUrls: ['./inf-financiera.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './inf-financiera.component.css']
 })
 export class InfFinancieraComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'inffinanciera' );
 
   private _appMain: string = environment.appMain;
 
@@ -185,24 +190,33 @@ export class InfFinancieraComponent implements OnInit, OnDestroy {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE GRUPOS
 
-  cbxGroupsList: any[] = [];
+  // Combo de grupos con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxGroups = new ComboPaginado(
+    ( start, limit ) => this.groupsServ.CCbxGetGroupsCombo( this.parametersForm.groupDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxGroupsList(): any[] {
+    return this.oCbxGroups.aItems;
+  }
+  set cbxGroupsList( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxGroups.fn_limpiar();
+    }else{
+      this.oCbxGroups.aItems = aValor;
+    }
+  }
 
   cbxGroups_Search() {
-      this.groupsServ.CCbxGetGroupsCombo( this.parametersForm.groupDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxGroupsList = resp.data
-           }
-           else{
-            this.cbxGroupsList = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxGroups.fn_buscar( this.parametersForm.groupDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxGroups_Search_Escribiendo() {
+    this.oCbxGroups.fn_buscarDespues( this.parametersForm.groupDesc );
   }
 
   cbxGroups_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -227,24 +241,33 @@ export class InfFinancieraComponent implements OnInit, OnDestroy {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSucursales: any[] = [];
+  // Combo de sucursales con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSucursales = new ComboPaginado(
+    ( start, limit ) => this.sucursalesServ.CCbxGetSucursalesCombo( this.parametersForm.sucursalDesc, this.idUserLogON, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSucursales(): any[] {
+    return this.oCbxSucursales.aItems;
+  }
+  set cbxSucursales( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSucursales.fn_limpiar();
+    }else{
+      this.oCbxSucursales.aItems = aValor;
+    }
+  }
 
   cbxSucursales_Search() {
-      this.sucursalesServ.CCbxGetSucursalesCombo( this.parametersForm.sucursalDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSucursales = resp.data
-           }
-           else{
-            this.cbxSucursales = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxSucursales.fn_buscar( this.parametersForm.sucursalDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSucursales_Search_Escribiendo() {
+    this.oCbxSucursales.fn_buscarDespues( this.parametersForm.sucursalDesc );
   }
 
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -271,7 +294,29 @@ export class InfFinancieraComponent implements OnInit, OnDestroy {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSellers: any[] = [];
+  // Combo de vendedores con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSellers = new ComboPaginado(
+    ( start, limit ) => this.userServ.CCbxGetSellersCombo( this.parametersForm.sellerDesc, this.idUserLogON, start, limit )
+    , ( resp, bPrimera ) => {
+        if( bPrimera ){
+          this.parametersForm.sellerResp = resp.status === 0 ? '' : resp.message;
+        }
+      }
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSellers(): any[] {
+    return this.oCbxSellers.aItems;
+  }
+  set cbxSellers( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSellers.fn_limpiar();
+    }else{
+      this.oCbxSellers.aItems = aValor;
+    }
+  }
 
   CBXskeyup( iOption: number, txt: string ){
 
@@ -284,24 +329,7 @@ export class InfFinancieraComponent implements OnInit, OnDestroy {
   }
 
   cbxSellers_Search() {
-      this.userServ.CCbxGetSellersCombo( this.parametersForm.sellerDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSellers = resp.data;
-             this.parametersForm.sellerResp = '';
-             
-           }
-           else{
-            this.cbxSellers = [];
-            this.parametersForm.sellerResp = resp.message;
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxSellers.fn_buscar( this.parametersForm.sellerDesc );
   }
 
   cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {

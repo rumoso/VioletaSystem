@@ -12,12 +12,17 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { environment } from 'src/environments/environment';
 
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+
 @Component({
   selector: 'app-repcomprasproveedor',
   templateUrl: './repcomprasproveedor.component.html',
-  styleUrls: ['./repcomprasproveedor.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './repcomprasproveedor.component.css']
 })
 export class RepcomprasproveedorComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'rep_compras_proveedor' );
 
   private _appMain: string = environment.appMain;
 
@@ -237,25 +242,33 @@ export class RepcomprasproveedorComponent implements OnInit, OnDestroy {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE CALIDAD
 
-  cbxSupplierList: any[] = [];
+  // Combo de proveedores con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSuppliers = new ComboPaginado(
+    ( start, limit ) => this.suppliersServ.CCbxGetSuppliersCombo( this.parametersForm.supplierDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSupplierList(): any[] {
+    return this.oCbxSuppliers.aItems;
+  }
+  set cbxSupplierList( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSuppliers.fn_limpiar();
+    }else{
+      this.oCbxSuppliers.aItems = aValor;
+    }
+  }
 
   cbxSupplier_Search() {
+    this.oCbxSuppliers.fn_buscar( this.parametersForm.supplierDesc );
+  }
 
-      this.suppliersServ.CCbxGetSuppliersCombo( this.parametersForm.supplierDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSupplierList = resp.data
-           }
-           else{
-            this.cbxSupplierList = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSupplier_Search_Escribiendo() {
+    this.oCbxSuppliers.fn_buscarDespues( this.parametersForm.supplierDesc );
   }
 
   cbxSupplier_SelectedOption( event: MatAutocompleteSelectedEvent ) {

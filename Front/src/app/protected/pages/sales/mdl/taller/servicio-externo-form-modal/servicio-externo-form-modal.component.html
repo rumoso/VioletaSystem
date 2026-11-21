@@ -1,32 +1,43 @@
-<div class="form-modal-container">
-  <h2 mat-dialog-title>{{ isEditing ? 'Editar' : 'Agregar' }} Servicio Externo</h2>
+<div class="vm-modal sef-modal">
+  <div class="vm-header" mat-dialog-title>
+    <div class="vm-header-texto">
+      <span class="vm-titulo"><mat-icon>{{ isEditing ? 'edit' : 'add_circle' }}</mat-icon> {{ isEditing ? 'Editar' : 'Agregar' }} Servicio Externo</span>
+    </div>
+    <button mat-icon-button type="button" (click)="cancel()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
-  <mat-dialog-content>
-    <form [formGroup]="servicioForm" class="form-content">
-      <mat-form-field appearance="outline" class="full-width">
-        <mat-label>Nombre del Servicio</mat-label>
-        <input matInput
-          formControlName="name"
-          placeholder="Ej: Limpieza de Joyas"
-          required>
-        <mat-error *ngIf="servicioForm.get('name')?.hasError('required')">
+  <mat-dialog-content class="vm-content">
+    <form [formGroup]="servicioForm" class="vm-grid">
+      <div class="vl-field vm-full">
+        <label class="vl-label">Nombre del Servicio</label>
+        <div class="vl-wrap">
+          <input class="vl-input"
+            formControlName="name"
+            placeholder="Ej: Limpieza de Joyas"
+            required>
+        </div>
+        <span class="vm-error" *ngIf="servicioForm.get('name')?.hasError('required') && servicioForm.get('name')?.touched">
           El nombre es requerido
-        </mat-error>
-      </mat-form-field>
+        </span>
+      </div>
 
-      <mat-form-field appearance="outline" class="full-width">
-        <mat-label>Descripción (Opcional)</mat-label>
-        <textarea matInput
-          formControlName="description"
-          placeholder="Descripción del servicio"
-          rows="5"></textarea>
-      </mat-form-field>
+      <div class="vl-field vm-full">
+        <label class="vl-label">Descripción (Opcional)</label>
+        <div class="vl-wrap vl-wrap--area">
+          <textarea class="vl-input"
+            formControlName="description"
+            placeholder="Descripción del servicio"
+            rows="5"></textarea>
+        </div>
+      </div>
     </form>
   </mat-dialog-content>
 
-  <mat-dialog-actions align="end">
-    <button mat-button (click)="cancel()">Cancelar</button>
-    <button mat-raised-button color="accent" (click)="saveServicio()" [disabled]="!servicioForm.valid">
+  <mat-dialog-actions align="end" class="vm-actions">
+    <button mat-stroked-button class="vl-btn-secondary" (click)="cancel()">Cancelar</button>
+    <button mat-flat-button class="vl-btn-primary" (click)="saveServicio()" [disabled]="!servicioForm.valid">
       <mat-icon>{{ isEditing ? 'update' : 'add' }}</mat-icon>
       {{ isEditing ? 'Actualizar' : 'Agregar' }}
     </button>

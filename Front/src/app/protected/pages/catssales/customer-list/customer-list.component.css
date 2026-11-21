@@ -285,3 +285,9 @@
   padding: 10px 20px;
   border-top: 1px solid #f2f2f2;
 }
+
+/* ══ Vista lista / tarjetas (analisis/005) ══ */
+.ctl-vista { margin-left: 0; }
+.vl-tarjeta-head .ctl-user-chip { min-width: 0; }
+.ctl-tarjetas-vacio { grid-column: 1 / -1; }
+.vl-tarjeta-pie .ctl-actions { justify-content: flex-end; flex-wrap: wrap; }

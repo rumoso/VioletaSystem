@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild } from '@angular/core';
+import { Component, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { MatSidenav } from '@angular/material/sidenav';
 import { AuthService } from 'src/app/auth/services/auth.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
@@ -7,15 +7,18 @@ import { SoundService } from '../../services/sound.service';
 import { ChangepwdsecretwordComponent } from '../security/mdl/changepwdsecretword/changepwdsecretword.component';
 import { TimecardChecadorComponent } from '../personal/timecard-checador/timecard-checador.component';
 import { PageTitleService } from '../../services/page-title.service';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { filter } from 'rxjs/operators';
 import { MenuPreferenciaService } from '../../services/menu-preferencia.service';
+import { AccesoRapido, AccesosRapidosService } from '../../services/accesos-rapidos.service';
 
 @Component({
   selector: 'app-main',
   templateUrl: './main.component.html',
   styleUrls: ['./main.component.css']
 })
-export class MainComponent implements OnInit {
+export class MainComponent implements OnInit, OnDestroy {
 
   private _appMain: string = environment.appMain;
   public _IconApp: string = environment.iconApp;
@@ -29,7 +32,16 @@ export class MainComponent implements OnInit {
     , public pageTitleServ: PageTitleService
     , private router: Router
     , private menuPrefServ: MenuPreferenciaService
-  ) { }
+    , private accesosRapidosServ: AccesosRapidosService
+  ) {
+    // Un solo punto para registrar la visita, sin importar si se llegó
+    // por el dashboard, el menú lateral, un acceso rápido o la dirección
+    // directa. En el constructor para no perder el NavigationEnd de la
+    // navegación que crea este componente (entrar o recargar).
+    this.subNavegacion = this.router.events
+      .pipe( filter( ( e ) => e instanceof NavigationEnd ) )
+      .subscribe( ( e ) => this.fn_registrarVisita( ( e as NavigationEnd ).urlAfterRedirects ) );
+  }
 
   get userLogin() {
     return this.authService.userLogin;
@@ -39,6 +51,18 @@ export class MainComponent implements OnInit {
   _menuList: any = []
 
   MenusList: any[] = [];
+
+  // Accesos rápidos (analisis/045): pantallas que el usuario más visita.
+  accesosRapidos: AccesoRapido[] = [];
+
+  // `linkList` de la pantalla actual; también evita contar dos veces la
+  // misma pantalla cuando solo cambian los parámetros de la dirección.
+  sRutaActual: string = '';
+
+  // Descarta respuestas viejas si dos navegaciones se cruzan.
+  private iCargaAccesos: number = 0;
+
+  private subNavegacion?: Subscription;
 
   async ngOnInit() {
 
@@ -51,6 +75,55 @@ export class MainComponent implements OnInit {
       }
 
     await this.getMenuByPermissions( idUserLogOn );
+  }
+
+  ngOnDestroy() {
+    this.subNavegacion?.unsubscribe();
+  }
+
+  // Silencioso: si falla, los accesos se quedan como estaban y la
+  // navegación no se entera. El Back decide si la ruta es una pantalla
+  // del menú y si el usuario la tiene permitida.
+  private fn_registrarVisita( sUrl: string ): void {
+
+    const sRuta = this.fn_rutaDePantalla( sUrl );
+    if( sRuta === this.sRutaActual ) return;
+    this.sRutaActual = sRuta;
+
+    const iCarga = ++this.iCargaAccesos;
+
+    this.accesosRapidosServ.CRegistrarVisita( sRuta )
+    .subscribe({
+      next: ( resp ) => {
+        if( iCarga !== this.iCargaAccesos ) return;
+        if( resp.status == 0 && Array.isArray( resp.data ) ){
+          this.accesosRapidos = resp.data;
+        }
+      }
+      , error: () => { }
+    });
+  }
+
+  fn_abrirAcceso( acceso: AccesoRapido ): void {
+    if( acceso.linkList === this.sRutaActual ) return;
+    this.servicesGServ.changeRoute( `/${ this._appMain }/${ acceso.linkList }` );
+  }
+
+  fn_trackAcceso( index: number, acceso: AccesoRapido ): number {
+    return acceso.idMenu;
+  }
+
+  // Ruta de la pantalla como está en `menus.linkList`: sin el prefijo
+  // de la aplicación, sin parámetros y sin diagonales en los extremos.
+  private fn_rutaDePantalla( sUrl: string ): string {
+
+    const sPrefijo = `${ this._appMain }/`;
+    let sRuta = ( sUrl || '' ).split( /[?#;]/ )[0].replace( /^\/+/, '' );
+    if( sRuta.startsWith( sPrefijo ) ){
+      sRuta = sRuta.substring( sPrefijo.length );
+    }
+
+    return sRuta.replace( /\/+$/, '' );
   }
 
   changeRoute( route: string ): void {
@@ -119,12 +192,7 @@ export class MainComponent implements OnInit {
   // gana el más largo.
   private fn_buscarSeccionDeRuta( sUrl: string ): any {
 
-    const sPrefijo = `${ this._appMain }/`;
-    let sRuta = ( sUrl || '' ).split( /[?#;]/ )[0].replace( /^\/+/, '' );
-    if( sRuta.startsWith( sPrefijo ) ){
-      sRuta = sRuta.substring( sPrefijo.length );
-    }
-    sRuta = sRuta.replace( /\/+$/, '' );
+    const sRuta = this.fn_rutaDePantalla( sUrl );
 
     let idMenuPadre: any = null;
     let iLargo = 0;

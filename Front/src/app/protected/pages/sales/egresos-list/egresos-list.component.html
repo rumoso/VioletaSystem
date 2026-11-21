@@ -53,14 +53,21 @@
       </button>
       <div class="egl-divider-v"></div>
       <span class="egl-count-badge">{{ pagination.length | number }} {{ pagination.length === 1 ? 'egreso' : 'egresos' }}</span>
+      <div class="vl-spacer"></div>
+      <div class="vl-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+      </div>
     </div>
 
   </div>
 
   <!-- ═══════════════ TABLA ═══════════════ -->
-  <div class="egl-card egl-content">
+  <div class="egl-card egl-content" [class.vl-con-tarjetas]="oVista.bTarjetas">
 
-    <div class="egl-table-wrapper">
+    <div class="egl-table-wrapper vl-vista-lista">
       <table class="egl-table">
         <thead>
           <tr>
@@ -111,6 +118,36 @@
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Tarjetas -->
+    <div class="vl-vista-tarjetas">
+      <div class="vl-tarjeta" *ngFor="let item of oData">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo">{{ item.description }}</span>
+          <span class="egl-folio">#{{ item.idEgreso }}</span>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt>Monto</dt><dd><span class="egl-amount">{{ item.amount | currency }}</span></dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">{{ item.createDateDate }} {{ item.createDateHours }}</span>
+          <div class="egl-actions">
+            <mat-icon class="egl-action-icon egl-action-icon--print"
+              *ngIf="selectPrinter.idPrinter > 0"
+              matTooltip="Reimprimir el egreso"
+              (click)="fn_btnRePrinter(item.idEgreso)">
+              print
+            </mat-icon>
+            <span class="egl-no-action" *ngIf="selectPrinter.idPrinter == 0"
+              matTooltip="Sin impresora seleccionada">—</span>
+          </div>
+        </div>
+      </div>
+      <div class="vl-empty egl-tarjetas-vacio" *ngIf="!oData || oData.length === 0">
+        <mat-icon>money_off</mat-icon>
+        <span>No hay egresos con estos filtros</span>
+      </div>
     </div>
 
     <div class="egl-pagination">

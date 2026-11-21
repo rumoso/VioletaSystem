@@ -3,64 +3,57 @@ autocomplete="off"
 [formGroup]="myLogin"
 (ngSubmit)="fn_login()">
 
-    <div class="row">
-        <div class="col-md-12">
-            <mat-form-field fxLayout.xs="column" style="width: 90%;">
-                <mat-label>Usuario:</mat-label>
-                <input matInput
+    <div class="lg-form">
+
+        <div class="vl-field lg-field">
+            <label class="vl-label">Usuario</label>
+            <div class="vl-wrap">
+                <mat-icon class="vl-prefix-icon">person</mat-icon>
+                <input class="vl-input vl-input--prefix"
                         type="text"
                         formControlName="username">
-            </mat-form-field>
+            </div>
         </div>
-        </div>
-        <div class="row">
-        <div class="col-md-12">
-            <mat-form-field fxLayout.xs="column" style="width: 90%;">
-                <mat-label>Contraseña:</mat-label>
-                <input matInput
+
+        <div class="vl-field lg-field">
+            <label class="vl-label">Contraseña</label>
+            <div class="vl-wrap">
+                <mat-icon class="vl-prefix-icon">lock</mat-icon>
+                <input class="vl-input vl-input--prefix"
                         [type]="hidePwd ? 'password' : 'text'"
                         formControlName="pwd">
-                <mat-icon matSuffix (click)="hidePwd = !hidePwd">{{hidePwd ? 'visibility_off' : 'visibility'}}</mat-icon>
-            </mat-form-field>
+                <mat-icon class="vl-clear" (click)="hidePwd = !hidePwd">{{hidePwd ? 'visibility_off' : 'visibility'}}</mat-icon>
+            </div>
         </div>
-        </div>
-        <div class="row">
-        <div class="col-md-12">
 
-            <button class="btnLogin"
-                    type="submit"
-                    [disabled]="myLogin.invalid"
-                    >
-                Login
-            </button>
+        <button mat-flat-button
+                class="vl-btn-primary lg-btn"
+                type="submit"
+                [disabled]="myLogin.invalid"
+                >
+            Login
+        </button>
 
-        </div>
-        </div>
+    </div>
 
 </form>
 
-<div class="row top10px">
-    <div class="col-md-12">
-        <button mat-stroked-button
-                type="button"
-                style="width: 90%;"
-                (click)="fn_loginByFace()">
-            <mat-icon matPrefix class="my-icon">face</mat-icon>
-            Iniciar sesión con reconocimiento facial
-        </button>
-    </div>
-</div>
+<div class="lg-form lg-alternos">
+    <button mat-stroked-button
+            class="vl-btn-secondary lg-btn"
+            type="button"
+            (click)="fn_loginByFace()">
+        <mat-icon>face</mat-icon>
+        Iniciar sesión con reconocimiento facial
+    </button>
 
-<div class="row top10px">
-    <div class="col-md-12">
-        <button mat-stroked-button
-                type="button"
-                style="width: 90%;"
-                (click)="fn_abrirTimecard()">
-            <mat-icon matPrefix class="my-icon">schedule</mat-icon>
-            Registrar entrada/salida (TimeCard)
-        </button>
-    </div>
+    <button mat-stroked-button
+            class="vl-btn-secondary lg-btn"
+            type="button"
+            (click)="fn_abrirTimecard()">
+        <mat-icon>schedule</mat-icon>
+        Registrar entrada/salida (TimeCard)
+    </button>
 </div>
 
 <app-spinner *ngIf="bShowSpinner"></app-spinner>

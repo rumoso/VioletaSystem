@@ -12,6 +12,7 @@ import { DecimalNumberNegDirective } from './directives/decimal-number-neg.direc
 import { PieChartComponent } from './pie-chart/pie-chart.component';
 import { BarChartComponent } from './bar-chart/bar-chart.component';
 import { FiltroActivoComponent } from './filtro-activo/filtro-activo.component';
+import { CbxPaginadoDirective } from './directives/cbx-paginado.directive';
 
 
 
@@ -25,7 +26,8 @@ import { FiltroActivoComponent } from './filtro-activo/filtro-activo.component';
     DecimalNumberNegDirective,
     PieChartComponent,
     BarChartComponent,
-    FiltroActivoComponent
+    FiltroActivoComponent,
+    CbxPaginadoDirective
   ],
   exports:[
     SpinnerComponent,
@@ -34,7 +36,8 @@ import { FiltroActivoComponent } from './filtro-activo/filtro-activo.component';
     DecimalNumberNegDirective,
     PieChartComponent,
     BarChartComponent,
-    FiltroActivoComponent
+    FiltroActivoComponent,
+    CbxPaginadoDirective
   ],
   imports: [
     CommonModule,

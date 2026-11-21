@@ -6,6 +6,7 @@ import { debounceTime } from 'rxjs';
 import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { EmpleadosService } from 'src/app/protected/services/empleados.service';
 import { NominaService } from 'src/app/protected/services/nomina.service';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 // Modal de generación de nómina (analisis/007): opcionalmente un
 // rango de fechas (solo para acotar qué comisiones pendientes se
@@ -30,8 +31,27 @@ export class NominaGenerarComponent {
   });
 
   empleadoSearchControl: FormControl = new FormControl('');
-  empleadosEncontrados: any[] = [];
-  bBuscandoEmpleados: boolean = false;
+  // Combo de empleados con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046). Solo vigentes y sin los ya elegidos: el filtro va en la consulta.
+  private _sBusquedaEmpleado: string = '';
+  readonly oCbxEmpleados = new ComboPaginado(
+    ( start, limit ) => this.empleadosServ.CCbxGetEmpleadosCombo( this._sBusquedaEmpleado, start, limit, { bSoloVigentes: true, aExcluir: this.empleadosElegidos.map( e => e.id ) } )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get empleadosEncontrados(): any[] {
+    return this.oCbxEmpleados.aItems;
+  }
+  set empleadosEncontrados( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxEmpleados.fn_limpiar();
+    }else{
+      this.oCbxEmpleados.aItems = aValor;
+    }
+  }
+  get bBuscandoEmpleados(): boolean {
+    return this.oCbxEmpleados.bCargando;
+  }
   empleadosElegidos: any[] = [];
 
   constructor(
@@ -54,21 +74,8 @@ export class NominaGenerarComponent {
     }
 
   private fn_buscarEmpleados( search: string ) {
-
-    this.bBuscandoEmpleados = true;
-    this.empleadosServ.CGetList({ search, length: 0, pageSize: 10, pageIndex: 0, pageSizeOptions: [] })
-      .subscribe({
-        next: (resp: ResponseGet) => {
-          const rows = resp.status === 0 ? (resp.data.rows || []) : [];
-          const idsYaElegidos = new Set(this.empleadosElegidos.map(e => e.id));
-          this.empleadosEncontrados = rows.filter((e: any) => e.active && !idsYaElegidos.has(e.id));
-          this.bBuscandoEmpleados = false;
-        },
-        error: () => {
-          this.empleadosEncontrados = [];
-          this.bBuscandoEmpleados = false;
-        }
-      });
+    this._sBusquedaEmpleado = search;
+    this.oCbxEmpleados.fn_buscar( search );
   }
 
   fn_agregarEmpleado( empleado: any ) {

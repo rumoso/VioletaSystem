@@ -106,6 +106,96 @@
   .topbar-page-title-text { max-width: 120px; }
 }
 
+/* Accesos rápidos (analisis/045): pastillas con las pantallas que el
+   usuario más visita. Ceden espacio antes que el título y nunca empujan
+   al usuario, el TimeCard ni el botón de salir. */
+.topbar-accesos {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  flex: 0 5 auto;
+}
+
+.topbar-acceso {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px 0 6px;
+  flex-shrink: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #f8fafc;
+  color: #334155;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: normal;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.topbar-acceso:hover,
+.topbar-acceso:focus-visible {
+  background: #f3e5f5;
+  border-color: #ce93d8;
+  color: #4a148c;
+  outline: none;
+}
+
+.topbar-acceso-img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.topbar-acceso-icon {
+  font-size: 18px !important;
+  width: 18px;
+  height: 18px;
+  color: #7B1FA2;
+  flex-shrink: 0;
+}
+
+.topbar-acceso-label {
+  max-width: 130px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Pantalla actual: resaltada y sin acción */
+.topbar-acceso--actual,
+.topbar-acceso--actual:hover {
+  background: #f3e5f5;
+  border-color: #8e24aa;
+  color: #4a148c;
+  font-weight: 700;
+  cursor: default;
+}
+
+/* Con título de pantalla hay menos espacio: nombre más corto y, en
+   anchos medianos, solo la imagen (el nombre queda en el tooltip). */
+.topbar-accesos--compacto .topbar-acceso-label { max-width: 96px; }
+
+@media (max-width: 1366px) {
+  .topbar-accesos--compacto .topbar-acceso-label { display: none; }
+  .topbar-accesos--compacto .topbar-acceso { padding: 0 6px; }
+}
+
+@media (max-width: 1100px) {
+  .topbar-acceso-label { display: none; }
+  .topbar-acceso { padding: 0 6px; }
+}
+
+@media (max-width: 768px) {
+  .topbar-accesos { display: none; }
+}
+
 /* Usuario pill */
 .topbar-user {
   display: flex;

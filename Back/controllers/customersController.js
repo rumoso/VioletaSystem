@@ -2,6 +2,7 @@ const { response } = require('express');
 const bcryptjs = require('bcryptjs');
 
 const { dbConnection } = require('../database/config');
+const { fn_ejecutarCombo } = require('../helpers/busquedaCombo');
 
 const getCustomersListWithPage = async(req, res = response) => {
 
@@ -237,37 +238,41 @@ const deleteCustomer = async(req, res) => {
 
 const cbxGetCustomersCombo = async(req, res = response) => {
 
-    const {
-        idUser,
-        search = ''
-    } = req.body;
-  
-    //////console.log(req.body)
-    
     try{
 
-        var OSQL = await dbConnection.query(
-            `call cbxGetCustomersCombo(:search)`,
-            { replacements: { search: search }, type: dbConnection.QueryTypes.RAW }
-        )
+        // Combo estándar (helpers/busquedaCombo.js): palabra por palabra,
+        // primero el que coincide con más palabras; empate, el cliente más
+        // nuevo. Paginado para el scroll infinito (con total en la primera
+        // página); sin start/limit, 5 como antes.
+        const sTexto = `CONCAT( C.lastName, ' ', C.name, ' - ', C.tel, ' - ', C.address)`;
+        const { aRows, iTotal } = await fn_ejecutarCombo({
+            sSelect: `C.idCustomer, ${ sTexto } AS name`,
+            sFrom: `customers AS C`,
+            sWhere: `C.active = 1`,
+            sTexto,
+            sDesempate: `C.idCustomer DESC`,
+            body: req.body
+        });
 
-        if(OSQL.length == 0){
-        
+        if(aRows.length == 0){
+
                 res.json({
                     status: 2,
                     message: "No se encontró información.",
-                    data: null
+                    data: null,
+                    total: iTotal
                 });
-        
+
             }
             else{
-        
+
                 res.json({
                     status: 0,
                     message: "Ejecutado correctamente.",
-                    data: OSQL
+                    data: aRows,
+                    total: iTotal
                 });
-        
+
             }
 
     }catch(error){

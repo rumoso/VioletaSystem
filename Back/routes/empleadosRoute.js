@@ -5,6 +5,7 @@ const { validarCampos } = require('../middlewares/validar-campos');
 
 const {
     getEmpleadosList
+    , cbxGetEmpleadosCombo
     , getEmpleadoByIdUser
     , insertUpdateEmpleado
     , getBajaImpacto
@@ -19,6 +20,12 @@ const {
 const router = Router();
 
 router.post('/getEmpleadosList', getEmpleadosList );
+
+// Combo de empleados (analisis/046): búsqueda por palabras, paginado.
+router.post('/cbxGetEmpleadosCombo', [
+    check('aExcluir', 'aExcluir debe ser una lista').optional().isArray(),
+    validarCampos
+], cbxGetEmpleadosCombo );
 
 router.post('/getEmpleadoByIdUser',[
     check('idUser','El usuario es obligatorio').not().isEmpty(),

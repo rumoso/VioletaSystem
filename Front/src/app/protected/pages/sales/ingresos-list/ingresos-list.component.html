@@ -55,14 +55,21 @@
       </button>
       <div class="igl-divider-v"></div>
       <span class="igl-count-badge">{{ pagination.length | number }} {{ pagination.length === 1 ? 'ingreso' : 'ingresos' }}</span>
+      <div class="vl-spacer"></div>
+      <div class="vl-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+      </div>
     </div>
 
   </div>
 
   <!-- ═══════════════ TABLA ═══════════════ -->
-  <div class="igl-card igl-content">
+  <div class="igl-card igl-content" [class.vl-con-tarjetas]="oVista.bTarjetas">
 
-    <div class="igl-table-wrapper">
+    <div class="igl-table-wrapper vl-vista-lista">
       <table class="igl-table">
         <thead>
           <tr>
@@ -111,6 +118,34 @@
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Tarjetas -->
+    <div class="vl-vista-tarjetas">
+      <div class="vl-tarjeta" *ngFor="let item of oData">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo">{{ item.description }}</span>
+          <span class="igl-folio">#{{ item.idIngreso }}</span>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt>Monto</dt><dd><span class="igl-amount">{{ item.amount | currency }}</span></dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">{{ item.createDateDate }} {{ item.createDateHours }}</span>
+          <div class="igl-actions">
+            <mat-icon class="igl-action-icon igl-action-icon--print"
+              *ngIf="selectPrinter.idPrinter > 0"
+              matTooltip="Reimprimir el ingreso"
+              (click)="fn_btnRePrinter(item.idIngreso)">
+              print
+            </mat-icon>
+          </div>
+        </div>
+      </div>
+      <div class="vl-empty igl-tarjetas-vacio" *ngIf="!oData || oData.length === 0">
+        <mat-icon>attach_money</mat-icon>
+        <span>No hay ingresos con estos filtros</span>
+      </div>
     </div>
 
     <div class="igl-pagination">

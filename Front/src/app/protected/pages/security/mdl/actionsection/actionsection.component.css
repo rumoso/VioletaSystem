@@ -1,0 +1,7 @@
+/* ACS — Modal de secciones de acciones (diseño vm-*) */
+.acs-botones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+}

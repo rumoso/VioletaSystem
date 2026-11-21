@@ -1,0 +1,22 @@
+/* Resumen por sucursal (faltantes / sobrantes) */
+.pil-resumen { margin-bottom: 12px; }
+.pil-resumen:last-child { margin-bottom: 0; }
+.pil-resumen .vl-card { box-shadow: none; border: 1px solid #ececec; }
+
+/* Estatus: icono + nombre */
+.pil-estatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.pil-estatus .material-icons { font-size: 20px; }
+
+/* Folio con icono de resultado */
+.pil-folio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.pil-folio mat-icon { font-size: 20px; width: 20px; height: 20px; }

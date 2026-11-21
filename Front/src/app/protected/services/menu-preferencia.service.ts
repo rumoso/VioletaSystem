@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { Subject } from 'rxjs';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { UsersService } from './users.service';
 
@@ -19,6 +20,10 @@ export class MenuPreferenciaService {
 
   sModo: string = 'tradicional';
   bAvisoVisto: boolean = false;
+
+  // Avisa cada cambio de modo: se elige en el modal "Mi cuenta" y el
+  // dashboard, si está abierto detrás, se acomoda al momento.
+  readonly modo$ = new Subject<string>();
 
   private _pCarga: Promise<void> | null = null;
   private _sLlaveSesion: string = '';
@@ -68,6 +73,7 @@ export class MenuPreferenciaService {
   fn_guardarModo( idUser: number, sModo: string ): void {
 
     this.sModo = sModo === 'secciones' ? 'secciones' : 'tradicional';
+    this.modo$.next( this.sModo );
 
     this.usersServ.CInsertUpdateUserPreferences({
       idUser: idUser

@@ -37,9 +37,14 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxCustomer="matAutocomplete"
-          (optionSelected)="cbxCustomers_SelectedOption( $event )">
+          (optionSelected)="cbxCustomers_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxCustomers.fn_cargarMas()" (paginaVisible)="oCbxCustomers.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxCustomers" [value]="item">{{ item.name }}</mat-option>
           <mat-option value="" *ngIf="parametersForm.customerResp.length > 0">{{ parametersForm.customerResp }}</mat-option>
+          <mat-option *ngIf="oCbxCustomers.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxCustomers.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxCustomers.sConteo }}</span>
+          </mat-option>
         </mat-autocomplete>
       </div>
 
@@ -115,9 +120,14 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxTecnico="matAutocomplete"
-          (optionSelected)="cbxTecnicos_SelectedOption( $event )">
+          (optionSelected)="cbxTecnicos_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxTecnicos.fn_cargarMas()" (paginaVisible)="oCbxTecnicos.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxTecnicos" [value]="item">{{ item.nombre }}</mat-option>
           <mat-option value="" *ngIf="cbxTecnicos.length == 0 && parametersForm.tecnicoDesc">No se encontró nada...</mat-option>
+          <mat-option *ngIf="oCbxTecnicos.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxTecnicos.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxTecnicos.sConteo }}</span>
+          </mat-option>
         </mat-autocomplete>
       </div>
 
@@ -183,6 +193,12 @@
         <mat-icon>shopping_cart</mat-icon>
         IR A VENTAS
       </button>
+      <div class="vl-vista tll-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+      </div>
     </div>
 
     <div class="tll-filters-btns tll-filters-btns--secondary">
@@ -211,51 +227,24 @@
         Aprobar Entregados ({{ fn_firmasCountByStatus(5) }})
       </button>
 
-      <div class="tll-divider-v"
-        *ngIf="(fn_firmasCountByStatus(3) > 0 || fn_firmasCountByStatus(4) > 0 || fn_firmasCountByStatus(5) > 0)
-               && (selectPrinter.idPrinter == 0 || selectCajas.idCaja == 0)"></div>
-
-      <button mat-stroked-button
-        class="tll-btn-secondary"
-        (click)="fn_ShowSelectPrint()"
-        *ngIf="selectPrinter.idPrinter == 0">
-        <mat-icon>print</mat-icon>
-        Seleccionar impresora
+      <!-- Caja e impresora se eligen en "Mi cuenta": aquí solo se avisa
+           lo que falta, y el aviso abre esa tarjeta. -->
+      <button mat-stroked-button type="button"
+        class="tll-btn-secondary vio-aviso-caja"
+        *ngIf="sAvisoCajaImpresora"
+        matTooltip="Se elige en Mi cuenta"
+        (click)="fn_abrirMiCuentaCaja()">
+        <mat-icon>warning_amber</mat-icon>
+        {{ sAvisoCajaImpresora }}
       </button>
-      <button mat-stroked-button
-        class="tll-btn-secondary"
-        (click)="fn_ShowSelectCaja()"
-        *ngIf="selectCajas.idCaja == 0">
-        <mat-icon>local_atm</mat-icon>
-        Seleccionar caja
-      </button>
-
-      <div class="tll-context-chips">
-        <span *ngIf="selectPrinter.idPrinter > 0"
-          class="tll-context-chip tll-context-chip--print"
-          matTooltip="Cerrar impresora"
-          (click)="fn_btnCerrarPrinter()">
-          <img width="22" src="assets/img/icons/printIco.gif" class="tll-context-chip-icon" alt="">
-          <span class="tll-context-chip-text">{{ selectPrinter.printerName }}</span>
-          <mat-icon class="tll-context-chip-close">close</mat-icon>
-        </span>
-        <span *ngIf="selectCajas.idCaja > 0"
-          class="tll-context-chip tll-context-chip--caja"
-          matTooltip="Cerrar caja"
-          (click)="fn_btnCerrarCaja()">
-          <img width="22" src="assets/img/icons/cajaRegistradora.gif" class="tll-context-chip-icon" alt="">
-          <span class="tll-context-chip-text">{{ selectCajas.cajaDesc }}</span>
-          <mat-icon class="tll-context-chip-close">close</mat-icon>
-        </span>
-      </div>
     </div>
 
   </div>
 
   <!-- ═══════════════ TABLA ═══════════════ -->
-  <div class="tll-card tll-content">
+  <div class="tll-card tll-content" [class.vl-con-tarjetas]="oVista.bTarjetas">
 
-    <div class="tll-table-wrapper">
+    <div class="tll-table-wrapper vl-vista-lista">
       <table class="tll-table">
         <thead>
           <tr>
@@ -276,37 +265,12 @@
           <tr *ngFor="let item of saleslist; let i = index" class="tll-tr">
 
             <td class="tll-td tll-td--center">
-              <mat-checkbox
-                *ngIf="fn_canFirmarItem(item)"
-                [checked]="fn_isFirmaSeleccionado(item)"
-                (change)="fn_toggleFirmaSeleccion(item)"
-                matTooltip="Seleccionar para aprobar"
-                class="tll-check">
-              </mat-checkbox>
+              <ng-container *ngTemplateOutlet="tplTllCheck; context: { $implicit: item }"></ng-container>
             </td>
 
             <td class="tll-td tll-td--center tll-td--actions">
               <div class="tll-actions">
-
-                <mat-icon class="tll-action-icon tll-action-icon--view"
-                  matTooltip="Consultar"
-                  (click)="fn_ShowSale( item.idTaller )">
-                  remove_red_eye
-                </mat-icon>
-
-                <mat-icon *ngIf="item.pendingAmount < 1 && item.abonado > 0"
-                  class="tll-action-icon tll-action-icon--paid"
-                  matTooltip="Pagado">
-                  check_circle
-                </mat-icon>
-
-                <mat-icon *ngIf="item.active && ( item.idSaleType == 5 ? fn_puedeEliminarOCancelarTaller() : hasPermissionAction('ventas_Cancelar') )"
-                  class="tll-action-icon tll-action-icon--delete"
-                  matTooltip="Cancelar"
-                  (click)="fn_disabledSale( item )">
-                  delete_outline
-                </mat-icon>
-
+                <ng-container *ngTemplateOutlet="tplTllAcciones; context: { $implicit: item }"></ng-container>
               </div>
             </td>
 
@@ -318,46 +282,7 @@
 
             <td class="tll-td tll-td--left">
               <div class="tll-status-wrap">
-                <span *ngIf="item.idTallerStatus >= 3 && item.idTallerStatus != 7" class="tll-firma-inline">
-                  <mat-icon *ngIf="item.firmaStatus === null || item.firmaStatus === undefined"
-                    class="tll-firma-icon tll-firma-icon--none"
-                    matTooltip="Sin firma"
-                    (click)="fn_openFirmaHistorial(item)">
-                    pending
-                  </mat-icon>
-                  <mat-icon *ngIf="item.firmaStatus === 0"
-                    class="tll-firma-icon tll-firma-icon--pending"
-                    [matTooltip]="'Firma pendiente - ' + item.firmaDesc"
-                    (click)="fn_openFirmaHistorial(item)">
-                    hourglass_empty
-                  </mat-icon>
-                  <mat-icon *ngIf="item.firmaStatus === 1"
-                    class="tll-firma-icon tll-firma-icon--approved"
-                    [matTooltip]="'Aprobado - ' + item.firmaDesc"
-                    (click)="fn_openFirmaHistorial(item)">
-                    verified
-                  </mat-icon>
-                  <mat-icon *ngIf="item.firmaStatus === 2"
-                    class="tll-firma-icon tll-firma-icon--rejected"
-                    [matTooltip]="'Rechazado - ' + item.firmaDesc"
-                    (click)="fn_openFirmaHistorial(item)">
-                    cancel
-                  </mat-icon>
-                </span>
-                <!-- El estatus 8 (Encargado de taller) lleva color propio
-                     para distinguirlo de un vistazo de los demás pasos. -->
-                <span *ngIf="item.idTallerStatus != 7" class="tll-status-chip"
-                  [ngClass]="{
-                    'tll-status-chip--encargado': item.idTallerStatus == 8,
-                    'tll-status-chip--credito': fn_enCredito( item ),
-                    'tll-status-chip--pagado': item.idTallerStatus == 5 && !fn_enCredito( item )
-                  }">{{ fn_statusDesc( item ) }}</span>
-                <span *ngIf="item.idTallerStatus == 7" class="tll-status-chip tll-status-chip--cancelado"
-                  [matTooltip]="fn_tooltipCancelacion( item )">{{ item.statusName }}</span>
-                <span *ngIf="item.diasVencido > 0" class="tll-status-chip tll-status-chip--vencido"
-                  [matTooltip]="'Fecha prometida de entrega: ' + item.fechaPrometidaDesc">
-                  <mat-icon class="tll-vencido-icon">alarm</mat-icon>{{ fn_textoVencido( item ) }}
-                </span>
+                <ng-container *ngTemplateOutlet="tplTllEstatus; context: { $implicit: item }"></ng-container>
               </div>
             </td>
 
@@ -395,6 +320,43 @@
       </table>
     </div>
 
+    <!-- Tarjetas (analisis/005) -->
+    <div class="vl-vista-tarjetas">
+      <div class="vl-tarjeta" *ngFor="let item of saleslist"
+        [class.vl-tarjeta--danger]="item.idTallerStatus != 7 && item.diasVencido > 0"
+        [class.vl-tarjeta--ok]="item.idTallerStatus == 5"
+        [class.vl-tarjeta--gris]="item.idTallerStatus == 7">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo tll-folio-id">#{{ item.idSale }}</span>
+          <ng-container *ngTemplateOutlet="tplTllCheck; context: { $implicit: item }"></ng-container>
+        </div>
+        <div class="tll-status-wrap tll-tarjeta-estatus">
+          <ng-container *ngTemplateOutlet="tplTllEstatus; context: { $implicit: item }"></ng-container>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt>Cliente</dt><dd>{{ item.customerDesc }}</dd>
+          <dt>Total</dt><dd class="tll-td--amount">{{ item.total | currency }}</dd>
+          <dt>Pagado</dt><dd class="tll-td--amount">{{ item.abonado | currency }}</dd>
+          <dt>Pendiente</dt>
+          <dd class="tll-td--amount" [ngClass]="{ 'tll-td--danger': item.pendingAmount > 0 }">{{ item.pendingAmount | currency }}</dd>
+          <dt>Vendedor</dt><dd>{{ item.sellerDesc }}</dd>
+          <ng-container *ngIf="item.descripcion">
+            <dt>Descripción</dt><dd>{{ item.descripcion }}</dd>
+          </ng-container>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">{{ item.createDateDate }} {{ item.createDateHours }}</span>
+          <div class="tll-actions">
+            <ng-container *ngTemplateOutlet="tplTllAcciones; context: { $implicit: item }"></ng-container>
+          </div>
+        </div>
+      </div>
+      <div class="tll-empty tll-tarjetas-vacio" *ngIf="saleslist.length === 0">
+        <mat-icon>inbox</mat-icon>
+        <span>No hay registros que mostrar</span>
+      </div>
+    </div>
+
     <div class="tll-pagination">
       <app-pagination *ngIf="saleslist" [IPagination]="pagination"
         (OPagination)="changePagination($event)">
@@ -404,5 +366,85 @@
   </div>
 
 </div>
+
+<!-- Partes del renglón que se repiten en la tabla y en las tarjetas -->
+<ng-template #tplTllCheck let-item>
+  <mat-checkbox
+    *ngIf="fn_canFirmarItem(item)"
+    [checked]="fn_isFirmaSeleccionado(item)"
+    (change)="fn_toggleFirmaSeleccion(item)"
+    matTooltip="Seleccionar para aprobar"
+    class="tll-check">
+  </mat-checkbox>
+</ng-template>
+
+<ng-template #tplTllAcciones let-item>
+
+  <mat-icon class="tll-action-icon tll-action-icon--view"
+    matTooltip="Consultar"
+    (click)="fn_ShowSale( item.idTaller )">
+    remove_red_eye
+  </mat-icon>
+
+  <mat-icon *ngIf="item.pendingAmount < 1 && item.abonado > 0"
+    class="tll-action-icon tll-action-icon--paid"
+    matTooltip="Pagado">
+    check_circle
+  </mat-icon>
+
+  <mat-icon *ngIf="item.active && ( item.idSaleType == 5 ? fn_puedeEliminarOCancelarTaller() : hasPermissionAction('ventas_Cancelar') )"
+    class="tll-action-icon tll-action-icon--delete"
+    matTooltip="Cancelar"
+    (click)="fn_disabledSale( item )">
+    delete_outline
+  </mat-icon>
+</ng-template>
+
+<ng-template #tplTllEstatus let-item>
+  <span *ngIf="item.idTallerStatus >= 3 && item.idTallerStatus != 7" class="tll-firma-inline">
+    <mat-icon *ngIf="item.firmaStatus === null || item.firmaStatus === undefined"
+      class="tll-firma-icon tll-firma-icon--none"
+      matTooltip="Sin firma"
+      (click)="fn_openFirmaHistorial(item)">
+      pending
+    </mat-icon>
+    <mat-icon *ngIf="item.firmaStatus === 0"
+      class="tll-firma-icon tll-firma-icon--pending"
+      [matTooltip]="'Firma pendiente - ' + item.firmaDesc"
+      (click)="fn_openFirmaHistorial(item)">
+      hourglass_empty
+    </mat-icon>
+    <mat-icon *ngIf="item.firmaStatus === 1"
+      class="tll-firma-icon tll-firma-icon--approved"
+      [matTooltip]="'Aprobado - ' + item.firmaDesc"
+      (click)="fn_openFirmaHistorial(item)">
+      verified
+    </mat-icon>
+    <mat-icon *ngIf="item.firmaStatus === 2"
+      class="tll-firma-icon tll-firma-icon--rejected"
+      [matTooltip]="'Rechazado - ' + item.firmaDesc"
+      (click)="fn_openFirmaHistorial(item)">
+      cancel
+    </mat-icon>
+  </span>
+  <!-- El estatus 8 (Encargado de taller) lleva color propio
+       para distinguirlo de un vistazo de los demás pasos. -->
+  <span *ngIf="item.idTallerStatus != 7" class="tll-status-chip"
+    [ngClass]="{
+      'tll-status-chip--encargado': item.idTallerStatus == 8,
+      'tll-status-chip--credito': fn_enCredito( item ),
+      'tll-status-chip--pagado': item.idTallerStatus == 5 && !fn_enCredito( item )
+    }">{{ fn_statusDesc( item ) }}</span>
+  <span *ngIf="item.idTallerStatus == 7" class="tll-status-chip tll-status-chip--cancelado"
+    [matTooltip]="fn_tooltipCancelacion( item )">{{ item.statusName }}</span>
+  <span *ngIf="item.diasVencido > 0" class="tll-status-chip tll-status-chip--vencido"
+    [matTooltip]="'Fecha prometida de entrega: ' + item.fechaPrometidaDesc">
+    <mat-icon class="tll-vencido-icon">alarm</mat-icon>{{ fn_textoVencido( item ) }}
+  </span>
+  <span *ngIf="item.bVenceHoy == 1" class="tll-status-chip tll-status-chip--vencido tll-status-chip--vence-hoy"
+    matTooltip="La fecha prometida de entrega es hoy">
+    <mat-icon class="tll-vencido-icon">schedule</mat-icon>Vence hoy
+  </span>
+</ng-template>
 
 <app-spinner [hidden]="!bShowSpinner"></app-spinner>

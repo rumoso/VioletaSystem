@@ -10,13 +10,16 @@ import { UsersService } from 'src/app/protected/services/users.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { environment } from 'src/environments/environment';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 @Component({
   selector: 'app-ingresos-list',
   templateUrl: './ingresos-list.component.html',
-  styleUrls: ['./ingresos-list.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './ingresos-list.component.css']
 })
 export class IngresosListComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'ingresosList' );
 
 // #region VARIABLES
 

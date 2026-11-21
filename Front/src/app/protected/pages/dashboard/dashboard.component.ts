@@ -26,6 +26,7 @@ export class DashboardComponent implements OnDestroy {
 
   private _sSeccionParam: string = '';
   private _subQuery?: Subscription;
+  private _subModo?: Subscription;
 
   constructor(
     private servicesGServ: ServicesGService
@@ -47,6 +48,9 @@ export class DashboardComponent implements OnDestroy {
       this.fn_resolverSeccion();
     });
 
+    // El modo se cambia en el modal "Mi cuenta" (nombre de usuario).
+    this._subModo = this.menuPrefServ.modo$.subscribe( () => this.fn_aplicarModo() );
+
     this.getMenuByPermissions( this.idUserLogON );
 
     await this.menuPrefServ.fn_cargar( this.idUserLogON );
@@ -61,6 +65,7 @@ export class DashboardComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     this._subQuery?.unsubscribe();
+    this._subModo?.unsubscribe();
   }
 
   changeRoute( route: string ): void {
@@ -79,12 +84,6 @@ export class DashboardComponent implements OnDestroy {
       }
     })
 
-  }
-
-  fn_cambiarModo( sModo: string ): void {
-    if( sModo === this.sModo ) return;
-    this.menuPrefServ.fn_guardarModo( this.idUserLogON, sModo );
-    this.fn_aplicarModo();
   }
 
   fn_abrirSeccion( idMenu: number ): void {
@@ -110,7 +109,6 @@ export class DashboardComponent implements OnDestroy {
         this.menuPrefServ.fn_marcarAvisoVisto( this.idUserLogON );
         if( sModo === 'tradicional' || sModo === 'secciones' ){
           this.menuPrefServ.fn_guardarModo( this.idUserLogON, sModo );
-          this.fn_aplicarModo();
         }
       }
     });

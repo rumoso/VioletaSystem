@@ -1,124 +1,189 @@
-<div class="divMain" style="padding: 30px;padding-top: 60px;">
+<div class="vl-page">
 
-    <div class="row top20px">
+  <!-- ═══════════════ FILTROS ═══════════════ -->
+  <div class="vl-card vl-filtros">
 
-        <div class="col-md-12">
-
-            <h1>Siempre se tomará el último Tipo de Cambio cargado</h1>
-
-        </div>
-
+    <div class="fx-aviso">
+      <mat-icon>info_outline</mat-icon>
+      Siempre se tomará el último Tipo de Cambio cargado
     </div>
 
-    <div class="row">
-        <div class="col-md-12">
-            <div style="float: left;">
-                <button mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-                [disabled]="!hasChanges"
-                (click)="fn_saveFxRateChanges()">Guardar Cambios</button>
-
-                <button mat-raised-button
-                color="accent"
-                type="button"
-                (click)="fn_openAddReferenceModal()">Agregar Referencia</button>
-            </div>
+    <div class="vl-filtros-row">
+      <div class="vl-field fx-filtro">
+        <label class="vl-label">Filtrar por referencia</label>
+        <div class="vl-wrap">
+          <mat-icon class="vl-prefix-icon">search</mat-icon>
+          <input type="text"
+            class="vl-input vl-input--prefix"
+            placeholder="Ingresa el nombre de la referencia"
+            [(ngModel)]="filterText">
+          <mat-icon *ngIf="filterText"
+            class="vl-clear"
+            aria-label="Limpiar filtro"
+            (click)="$event.stopPropagation(); filterText = ''">close</mat-icon>
         </div>
+      </div>
     </div>
 
-    <div class="row top10px">
-        <div class="col-md-12">
-            <mat-form-field class="filter-field" appearance="outline">
-                <mat-label>Filtrar por referencia</mat-label>
-                <input matInput
-                    [(ngModel)]="filterText"
-                    placeholder="Ingresa el nombre de la referencia"
-                    type="text">
-                <button matSuffix mat-icon-button *ngIf="filterText" (click)="filterText = ''" aria-label="Limpiar filtro">
-                    <mat-icon>close</mat-icon>
-                </button>
-            </mat-form-field>
-        </div>
+    <div class="vl-botones">
+      <button mat-flat-button
+        class="vl-btn-primary"
+        type="submit"
+        [disabled]="!hasChanges"
+        (click)="fn_saveFxRateChanges()">
+        <mat-icon>save</mat-icon>
+        Guardar Cambios</button>
+
+      <button mat-stroked-button
+        class="vl-btn-secondary"
+        type="button"
+        (click)="fn_openAddReferenceModal()">
+        <mat-icon>add</mat-icon>
+        Agregar Referencia</button>
+
+      <div class="vl-divider-v"></div>
+      <span class="vl-count-badge">{{ fn_getFilteredData().length | number }} referencias</span>
     </div>
 
-    <div class="row">
-        <div class="col-md-12">
-            <div class="table-responsive">
-                <table class="table table-hover">
-                    <thead>
-                        <th class="textAlingCenter">Acciones</th>
-                        <th class="textAlingLeft">Referencia</th>
-                        <th class="textAlingRight">Costo</th>
-                        <th class="textAlingRight">% Utilidad</th>
-                        <th class="textAlingRight">Venta</th>
-                        <th class="textAlingCenter">Última Fecha de Modificación</th>
-                    </thead>
+  </div>
 
-                    <tbody>
-                        <tr *ngFor="let item of fn_getFilteredData(); let i = index">
+  <!-- ═══════════════ LISTA ═══════════════ -->
+  <div class="vl-card" [class.vl-con-tarjetas]="oVista.bTarjetas">
 
-                            <td class="textAlingCenter">
-                                <div class="action-buttons">
-                                    <mat-icon class="grid-action-icon grid-action-icon--primary" (click)="fn_editReference(item)" matTooltip="Editar referencia">edit</mat-icon>
-                                    <mat-icon class="grid-action-icon grid-action-icon--warn" *ngIf="fn_canEditOrDelete(item)" (click)="fn_deleteReference(item.idFxRateType, item.referencia)" matTooltip="Eliminar referencia">delete</mat-icon>
-                                </div>
-                            </td>
-
-                            <td class="textAlingLeft">{{ item.referencia }}</td>
-                            <td class="textAlingRight">
-                                <input class="table-input"
-                                    type="number"
-                                    step="0.01"
-                                    #costInput
-                                    [(ngModel)]="item.fxRateCost"
-                                    (ngModelChange)="fn_detectChanges()"
-                                    (keydown.enter)="fn_moveFocusToUtility(i, $event)"
-                                    placeholder="0.00">
-                            </td>
-                            <td class="textAlingRight">
-                                <input class="table-input"
-                                    type="number"
-                                    step="0.01"
-                                    #utilityInput
-                                    [(ngModel)]="item.porcentUtility"
-                                    (ngModelChange)="fn_detectChanges()"
-                                    (keydown.enter)="fn_moveFocusToVenta(i, $event)"
-                                    placeholder="0.00">
-                            </td>
-                            <td class="textAlingRight">
-                                <input class="table-input"
-                                    type="number"
-                                    step="0.01"
-                                    #ventaInput
-                                    [(ngModel)]="item.fxRate"
-                                    (ngModelChange)="fn_detectChanges()"
-                                    (keydown.enter)="fn_moveFocusToNextCosto(i, $event)"
-                                    placeholder="0.00">
-                            </td>
-                            <td class="textAlingCenter">
-
-                                <div class="row">
-                                    <div class="col-md-12">
-                                        <mat-icon style="margin-top: -5px;" matPrefix class="my-icon">calendar_today</mat-icon>
-                                        <label style="margin-left: 10px;">{{ item.createDate ? (item.createDate | date:'dd-MM-yyyy h:mm:ss a') : '-' }}</label>
-                                    </div>
-                                </div>
-
-                            </td>
-
-                        </tr>
-
-                    </tbody>
-
-                </table>
-            </div>
-
-        </div>
-
+    <div class="vl-botones vl-botones--solo">
+      <div class="vl-spacer"></div>
+      <div class="vl-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+      </div>
     </div>
+
+    <div class="vl-empty" *ngIf="fn_getFilteredData().length === 0 && !bShowSpinner">
+      <mat-icon>currency_exchange</mat-icon>
+      <span>No hay referencias con este filtro</span>
+    </div>
+
+    <!-- Lista -->
+    <div class="vl-vista-lista vl-table-wrapper">
+      <table class="vl-table fx-table">
+        <thead>
+          <tr>
+            <th class="vl-center">Acciones</th>
+            <th>Referencia</th>
+            <th class="vl-right">Costo</th>
+            <th class="vl-right">% Utilidad</th>
+            <th class="vl-right">Venta</th>
+            <th class="vl-center">Última Fecha de Modificación</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <tr *ngFor="let item of fn_getFilteredData(); let i = index">
+
+            <td class="vl-center">
+              <ng-container *ngTemplateOutlet="tplAcciones; context: { $implicit: item }"></ng-container>
+            </td>
+
+            <td class="fx-referencia">{{ item.referencia }}</td>
+            <td class="vl-right">
+              <input class="table-input"
+                type="number"
+                step="0.01"
+                #costInput
+                [(ngModel)]="item.fxRateCost"
+                (ngModelChange)="fn_detectChanges()"
+                (keydown.enter)="fn_moveFocusToUtility(i, $event)"
+                placeholder="0.00">
+            </td>
+            <td class="vl-right">
+              <input class="table-input"
+                type="number"
+                step="0.01"
+                #utilityInput
+                [(ngModel)]="item.porcentUtility"
+                (ngModelChange)="fn_detectChanges()"
+                (keydown.enter)="fn_moveFocusToVenta(i, $event)"
+                placeholder="0.00">
+            </td>
+            <td class="vl-right">
+              <input class="table-input"
+                type="number"
+                step="0.01"
+                #ventaInput
+                [(ngModel)]="item.fxRate"
+                (ngModelChange)="fn_detectChanges()"
+                (keydown.enter)="fn_moveFocusToNextCosto(i, $event)"
+                placeholder="0.00">
+            </td>
+            <td class="vl-center vl-nowrap">
+              <span class="vl-code">
+                <mat-icon>calendar_today</mat-icon>
+                {{ item.createDate ? (item.createDate | date:'dd-MM-yyyy h:mm:ss a') : '-' }}
+              </span>
+            </td>
+
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Tarjetas (los inputs no llevan #ref para no alterar el orden de foco de la tabla) -->
+    <div class="vl-vista-tarjetas">
+      <div class="vl-tarjeta" *ngFor="let item of fn_getFilteredData(); let i = index"
+        [class.vl-tarjeta--warn]="fn_canEditOrDelete(item)">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo">{{ item.referencia }}</span>
+        </div>
+        <dl class="vl-tarjeta-datos fx-tarjeta-datos">
+          <dt>Costo</dt>
+          <dd>
+            <input class="table-input"
+              type="number"
+              step="0.01"
+              [(ngModel)]="item.fxRateCost"
+              (ngModelChange)="fn_detectChanges()"
+              (keydown.enter)="fn_moveFocusToUtility(i, $event)"
+              placeholder="0.00">
+          </dd>
+          <dt>% Utilidad</dt>
+          <dd>
+            <input class="table-input"
+              type="number"
+              step="0.01"
+              [(ngModel)]="item.porcentUtility"
+              (ngModelChange)="fn_detectChanges()"
+              (keydown.enter)="fn_moveFocusToVenta(i, $event)"
+              placeholder="0.00">
+          </dd>
+          <dt>Venta</dt>
+          <dd>
+            <input class="table-input"
+              type="number"
+              step="0.01"
+              [(ngModel)]="item.fxRate"
+              (ngModelChange)="fn_detectChanges()"
+              (keydown.enter)="fn_moveFocusToNextCosto(i, $event)"
+              placeholder="0.00">
+          </dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">{{ item.createDate ? (item.createDate | date:'dd-MM-yyyy h:mm:ss a') : '-' }}</span>
+          <ng-container *ngTemplateOutlet="tplAcciones; context: { $implicit: item }"></ng-container>
+        </div>
+      </div>
+    </div>
+
+  </div>
 
 </div>
+
+<ng-template #tplAcciones let-item>
+  <div class="vl-acciones">
+    <mat-icon class="vl-accion vl-accion--editar" (click)="fn_editReference(item)" matTooltip="Editar referencia">edit</mat-icon>
+    <mat-icon class="vl-accion vl-accion--borrar" *ngIf="fn_canEditOrDelete(item)" (click)="fn_deleteReference(item.idFxRateType, item.referencia)" matTooltip="Eliminar referencia">delete</mat-icon>
+  </div>
+</ng-template>
 
 <app-spinner [hidden]="!bShowSpinner"></app-spinner>

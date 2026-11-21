@@ -11,7 +11,7 @@ import { ActionComponent } from '../action/action.component';
 @Component({
   selector: 'app-actionsection',
   templateUrl: './actionsection.component.html',
-  styleUrls: ['./actionsection.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './actionsection.component.css']
 })
 export class ActionsectionComponent {
 

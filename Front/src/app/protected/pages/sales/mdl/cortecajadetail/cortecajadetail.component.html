@@ -1,486 +1,407 @@
-<div style="padding: 10px;">
+<div class="vm-modal">
 
-  <button mat-icon-button
-          style="position: absolute; top: 10px; right: 10px;"
-          (click)="fn_CerrarMDL(0)">
+  <!-- Encabezado -->
+  <div class="vm-header" mat-dialog-title>
+    <div class="vm-header-texto">
+      <span class="vm-titulo"><mat-icon>point_of_sale</mat-icon>Hecho por: {{ preCorteCaja.createUserName }}</span>
+      <span class="vm-subtitulo">Detalle del corte de caja</span>
+    </div>
+    <button mat-icon-button type="button" (click)="fn_CerrarMDL(0)">
       <mat-icon>close</mat-icon>
-  </button>
-
-  <div class="row">
-
-      <div class="col-md-12">
-
-          <h1>Hecho por: {{ preCorteCaja.createUserName }}</h1>
-
-      </div>
-
+    </button>
   </div>
 
-  <div class="row">
+  <mat-dialog-content class="vm-content">
 
-    <div class="col-md-7">
+    <div class="ccd-layout">
 
-      <div class="row top10px">
-        <div class="col-md-12" style="text-align: center;">
-            <mat-form-field class="">
-            <mat-label>Fecha de corte:</mat-label>
-            <input class="textAlingCenter" matInput [matDatepicker]="picker" placeholder="Seleccione una fecha" [(ngModel)]="selectedDate" readonly>
-            <mat-datepicker-toggle matSuffix [for]="picker" disabled></mat-datepicker-toggle>
-            <mat-datepicker #picker></mat-datepicker>
+      <!-- Columna izquierda: cifras del corte -->
+      <div class="ccd-col">
+
+        <div class="vm-grid">
+          <div class="vl-field ccd-fecha">
+            <label class="vl-label">Fecha de corte:</label>
+            <mat-form-field class="vl-mff">
+              <input class="textAlingCenter" matInput [matDatepicker]="picker" placeholder="Seleccione una fecha" [(ngModel)]="selectedDate" readonly>
+              <mat-datepicker-toggle matSuffix [for]="picker" disabled></mat-datepicker-toggle>
+              <mat-datepicker #picker></mat-datepicker>
             </mat-form-field>
-        </div>
-      </div>
-
-      <div class="row top10px">
-          <div class="col-md-12">
-              <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-                  INGRESOS SEGÚN REGISTROS
-              </div>
           </div>
-      </div>
-
-      <div class="row top10px">
-
-        <div class="col-md-4">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>VENTA</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                [(ngModel)]="preCorteCaja.sales"
-                readonly>
-            </mat-form-field>
         </div>
 
-        <div class="col-md-4">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>TALLER</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                [(ngModel)]="preCorteCaja.tallerSales"
-                readonly>
-            </mat-form-field>
-        </div>
+        <!-- Ingresos según registros -->
+        <div class="vm-seccion">
+          <div class="vm-seccion-titulo"><mat-icon>receipt_long</mat-icon>INGRESOS SEGÚN REGISTROS</div>
+          <div class="vm-seccion-cuerpo">
+            <div class="ccd-grid-3">
 
-        <div class="col-md-4">
-          <mat-form-field fxLayout.xs="column" class="with100">
-              <mat-label>INGRESO TOTAL</mat-label>
-              <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-              <input
-              matInput
-              class="textAlingRight"
-              [(ngModel)]="preCorteCaja.ingresoTotal"
-              readonly>
-          </mat-form-field>
-        </div>
-
-      </div>
-
-      <div class="row top10px">
-
-        <div class="col-md-4">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>EGRESOS</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                [(ngModel)]="preCorteCaja.egresos"
-                readonly>
-            </mat-form-field>
-        </div>
-
-        <div class="col-md-4">
-          <mat-form-field fxLayout.xs="column" class="with100">
-              <mat-label>INGRESOS MANUALES</mat-label>
-              <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-              <input
-              matInput
-              class="textAlingRight"
-              [(ngModel)]="preCorteCaja.ingresosManuales"
-              readonly>
-          </mat-form-field>
-        </div>
-
-        <div class="col-md-4">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>INGRESO REAL</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                [(ngModel)]="preCorteCaja.ingresoReal"
-                readonly>
-            </mat-form-field>
-        </div>
-
-      </div>
-
-      <div class="row">
-          <div class="col-md-6">
-              <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-                  DESGLOSE SISTEMA
-              </div>
-          </div>
-          <div class="col-md-6">
-              <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-                  EXISTENCIA EN CAJA
-              </div>
-          </div>
-      </div>
-
-      <div class="row top10px">
-
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>PESOS</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">VENTA</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right"
+                  [(ngModel)]="preCorteCaja.sales"
+                  readonly>
+                </div>
+              </div>
+
+              <div class="vl-field">
+                <label class="vl-label">TALLER</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                  <input
+                  class="vl-input vl-input--prefix vl-input--right"
+                  [(ngModel)]="preCorteCaja.tallerSales"
+                  readonly>
+                </div>
+              </div>
+
+              <div class="vl-field">
+                <label class="vl-label">INGRESO TOTAL</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                  <input
+                  class="vl-input vl-input--prefix vl-input--right"
+                  [(ngModel)]="preCorteCaja.ingresoTotal"
+                  readonly>
+                </div>
+              </div>
+
+              <div class="vl-field">
+                <label class="vl-label">EGRESOS</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                  <input
+                  class="vl-input vl-input--prefix vl-input--right"
+                  [(ngModel)]="preCorteCaja.egresos"
+                  readonly>
+                </div>
+              </div>
+
+              <div class="vl-field">
+                <label class="vl-label">INGRESOS MANUALES</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                  <input
+                  class="vl-input vl-input--prefix vl-input--right"
+                  [(ngModel)]="preCorteCaja.ingresosManuales"
+                  readonly>
+                </div>
+              </div>
+
+              <div class="vl-field">
+                <label class="vl-label">INGRESO REAL</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                  <input
+                  class="vl-input vl-input--prefix vl-input--right"
+                  [(ngModel)]="preCorteCaja.ingresoReal"
+                  readonly>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <!-- Desglose sistema vs existencia en caja -->
+        <div class="vm-seccion">
+          <div class="vm-seccion-titulo ccd-titulo-doble">
+            <span class="ccd-titulo-col"><mat-icon>dns</mat-icon>DESGLOSE SISTEMA</span>
+            <span class="ccd-titulo-col"><mat-icon>inventory_2</mat-icon>EXISTENCIA EN CAJA</span>
+          </div>
+          <div class="vm-seccion-cuerpo">
+            <div class="ccd-grid-2">
+
+              <div class="vl-field">
+                <label class="vl-label">PESOS</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                  <input
+                  class="vl-input vl-input--prefix vl-input--right"
                   [(ngModel)]="preCorteCaja.pesos"
                   readonly>
-              </mat-form-field>
-          </div>
+                </div>
+              </div>
 
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>PESOS</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">PESOS</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input #tbxPesosCaja
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right"
                   type="number"
                   [(ngModel)]="preCorteCaja.pesosCaja"
                   readonly>
-              </mat-form-field>
-          </div>
+                </div>
+              </div>
 
-      </div>
-
-      <div class="row top10px">
-
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>DÓLARES ( {{ preCorteCaja.dolares | currency }} - TC:{{ preCorteCaja.fxRate | currency }}  )</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">DÓLARES ( {{ preCorteCaja.dolares | currency }} - TC:{{ preCorteCaja.fxRate | currency }}  )</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right"
                   type="number"
                   [(ngModel)]="preCorteCaja.dolaresMNX"
                   readonly>
-              </mat-form-field>
-          </div>
+                </div>
+              </div>
 
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>DÓLARES ( TC:{{ preCorteCaja.fxRate | currency }}  )</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">DÓLARES ( TC:{{ preCorteCaja.fxRate | currency }}  )</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input #tbxDolaresCaja
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right"
                   type="number"
                   [(ngModel)]="preCorteCaja.dolaresCaja"
                   readonly>
-              </mat-form-field>
-          </div>
+                </div>
+              </div>
 
-      </div>
-
-      <div class="row top10px">
-
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>VOUCHERS</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">VOUCHERS</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right"
                   type="number"
                   [(ngModel)]="preCorteCaja.vouchers"
                   readonly>
-              </mat-form-field>
-          </div>
+                </div>
+              </div>
 
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>VOUCHERS</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">VOUCHERS</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input #tbxVouchersCaja
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right"
                   type="number"
                   [(ngModel)]="preCorteCaja.vouchersCaja"
                   readonly>
-              </mat-form-field>
-          </div>
+                </div>
+              </div>
 
-      </div>
-
-      <div class="row top10px">
-
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>TRANSFERENCIAS</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">TRANSFERENCIAS</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right"
                   type="number"
                   [(ngModel)]="preCorteCaja.transferencias"
                   readonly>
-              </mat-form-field>
-          </div>
+                </div>
+              </div>
 
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>TRANSFERENCIAS</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">TRANSFERENCIAS</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input #tbxTransferenciasCaja
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right"
                   type="number"
                   [(ngModel)]="preCorteCaja.transferenciasCaja"
                   readonly>
-              </mat-form-field>
-          </div>
+                </div>
+              </div>
 
-      </div>
-
-      <div class="row top10px">
-
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>DINERO ELECTRÓNICO</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">DINERO ELECTRÓNICO</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right"
                   type="number"
                   [(ngModel)]="preCorteCaja.dineroElectronico"
                   readonly>
-              </mat-form-field>
-          </div>
+                </div>
+              </div>
 
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>TOTAL CAJA</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">TOTAL CAJA</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input #tbxTotalCaja
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right"
                   type="number"
                   [(ngModel)]="preCorteCaja.totalCaja"
                   readonly>
-              </mat-form-field>
-          </div>
-
-      </div>
-
-      <div class="row">
-          <div class="col-md-12">
-              <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-                  CONCLUSIÓN
+                </div>
               </div>
+
+            </div>
           </div>
-      </div>
+        </div>
 
-      <div class="row top10px">
+        <!-- Conclusión -->
+        <div class="vm-seccion">
+          <div class="vm-seccion-titulo"><mat-icon>fact_check</mat-icon>CONCLUSIÓN</div>
+          <div class="vm-seccion-cuerpo">
+            <div class="ccd-grid-2">
 
-          <div class="col-md-6">
-          </div>
+              <div></div>
 
-          <div class="col-md-6">
-              <mat-form-field fxLayout.xs="column" class="with100">
-                  <mat-label>DIFERENCIA</mat-label>
-                  <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
+              <div class="vl-field">
+                <label class="vl-label">DIFERENCIA</label>
+                <div class="vl-wrap vl-wrap--disabled">
+                  <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
                   <input #tbxDiferencia
-                  matInput
-                  class="textAlingRight"
+                  class="vl-input vl-input--prefix vl-input--right ccd-diferencia"
                   [(ngModel)]="preCorteCaja.diferencia"
                   readonly>
-              </mat-form-field>
-          </div>
+                </div>
+              </div>
 
-      </div>
-
-      <div class="row">
-
-          <div class="col-md-12">
-              <mat-form-field class="example-full-width with100 top20px">
-                  <mat-label>Comentarios</mat-label>
+              <div class="vl-field vm-full">
+                <label class="vl-label">Comentarios</label>
+                <div class="vl-wrap vl-wrap--area vl-wrap--disabled">
                   <textarea #tbxComentarios
-                  matInput
+                  class="vl-input"
                   cdkTextareaAutosize
                   placeholder="Ingrese un comentario"
                   [(ngModel)]="preCorteCaja.observaciones"
                   readonly></textarea>
-              </mat-form-field>
-          </div>
-
-      </div>
-
-      <div class="row top10px">
-          <div class="col-md-12">
-              <div style="float: left;">
-
-                  <button mat-raised-button
-                  type="button"
-                  class="marginRight10px"
-                  (click)="fn_CerrarMDL(0)">
-                  <mat-icon matPrefix class="my-icon">close</mat-icon>
-                  Cerrar</button>
-
+                </div>
               </div>
+
+            </div>
           </div>
-      </div>
-
-    </div>
-
-    <div class="col-md-5">
-
-      <div class="row top10px">
-        <div class="col-md-12">
-            <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-                EGRESOS
-            </div>
-        </div>
-      </div>
-
-      <div class="row top20px">
-        <div class="col-md-12">
-            <div class="table-responsive">
-                <table class="table table-hover">
-                    <thead>
-                        <th class="textAlingCenter padding-th">Acciones</th>
-                        <th class="textAlingLeft padding-th"># Egreso</th>
-                        <th class="textAlingLeft padding-th">Descripción</th>
-                        <th class="textAlingCenter padding-th">Monto</th>
-                    </thead>
-
-                    <tbody>
-                        <tr *ngFor="let item of egresosList">
-                            <td class="textAlingCenter">
-                                <div style="width: 50px;">
-                                    <span *ngIf="selectPrinter.idPrinter > 0" class="material-icons manitaSobre colorGreen" title="Imprimir"
-                                        (click)="fn_btnRePrinter(item.idEgreso, 'Egreso')">
-                                        print
-                                        </span>
-                                </div>
-                            </td>
-
-                            <td style="text-align: left;">{{ item.idEgreso }}</td>
-
-                            <td style="text-align: left;">{{ item.description }}</td>
-                            <td style="text-align: right;">{{ item.amount | currency }}</td>
-                        </tr>
-
-                    </tbody>
-
-                </table>
-            </div>
-
         </div>
 
       </div>
 
-      <div class="row top10px">
-        <div class="col-md-12">
-            <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-                INGRESOS MANUALES
-            </div>
-        </div>
-      </div>
+      <!-- Columna derecha: movimientos del corte -->
+      <div class="ccd-col">
 
-      <div class="row top20px">
-        <div class="col-md-12">
-            <div class="table-responsive">
-                <table class="table table-hover">
-                    <thead>
-                        <th class="textAlingCenter padding-th">Acciones</th>
-                        <th class="textAlingLeft padding-th"># Ingreso</th>
-                        <th class="textAlingLeft padding-th">Descripción</th>
-                        <th class="textAlingCenter padding-th">Monto</th>
-                    </thead>
+        <!-- Egresos -->
+        <div class="vm-seccion">
+          <div class="vm-seccion-titulo"><mat-icon>trending_down</mat-icon>EGRESOS</div>
+          <div class="vl-table-wrapper">
+            <table class="vl-table">
+              <thead>
+                <tr>
+                  <th class="vl-center">Acciones</th>
+                  <th class="vl-left"># Egreso</th>
+                  <th class="vl-left">Descripción</th>
+                  <th class="vl-right">Monto</th>
+                </tr>
+              </thead>
 
-                    <tbody>
-                        <tr *ngFor="let item of ingresosList">
-                            <td class="textAlingCenter">
-                                <div style="width: 50px;">
-                                    <span *ngIf="selectPrinter.idPrinter > 0" class="material-icons manitaSobre colorGreen" title="Imprimir"
-                                        (click)="fn_btnRePrinter(item.idIngreso, 'Ingreso')">
-                                        print
-                                        </span>
-                                </div>
-                            </td>
+              <tbody>
+                <tr *ngFor="let item of egresosList">
+                  <td class="vl-center">
+                    <div class="vl-acciones ccd-acciones">
+                      <span *ngIf="selectPrinter.idPrinter > 0" class="material-icons vl-accion vl-accion--editar" title="Imprimir"
+                          (click)="fn_btnRePrinter(item.idEgreso, 'Egreso')">
+                          print
+                          </span>
+                    </div>
+                  </td>
 
-                            <td style="text-align: left;">{{ item.idIngreso }}</td>
+                  <td class="vl-left">{{ item.idEgreso }}</td>
 
-                            <td style="text-align: left;">{{ item.description }}</td>
-                            <td style="text-align: right;">{{ item.amount | currency }}</td>
-                        </tr>
+                  <td class="vl-left">{{ item.description }}</td>
+                  <td class="vl-right vl-amount">{{ item.amount | currency }}</td>
+                </tr>
 
-                    </tbody>
+              </tbody>
 
-                </table>
-            </div>
-
+            </table>
+          </div>
         </div>
 
-      </div>
+        <!-- Ingresos manuales -->
+        <div class="vm-seccion">
+          <div class="vm-seccion-titulo"><mat-icon>trending_up</mat-icon>INGRESOS MANUALES</div>
+          <div class="vl-table-wrapper">
+            <table class="vl-table">
+              <thead>
+                <tr>
+                  <th class="vl-center">Acciones</th>
+                  <th class="vl-left"># Ingreso</th>
+                  <th class="vl-left">Descripción</th>
+                  <th class="vl-right">Monto</th>
+                </tr>
+              </thead>
 
-      <div class="row top10px">
-        <div class="col-md-12">
-            <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-                PAGOS CANCELADOS DESPUES DE CORTE
-            </div>
+              <tbody>
+                <tr *ngFor="let item of ingresosList">
+                  <td class="vl-center">
+                    <div class="vl-acciones ccd-acciones">
+                      <span *ngIf="selectPrinter.idPrinter > 0" class="material-icons vl-accion vl-accion--editar" title="Imprimir"
+                          (click)="fn_btnRePrinter(item.idIngreso, 'Ingreso')">
+                          print
+                          </span>
+                    </div>
+                  </td>
+
+                  <td class="vl-left">{{ item.idIngreso }}</td>
+
+                  <td class="vl-left">{{ item.description }}</td>
+                  <td class="vl-right vl-amount">{{ item.amount | currency }}</td>
+                </tr>
+
+              </tbody>
+
+            </table>
+          </div>
         </div>
-      </div>
 
-      <div class="row top20px">
-        <div class="col-md-12">
-            <div class="table-responsive">
-                <table class="table table-hover">
-                    <thead>
-                        <th class="textAlingCenter padding-th">Acciones</th>
-                        <th class="textAlingLeft padding-th"># Pago</th>
-                        <th class="textAlingLeft padding-th"># Venta</th>
-                        <th class="textAlingCenter padding-th">Monto</th>
-                    </thead>
+        <!-- Pagos cancelados después del corte -->
+        <div class="vm-seccion">
+          <div class="vm-seccion-titulo"><mat-icon>money_off</mat-icon>PAGOS CANCELADOS DESPUES DE CORTE</div>
+          <div class="vl-table-wrapper">
+            <table class="vl-table">
+              <thead>
+                <tr>
+                  <th class="vl-center">Acciones</th>
+                  <th class="vl-left"># Pago</th>
+                  <th class="vl-left"># Venta</th>
+                  <th class="vl-right">Monto</th>
+                </tr>
+              </thead>
 
-                    <tbody>
-                        <tr *ngFor="let item of pagosCanList">
-                            <td class="textAlingCenter">
-                                <div style="width: 50px;">
-                                    <span *ngIf="selectPrinter.idPrinter > 0" class="material-icons manitaSobre colorGreen" title="Imprimir"
-                                        (click)="fn_btnRePrinter(item, 'RePayment')">
-                                        print
-                                        </span>
-                                </div>
-                            </td>
+              <tbody>
+                <tr *ngFor="let item of pagosCanList">
+                  <td class="vl-center">
+                    <div class="vl-acciones ccd-acciones">
+                      <span *ngIf="selectPrinter.idPrinter > 0" class="material-icons vl-accion vl-accion--editar" title="Imprimir"
+                          (click)="fn_btnRePrinter(item, 'RePayment')">
+                          print
+                          </span>
+                    </div>
+                  </td>
 
-                            <td style="text-align: left;">{{ item.idPayment }}</td>
-                            <td style="text-align: left;">{{ item.idRelation }}</td>
+                  <td class="vl-left">{{ item.idPayment }}</td>
+                  <td class="vl-left">{{ item.idRelation }}</td>
 
-                            <td style="text-align: right;">{{ item.pago | currency }}</td>
-                        </tr>
+                  <td class="vl-right vl-amount">{{ item.pago | currency }}</td>
+                </tr>
 
-                    </tbody>
+              </tbody>
 
-                </table>
-            </div>
-
+            </table>
+          </div>
         </div>
 
       </div>
 
     </div>
 
-  </div>
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end" class="vm-actions">
+    <button mat-stroked-button
+    type="button"
+    class="vl-btn-secondary"
+    (click)="fn_CerrarMDL(0)">
+    <mat-icon>close</mat-icon>
+    Cerrar</button>
+  </mat-dialog-actions>
 
 </div>
 

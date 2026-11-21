@@ -279,3 +279,6 @@
   .ivl-page { padding: 12px 10px 30px; }
   .ivl-field { max-width: none !important; }
 }
+
+/* Vacío dentro de la vista de tarjetas (ocupa todo el ancho del grid) */
+.ivl-tarjetas-vacio { grid-column: 1 / -1; }

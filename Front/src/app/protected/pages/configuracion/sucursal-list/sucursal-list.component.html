@@ -28,12 +28,19 @@
       Nueva sucursal
     </button>
 
+    <div class="vl-vista">
+      <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+        matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+      <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+        matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+    </div>
+
   </div>
 
   <!-- ═══════════════ TABLA ═══════════════ -->
-  <div class="suc-card">
+  <div class="suc-card" [class.vl-con-tarjetas]="oVista.bTarjetas">
 
-    <div class="suc-table-wrapper">
+    <div class="suc-table-wrapper vl-vista-lista">
       <table class="suc-table">
         <thead>
           <tr>
@@ -49,20 +56,7 @@
           <tr *ngFor="let s of sucursales" class="suc-tr" [class.suc-tr--inactiva]="s.active !== 1">
 
             <td class="suc-td suc-td--center suc-td--acciones">
-              <mat-icon class="suc-accion suc-accion--ver"
-                [matTooltip]="bPuedeEditar ? 'Editar' : 'Consultar'"
-                (click)="fn_abrir(s.idSucursal)">{{ bPuedeEditar ? 'edit' : 'visibility' }}</mat-icon>
-
-              <mat-icon *ngIf="bPuedeEditar && s.active === 1"
-                class="suc-accion suc-accion--baja"
-                [class.suc-accion--bloqueada]="s.idSucursal === idSucursalTerminal"
-                [matTooltip]="s.idSucursal === idSucursalTerminal ? 'Es la sucursal de esta terminal: no se puede desactivar' : 'Desactivar'"
-                (click)="s.idSucursal !== idSucursalTerminal && fn_cambiarEstatus(s)">toggle_on</mat-icon>
-
-              <mat-icon *ngIf="bPuedeEditar && s.active !== 1"
-                class="suc-accion suc-accion--alta"
-                matTooltip="Activar"
-                (click)="fn_cambiarEstatus(s)">toggle_off</mat-icon>
+              <ng-container *ngTemplateOutlet="tplSucAcciones; context: { $implicit: s }"></ng-container>
             </td>
 
             <td class="suc-td">
@@ -106,8 +100,67 @@
       </table>
     </div>
 
+    <!-- Tarjetas (analisis/005) -->
+    <div class="vl-vista-tarjetas">
+      <div class="vl-tarjeta" *ngFor="let s of sucursales"
+        [class.vl-tarjeta--ok]="s.active === 1"
+        [class.vl-tarjeta--gris]="s.active !== 1">
+        <div class="vl-tarjeta-head">
+          <div class="vl-tarjeta-titulo">
+            <div class="suc-nombre">
+              {{ s.name }}
+              <span class="suc-chip-terminal" *ngIf="s.idSucursal === idSucursalTerminal">Esta terminal</span>
+            </div>
+            <div class="suc-descripcion" *ngIf="s.description">{{ s.description }}</div>
+          </div>
+          <span class="suc-estatus" [class.suc-estatus--activa]="s.active === 1">
+            {{ s.active === 1 ? 'Activa' : 'Inactiva' }}
+          </span>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt>Dirección</dt><dd>{{ s.address || '—' }}</dd>
+          <dt>Horario</dt>
+          <dd>
+            <span class="suc-horario" *ngIf="s.horario?.length > 0">{{ fn_resumenHorario(s.horario) }}</span>
+            <span class="suc-sin-horario" *ngIf="!s.horario || s.horario.length === 0">
+              <mat-icon>schedule</mat-icon> Sin horario
+            </span>
+          </dd>
+          <dt>Empleados</dt><dd><span class="suc-empleados">{{ s.empleados }}</span></dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta"></span>
+          <div class="suc-tarjeta-acciones">
+            <ng-container *ngTemplateOutlet="tplSucAcciones; context: { $implicit: s }"></ng-container>
+          </div>
+        </div>
+      </div>
+      <div class="suc-empty suc-tarjetas-vacio" *ngIf="!bShowSpinner && sucursales.length === 0">
+        <mat-icon>store</mat-icon>
+        <span>No hay sucursales que mostrar</span>
+      </div>
+    </div>
+
   </div>
 
 </div>
+
+<!-- Acciones del renglón: las mismas en la tabla y en las tarjetas -->
+<ng-template #tplSucAcciones let-s>
+<mat-icon class="suc-accion suc-accion--ver"
+  [matTooltip]="bPuedeEditar ? 'Editar' : 'Consultar'"
+  (click)="fn_abrir(s.idSucursal)">{{ bPuedeEditar ? 'edit' : 'visibility' }}</mat-icon>
+
+<mat-icon *ngIf="bPuedeEditar && s.active === 1"
+  class="suc-accion suc-accion--baja"
+  [class.suc-accion--bloqueada]="s.idSucursal === idSucursalTerminal"
+  [matTooltip]="s.idSucursal === idSucursalTerminal ? 'Es la sucursal de esta terminal: no se puede desactivar' : 'Desactivar'"
+  (click)="s.idSucursal !== idSucursalTerminal && fn_cambiarEstatus(s)">toggle_on</mat-icon>
+
+<mat-icon *ngIf="bPuedeEditar && s.active !== 1"
+  class="suc-accion suc-accion--alta"
+  matTooltip="Activar"
+  (click)="fn_cambiarEstatus(s)">toggle_off</mat-icon>
+</ng-template>
 
 <app-spinner [hidden]="!bShowSpinner"></app-spinner>

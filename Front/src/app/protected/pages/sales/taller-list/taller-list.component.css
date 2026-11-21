@@ -291,6 +291,11 @@
   color: #bf360c;
   cursor: help;
 }
+/* Vence hoy: todavía a tiempo, aviso más suave que "Vencido". */
+.tll-status-chip--vence-hoy {
+  background: #fff8e1;
+  color: #8d6e00;
+}
 .tll-vencido-icon {
   font-size: 14px;
   width: 14px;
@@ -675,3 +680,10 @@
     font-weight: 600 !important;
     background: #eef1fb !important;
 }
+
+/* ══ Vista lista / tarjetas (analisis/005) ══ */
+.tll-vista { margin-left: auto; }
+.vl-tarjeta-datos dd.tll-td--danger { color: #c62828; }
+.tll-tarjeta-estatus { min-width: 0; flex-wrap: wrap; }
+.tll-tarjetas-vacio { grid-column: 1 / -1; }
+.vl-tarjeta-pie .tll-actions { justify-content: flex-end; flex-wrap: wrap; }

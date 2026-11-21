@@ -1,91 +1,91 @@
-<div style="margin: 20px !important">
+<div class="vm-modal">
 
-    <div class="row">
-
-        <div class="col-md-12">
-            <button mat-icon-button
-                style="float: right;"
-                    (click)="fn_CerrarMDL( true )">
-                <mat-icon>close</mat-icon>
-            </button>
+    <div mat-dialog-title class="vm-header">
+        <div class="vm-header-texto">
+            <span class="vm-titulo">
+                <mat-icon>monetization_on</mat-icon>
+                Generar comisión
+            </span>
         </div>
+        <button mat-icon-button type="button"
+            (click)="fn_CerrarMDL( true )">
+            <mat-icon>close</mat-icon>
+        </button>
     </div>
-    
-    <div class="row">
 
-        <div class="col-md-4" style="text-align: left; margin-top: 20px;">
-            <mat-form-field class="with100">
-                <mat-label>Fecha:</mat-label>
-                <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
-                    <input matStartDate [(ngModel)]="parametersForm.startDate" placeholder="Fecha inicio">
-                    <input matEndDate [(ngModel)]="parametersForm.endDate" placeholder="Fecha fin">
-                </mat-date-range-input>
-                <mat-hint>DD/MM/YYYY – DD/MM/YYYY</mat-hint>
-                <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
-                <mat-date-range-picker #picker></mat-date-range-picker>
-                
+    <mat-dialog-content class="vm-content">
+
+        <div class="vm-grid">
+
+            <div class="vl-field">
+                <label class="vl-label">Fecha</label>
+                <mat-form-field class="vl-mff">
+                    <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
+                        <input matStartDate [(ngModel)]="parametersForm.startDate" placeholder="Fecha inicio">
+                        <input matEndDate [(ngModel)]="parametersForm.endDate" placeholder="Fecha fin">
+                    </mat-date-range-input>
+                    <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+                    <mat-date-range-picker #picker></mat-date-range-picker>
                 </mat-form-field>
-        </div>
+            </div>
 
-        <div class="col-md-8">
-            <mat-label>Vendedor: </mat-label>
-            <mat-form-field
-            style="width: 100%;">
-                <input #cbxSellerCBX
-                type="text"
+            <div class="vl-field">
+                <label class="vl-label">Vendedor</label>
+                <div class="vl-wrap">
+                    <mat-icon class="vl-prefix-icon">person</mat-icon>
+                    <input #cbxSellerCBX
+                        type="text"
                         id="cbxSeller"
-                        style="width: 100%;"
+                        class="vl-input vl-input--prefix"
                         placeholder="Selecciona..."
                         aria-label="Number"
-                        matInput
                         [(ngModel)]="parametersForm.sellerDesc"
                         [matAutocomplete]="cbxSeller"
-                        
                         (keyup)="CBXskeyup( 1, cbxSellerCBX.value )"
-
                         (click)="cbxSellers_Clear()">
-                        <button *ngIf="parametersForm.sellerDesc" matSuffix mat-icon-button aria-label="Clear" (click)="cbxSellers_Clear()">
-                            <mat-icon>close</mat-icon>
-                        </button>
+                    <mat-icon *ngIf="parametersForm.sellerDesc"
+                        class="vl-clear"
+                        aria-label="Clear"
+                        (click)="$event.stopPropagation(); cbxSellers_Clear()">close</mat-icon>
+                </div>
                 <mat-autocomplete autoActiveFirstOption
-                                    #cbxSeller="matAutocomplete"
-                                    (optionSelected)="cbxSellers_SelectedOption( $event )">
+                    #cbxSeller="matAutocomplete"
+                    (optionSelected)="cbxSellers_SelectedOption( $event )"
+                    appCbxPaginado (cargarMas)="oCbxSellers.fn_cargarMas()" (paginaVisible)="oCbxSellers.iPaginaVisible = $event">
                     <mat-option *ngFor="let item of cbxSellers" [value]="item">
                         {{ item.name }}
                     </mat-option>
-    
                     <mat-option value="" *ngIf="parametersForm?.sellerDesc?.length > 0 && parametersForm?.sellerResp?.length > 0">
                         {{ parametersForm.sellerResp }}
                     </mat-option>
-    
+                    <mat-option *ngIf="oCbxSellers.bConPie" disabled class="cbx-pie">
+                      <span class="cbx-pie-estado">{{ oCbxSellers.sEstado }}</span>
+                      <span class="cbx-pie-conteo">{{ oCbxSellers.sConteo }}</span>
+                    </mat-option>
                 </mat-autocomplete>
-            </mat-form-field>
-        </div>
-
-    </div>
-
-    <div class="row top10px">
-        <div class="col-md-12">
-            <div style="float: left;">
-                
-                <button mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-                (click)="fn_generarAllComisiones()">
-                <mat-icon matPrefix class="my-icon">monetization_on</mat-icon>
-                GENERAR COMISIÓN</button>
-                
-                <button mat-raised-button
-                type="button"
-                class="marginRight10px"
-                (click)="fn_ClearParameters()">
-                <mat-icon matPrefix class="my-icon">clear</mat-icon>
-                limpiar</button>
-                
             </div>
+
         </div>
-    </div>
+
+    </mat-dialog-content>
+
+    <mat-dialog-actions class="vm-actions" align="end">
+
+        <button mat-stroked-button
+            class="vl-btn-secondary"
+            type="button"
+            (click)="fn_ClearParameters()">
+            <mat-icon>clear</mat-icon>
+            Limpiar</button>
+
+        <button mat-flat-button
+            class="vl-btn-primary"
+            type="submit"
+            (click)="fn_generarAllComisiones()">
+            <mat-icon>monetization_on</mat-icon>
+            GENERAR COMISIÓN</button>
+
+    </mat-dialog-actions>
 
 </div>
 

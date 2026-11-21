@@ -1,0 +1,13 @@
+/* EM — Modal de dinero electrónico (diseño vm-*) */
+.em-monto {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.em-botones {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}

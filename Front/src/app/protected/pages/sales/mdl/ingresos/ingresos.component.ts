@@ -13,7 +13,7 @@ import { ActionAuthorizationComponent } from '../../../security/users/mdl/action
 @Component({
   selector: 'app-ingresos',
   templateUrl: './ingresos.component.html',
-  styleUrls: ['./ingresos.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './ingresos.component.css']
 })
 export class IngresosComponent {
 

@@ -9,7 +9,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 @Component({
   selector: 'app-motivo-cancelacion',
   templateUrl: './motivo-cancelacion.component.html',
-  styleUrls: ['./motivo-cancelacion.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './motivo-cancelacion.component.css']
 })
 export class MotivoCancelacionComponent {
 

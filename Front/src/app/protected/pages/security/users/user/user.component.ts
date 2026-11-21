@@ -22,6 +22,7 @@ const pwdSeguraValidator = ( control: AbstractControl ): ValidationErrors | null
 import { ActionsComponent } from '../mdl/actions/actions.component';
 import { FotoPerfilComponent } from '../mdl/foto-perfil/foto-perfil.component';
 import { FaceReferenceService } from 'src/app/protected/services/face-reference.service';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 // Modal de la pantalla Empleados (antes Usuarios) — analisis/018.
 // La persona es el usuario. Sus pestañas dependen del TIPO de sus
@@ -793,24 +794,33 @@ export class UserComponent implements OnInit, OnDestroy {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxRoles: any[] = [];
+  // Combo de puestos que el usuario todavía no tiene con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxRoles = new ComboPaginado(
+    ( start, limit ) => this.rolesServ.CGetRolesForAddUser( this.addRoleForm.value.roleDesc, this.idUser, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxRoles(): any[] {
+    return this.oCbxRoles.aItems;
+  }
+  set cbxRoles( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxRoles.fn_limpiar();
+    }else{
+      this.oCbxRoles.aItems = aValor;
+    }
+  }
 
   cbxSearchRol() {
-      this.rolesServ.CGetRolesForAddUser( this.addRoleForm.value.roleDesc, this.idUser )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxRoles = resp.data || [];
-           }
-           else{
-            this.cbxRoles = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxRoles.fn_buscar( this.addRoleForm.value.roleDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSearchRol_Escribiendo() {
+    this.oCbxRoles.fn_buscarDespues( this.addRoleForm.value.roleDesc );
   }
 
   cbxSelectedOptionRol( event: MatAutocompleteSelectedEvent ) {
@@ -835,24 +845,33 @@ export class UserComponent implements OnInit, OnDestroy {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSucursales: any[] = [];
+  // Combo de sucursales que el usuario todavía no tiene con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSucursales = new ComboPaginado(
+    ( start, limit ) => this.sucursalesServ.CGetSucursalesForAddUser( this.addSucursalForm.value.sucursalDesc, this.idUser, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSucursales(): any[] {
+    return this.oCbxSucursales.aItems;
+  }
+  set cbxSucursales( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSucursales.fn_limpiar();
+    }else{
+      this.oCbxSucursales.aItems = aValor;
+    }
+  }
 
   cbxSucursales_Search() {
-      this.sucursalesServ.CGetSucursalesForAddUser( this.addSucursalForm.value.sucursalDesc, this.idUser )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSucursales = resp.data || [];
-           }
-           else{
-            this.cbxSucursales = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxSucursales.fn_buscar( this.addSucursalForm.value.sucursalDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSucursales_Search_Escribiendo() {
+    this.oCbxSucursales.fn_buscarDespues( this.addSucursalForm.value.sucursalDesc );
   }
 
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {

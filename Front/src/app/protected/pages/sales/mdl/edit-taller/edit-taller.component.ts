@@ -11,11 +11,12 @@ import { SalesService } from 'src/app/protected/services/sales.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ActionAuthorizationComponent } from '../../../security/users/mdl/action-authorization/action-authorization.component';
 import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-edit-taller',
   templateUrl: './edit-taller.component.html',
-  styleUrls: ['./edit-taller.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './edit-taller.component.css']
 })
 export class EditTallerComponent {
 
@@ -233,29 +234,33 @@ export class EditTallerComponent {
 //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSobreTallerStatus: any[] = [];
+  // Combo de estatus del sobre con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSobreStatus = new ComboPaginado(
+    ( start, limit ) => this.salesServ.CCbxGetSobreTellerStatusCombo( { search: this.oDataSale.statusSobreDesc, start, limit } )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSobreTallerStatus(): any[] {
+    return this.oCbxSobreStatus.aItems;
+  }
+  set cbxSobreTallerStatus( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSobreStatus.fn_limpiar();
+    }else{
+      this.oCbxSobreStatus.aItems = aValor;
+    }
+  }
 
   cbxSobreTallerStatus_Search() {
+    this.oCbxSobreStatus.fn_buscar( this.oDataSale.statusSobreDesc );
+  }
 
-    var oParams: any ={
-      search: this.oDataSale.statusSobreDesc
-    }
-
-      this.salesServ.CCbxGetSobreTellerStatusCombo( oParams )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSobreTallerStatus = resp.data
-           }
-           else{
-            this.cbxSobreTallerStatus = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSobreTallerStatus_Search_Escribiendo() {
+    this.oCbxSobreStatus.fn_buscarDespues( this.oDataSale.statusSobreDesc );
   }
 
   cbxSobreTallerStatus_SelectedOption( event: MatAutocompleteSelectedEvent ) {

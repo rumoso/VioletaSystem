@@ -1,29 +1,16 @@
-.mtc-modal { padding: 24px; max-width: 560px; }
+/* Motivo de cancelación (prefijo mtc-) — sobre estilos/vio-lista.css y vio-modal.css */
+.mtc-modal { max-width: 560px; }
 
-.mtc-header {
-  display: flex; align-items: center; justify-content: space-between;
-  margin-bottom: 16px; border-bottom: 2px solid #c62828; padding-bottom: 10px;
-}
-.mtc-header-tit { display: flex; align-items: center; gap: 10px; }
-.mtc-header-tit h2 { margin: 0; color: #333; font-size: 20px; }
-.mtc-ico { color: #c62828; font-size: 26px; width: 26px; height: 26px; }
+.mtc-titulo { color: #b71c1c; }
+.mtc-titulo .mtc-ico { color: #c62828; }
 
-.mtc-aviso {
-  display: flex; align-items: flex-start; gap: 8px;
-  background: #ffebee; border-left: 4px solid #c62828; border-radius: 8px;
-  padding: 10px 14px; margin-bottom: 14px; font-size: 13px; color: #5d4037;
-}
-.mtc-aviso mat-icon { color: #c62828; font-size: 18px; width: 18px; height: 18px; flex-shrink: 0; }
+.mtc-form { display: flex; flex-direction: column; min-width: 0; }
 
-.mtc-datos { margin-bottom: 16px; }
-.mtc-lbl { font-size: 11px; color: #999; text-transform: uppercase; margin-bottom: 6px; }
-.mtc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.mtc-chip {
-  padding: 3px 10px; border-radius: 20px; font-size: 12px; font-weight: 600;
-  background: #eceff1; color: #37474f;
-}
+.mtc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 
-.mtc-full { width: 100%; }
+.mtc-pie { display: flex; align-items: flex-start; gap: 8px; margin-top: 2px; }
+.mtc-contador { margin-left: auto; font-size: 11px; color: #8e97a4; white-space: nowrap; }
 
-.mtc-acciones { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
-.mtc-acciones mat-icon { margin-right: 4px; }
+/* Confirmar: destructivo y relleno (antes mat-raised-button warn) */
+.mtc-btn-confirmar { background: #c62828 !important; color: #fff !important; }
+.mtc-btn-confirmar mat-icon { color: #fff; }

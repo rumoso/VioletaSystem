@@ -43,10 +43,15 @@
                 [matAutocomplete]="autoEmpleados">
             <mat-autocomplete autoActiveFirstOption
                                 #autoEmpleados="matAutocomplete"
-                                (optionSelected)="fn_agregarEmpleado($event.option.value)">
+                                (optionSelected)="fn_agregarEmpleado($event.option.value)"
+                appCbxPaginado (cargarMas)="oCbxEmpleados.fn_cargarMas()" (paginaVisible)="oCbxEmpleados.iPaginaVisible = $event">
                 <mat-option *ngIf="bBuscandoEmpleados" disabled>Buscando...</mat-option>
                 <mat-option *ngFor="let e of empleadosEncontrados" [value]="e">
                     {{ e.nombre }} <span *ngIf="e.userName">— {{ e.userName }}</span>
+                </mat-option>
+                <mat-option *ngIf="oCbxEmpleados.bConPie" disabled class="cbx-pie">
+                  <span class="cbx-pie-estado">{{ oCbxEmpleados.sEstado }}</span>
+                  <span class="cbx-pie-conteo">{{ oCbxEmpleados.sConteo }}</span>
                 </mat-option>
             </mat-autocomplete>
 

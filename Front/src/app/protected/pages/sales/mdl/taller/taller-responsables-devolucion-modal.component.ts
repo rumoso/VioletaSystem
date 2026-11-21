@@ -22,7 +22,8 @@ interface Responsable {
 
 @Component({
   selector: 'app-taller-responsables-devolucion-modal',
-  templateUrl: './taller-responsables-devolucion-modal.component.html'
+  templateUrl: './taller-responsables-devolucion-modal.component.html',
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './taller-responsables-devolucion-modal.component.css']
 })
 export class TallerResponsablesDevolucionModalComponent implements OnInit {
 

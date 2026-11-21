@@ -10,14 +10,19 @@ import { SalesService } from 'src/app/protected/services/sales.service';
 import { SalestypeService } from 'src/app/protected/services/salestype.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
-import { environment } from 'src/environments/environment';
+import { environment } from 'src/environments/environment';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-sales',
   templateUrl: './sales.component.html',
-  styleUrls: ['./sales.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './sales.component.css']
 })
 export class SalesComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'rep_sales' );
+
 
 //#region VARIABLES
 
@@ -195,7 +200,29 @@ export class SalesComponent implements OnInit, OnDestroy {
     //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxCustomers: any[] = [];
+  // Combo de clientes con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxCustomers = new ComboPaginado(
+    ( start, limit ) => this.customersServ.CCbxGetCustomersCombo( this.parametersForm.customerDesc, this.idUserLogON, start, limit )
+    , ( resp, bPrimera ) => {
+        if( bPrimera ){
+          this.parametersForm.customerResp = resp.status === 0 ? '' : resp.message;
+        }
+      }
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxCustomers(): any[] {
+    return this.oCbxCustomers.aItems;
+  }
+  set cbxCustomers( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxCustomers.fn_limpiar();
+    }else{
+      this.oCbxCustomers.aItems = aValor;
+    }
+  }
 
   CBXskeyup( iOption: number, txt: string ){
 
@@ -208,24 +235,7 @@ export class SalesComponent implements OnInit, OnDestroy {
   }
 
   cbxCustomers_Search() {
-      this.customersServ.CCbxGetCustomersCombo( this.parametersForm.customerDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxCustomers = resp.data;
-             this.parametersForm.customerResp = '';
-
-           }
-           else{
-            this.cbxCustomers = [];
-            this.parametersForm.customerResp = resp.message;
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxCustomers.fn_buscar( this.parametersForm.customerDesc );
   }
 
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -253,24 +263,33 @@ export class SalesComponent implements OnInit, OnDestroy {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSalesType: any[] = [];
+  // Combo de tipos de venta con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSalesType = new ComboPaginado(
+    ( start, limit ) => this.salesTypeServ.CCbxGetSalesTypeCombo( this.parametersForm.saleTypeDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSalesType(): any[] {
+    return this.oCbxSalesType.aItems;
+  }
+  set cbxSalesType( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSalesType.fn_limpiar();
+    }else{
+      this.oCbxSalesType.aItems = aValor;
+    }
+  }
 
   cbxSalesType_Search() {
-      this.salesTypeServ.CCbxGetSalesTypeCombo( this.parametersForm.saleTypeDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSalesType = resp.data
-           }
-           else{
-            this.cbxSalesType = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxSalesType.fn_buscar( this.parametersForm.saleTypeDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSalesType_Search_Escribiendo() {
+    this.oCbxSalesType.fn_buscarDespues( this.parametersForm.saleTypeDesc );
   }
 
   cbxSalesType_SelectedOption( event: MatAutocompleteSelectedEvent ) {

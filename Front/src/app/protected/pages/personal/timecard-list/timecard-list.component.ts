@@ -20,6 +20,8 @@ import {
   fn_horasColor,
   fn_chipsEstatus
 } from './semana.util';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 // Reporte de asistencia agrupado por semana (analisis/012): reemplaza
 // el flujo anterior de "primero elige un empleado" — abre en la semana
@@ -29,15 +31,36 @@ import {
 @Component({
   selector: 'app-timecard-list',
   templateUrl: './timecard-list.component.html',
-  styleUrls: ['../estilos/personal-lista.css', './timecard-list.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', '../estilos/personal-lista.css', './timecard-list.component.css']
 })
 export class TimecardListComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'timecardList' );
 
   bShowSpinner: boolean = false;
 
   empleadoSearchControl: FormControl = new FormControl('');
-  empleadosEncontrados: any[] = [];
-  bBuscandoEmpleados: boolean = false;
+  // Combo de empleados con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046). Todos los empleados (vigentes primero).
+  private _sBusquedaEmpleado: string = '';
+  readonly oCbxEmpleados = new ComboPaginado(
+    ( start, limit ) => this.empleadosServ.CCbxGetEmpleadosCombo( this._sBusquedaEmpleado, start, limit )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get empleadosEncontrados(): any[] {
+    return this.oCbxEmpleados.aItems;
+  }
+  set empleadosEncontrados( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxEmpleados.fn_limpiar();
+    }else{
+      this.oCbxEmpleados.aItems = aValor;
+    }
+  }
+  get bBuscandoEmpleados(): boolean {
+    return this.oCbxEmpleados.bCargando;
+  }
   empleadoFiltro: any = null;
 
   bSoloNovedades: boolean = false;
@@ -106,19 +129,8 @@ export class TimecardListComponent implements OnInit, OnDestroy {
   }
 
   private fn_buscarEmpleados( search: string ) {
-
-    this.bBuscandoEmpleados = true;
-    this.empleadosServ.CGetList({ search, length: 0, pageSize: 10, pageIndex: 0, pageSizeOptions: [] })
-      .subscribe({
-        next: (resp: ResponseGet) => {
-          this.empleadosEncontrados = resp.status === 0 ? (resp.data.rows || []) : [];
-          this.bBuscandoEmpleados = false;
-        },
-        error: () => {
-          this.empleadosEncontrados = [];
-          this.bBuscandoEmpleados = false;
-        }
-      });
+    this._sBusquedaEmpleado = search;
+    this.oCbxEmpleados.fn_buscar( search );
   }
 
   fn_elegirEmpleado( empleado: any ) {

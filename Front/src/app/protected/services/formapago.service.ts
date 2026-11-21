@@ -17,10 +17,16 @@ export class FormapagoService {
     private http: HttpClient
   ) { }
 
-  CCbxGetFormaPagoCombo( search: string, idCustomer: number ): Observable<ResponseGet> {
-    var data = {
+  // start/limit opcionales: el combo con scroll infinito pide por páginas;
+  // sin ellos el Back regresa el mismo tope de antes (analisis/046).
+  CCbxGetFormaPagoCombo( search: string, idCustomer: number, start?: number, limit?: number ): Observable<ResponseGet> {
+    var data: any = {
       idCustomer: idCustomer,
       search: search
+    }
+    if( limit ){
+      data.start = start || 0;
+      data.limit = limit;
     }
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/cbxGetFormaPagoCombo`, data);
   }

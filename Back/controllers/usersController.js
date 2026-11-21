@@ -3,6 +3,7 @@ const bcryptjs = require('bcryptjs');
 const moment = require('moment');
 
 const { dbConnection } = require('../database/config');
+const { fn_ejecutarCombo, fn_responderCombo } = require('../helpers/busquedaCombo');
 const { TIPO_ROL } = require('../helpers/constantes');
 const { fn_reglasIncumplidas } = require('../helpers/pwdSegura');
 const { fn_recalcularUtilidadTalleresAbiertosByTecnico } = require('../helpers/tallerUtilidad');
@@ -400,27 +401,38 @@ const checkUserNameDisponible = async(req, res = response) => {
 
 const cbxGetSellersCombo = async(req, res = response) => {
 
-    const {
-        idUser,
-        search = ''
-    } = req.body;
-
-    //console.log(req.body)
-
     try{
 
-        // Puestos de tipo 1 (VENDEDOR); el SP ya no depende del nombre del rol.
-        var OSQL = await dbConnection.query(
-            `call cbxGetSellersCombo(:idUser, :search)`,
-            { replacements: { idUser: Number(idUser) || 0, search }, type: dbConnection.QueryTypes.RAW }
-        )
+        // Puestos de tipo 1 (VENDEDOR). Combo estándar
+        // (helpers/busquedaCombo.js): palabra por palabra, primero el que
+        // coincide con más palabras; empate, el usuario más nuevo. Paginado
+        // para el scroll infinito (con total en la primera página); sin
+        // start/limit, 5 como antes.
+        const sTexto = `CONCAT( '#', U.idUser, ' - ', U.name)`;
+        const { aRows, iTotal } = await fn_ejecutarCombo({
+            sSelect: `U.idUser, ${ sTexto } AS name, ROUND( IFNULL( U.comision, 0), 2) AS comision`,
+            sFrom: `users AS U`,
+            sWhere: `U.active = 1
+               AND EXISTS (
+                    SELECT 1
+                    FROM rolesconfig AS RC
+                    INNER JOIN roles AS R ON RC.idRol = R.idRol
+                    WHERE RC.idUser = U.idUser
+                      AND R.active = 1
+                      AND R.idTipoRol = 1
+               )`,
+            sTexto,
+            sDesempate: `U.idUser DESC`,
+            body: req.body
+        });
 
-        if(OSQL.length == 0){
+        if(aRows.length == 0){
 
             res.json({
                 status: 3,
                 message: "No se encontró información.",
-                data: null
+                data: null,
+                total: iTotal
             });
 
         }
@@ -429,7 +441,8 @@ const cbxGetSellersCombo = async(req, res = response) => {
             res.json({
                 status:  0,
                 message:"Ejecutado correctamente.",
-                data: OSQL
+                data: aRows,
+                total: iTotal
             });
 
         }
@@ -448,34 +461,31 @@ const cbxGetSellersCombo = async(req, res = response) => {
 
 const cbxGetTecnicosCombo = async(req, res = response) => {
 
-    const {
-        search = ''
-    } = req.body;
-
     try{
 
         // Usuarios activos con un puesto activo de tipo 2 (TECNICO). Ya no
         // filtra por el nombre 'Técnico': renombrar el puesto no lo vacía.
-        const OSQL = await dbConnection.query(`
-            SELECT
-                u.idUser as id,
-                u.name as nombre,
-                u.userName
-            FROM users u
-            WHERE u.active = 1
-            AND EXISTS (
-                SELECT 1
-                FROM rolesconfig rc
-                INNER JOIN roles r ON rc.idRol = r.idRol
-                WHERE rc.idUser = u.idUser
-                AND r.active = 1
-                AND r.idTipoRol = :idTipoRol
-            )
-            AND (u.name LIKE :search OR u.userName LIKE :search)
-            ORDER BY u.name ASC
-        `, {
-            replacements: { search: `%${search}%`, idTipoRol: TIPO_ROL.TECNICO },
-            type: dbConnection.QueryTypes.SELECT
+        // Combo estándar (helpers/busquedaCombo.js): por palabras en nombre
+        // y usuario; empate por nombre. Antes regresaba todos de golpe; sin
+        // start/limit ahora topa en 50.
+        const sTexto = `CONCAT_WS( ' ', u.name, u.userName )`;
+        const { aRows: OSQL, iTotal } = await fn_ejecutarCombo({
+            sSelect: `u.idUser AS id, u.name AS nombre, u.userName`,
+            sFrom: `users AS u`,
+            sWhere: `u.active = 1
+                AND EXISTS (
+                    SELECT 1
+                    FROM rolesconfig rc
+                    INNER JOIN roles r ON rc.idRol = r.idRol
+                    WHERE rc.idUser = u.idUser
+                    AND r.active = 1
+                    AND r.idTipoRol = :idTipoRol
+                )`,
+            replacements: { idTipoRol: TIPO_ROL.TECNICO },
+            sTexto,
+            sDesempate: `u.name ASC`,
+            body: req.body,
+            iDefault: 50
         });
 
         if(OSQL.length == 0){
@@ -483,7 +493,8 @@ const cbxGetTecnicosCombo = async(req, res = response) => {
             res.json({
                 status: 3,
                 message: "No se encontró información.",
-                data: null
+                data: null,
+                total: iTotal
             });
 
         }
@@ -492,7 +503,8 @@ const cbxGetTecnicosCombo = async(req, res = response) => {
             res.json({
                 status:  0,
                 message:"Ejecutado correctamente.",
-                data: OSQL
+                data: OSQL,
+                total: iTotal
             });
 
         }
@@ -545,45 +557,33 @@ const updateAuthorizationCode = async(req, res) => {
 
 const cbxGetAllUsersCombo = async(req, res = response) => {
 
-    const { search = '', aTiposRol = [] } = req.body;
+    const { aTiposRol = [] } = req.body;
 
     // aTiposRol opcional: si viene, solo usuarios con un puesto activo de
     // alguno de esos tipos (p. ej. [1, 2] en la comisión manual).
     const aTipos = ( Array.isArray(aTiposRol) ? aTiposRol : [] ).map(Number).filter((n) => n > 0);
 
-    try {
-        const OSQL = await dbConnection.query(`
-            SELECT
-                u.idUser  AS id,
-                u.name    AS nombre,
-                u.userName
-            FROM users u
-            WHERE u.active = 1
-              AND (u.name LIKE :search OR u.userName LIKE :search)
-              ${ aTipos.length > 0 ? `AND EXISTS (
+    // Combo estándar (helpers/busquedaCombo.js, analisis/046): por palabras
+    // en nombre y usuario, paginado y con total. Regresa id = idUser. Sin
+    // start/limit, hasta 50 como antes.
+    return fn_responderCombo( req, res, {
+        sSelect: `u.idUser AS id, u.name AS nombre, u.userName`,
+        sFrom: `users AS u`,
+        sWhere: `u.active = 1${ aTipos.length > 0 ? `
+              AND EXISTS (
                     SELECT 1
                     FROM rolesconfig rc
                     INNER JOIN roles r ON rc.idRol = r.idRol
                     WHERE rc.idUser = u.idUser
                     AND r.active = 1
                     AND r.idTipoRol IN (:aTipos)
-              )` : '' }
-            ORDER BY u.name ASC
-            LIMIT 50
-        `, {
-            replacements: { search: `%${search}%`, aTipos },
-            type: dbConnection.QueryTypes.SELECT
-        });
-
-        if (OSQL.length === 0) {
-            res.json({ status: 3, message: 'No se encontró información.', data: [] });
-        } else {
-            res.json({ status: 0, message: 'Ejecutado correctamente.', data: OSQL });
-        }
-
-    } catch (error) {
-        res.json({ status: 2, message: 'Sucedió un error inesperado', data: error.message });
-    }
+              )` : '' }`,
+        replacements: aTipos.length > 0 ? { aTipos } : {},
+        sTexto: `CONCAT_WS( ' ', u.name, u.userName )`,
+        sDesempate: `u.name ASC`,
+        bPorPalabras: true,
+        iDefault: 50
+    }, { iStatusVacio: 3, iStatusError: 2 });
 };
 
 // Preferencias genéricas por usuario y pantalla (scope) — primer uso:

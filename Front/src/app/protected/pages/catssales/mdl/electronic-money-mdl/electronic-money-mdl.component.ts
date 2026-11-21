@@ -14,7 +14,7 @@ import { environment } from 'src/environments/environment';
 @Component({
   selector: 'app-electronic-money-mdl',
   templateUrl: './electronic-money-mdl.component.html',
-  styleUrls: ['./electronic-money-mdl.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './electronic-money-mdl.component.css']
 })
 export class ElectronicMoneyMDLComponent {
 

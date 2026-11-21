@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { dbConnection } = require('../database/config');
+const { fn_responderCombo } = require('../helpers/busquedaCombo');
 const { Console } = require('console');
 const { fn_registrarDestajoByTaller, fn_reversarComisionByOrigen, fn_reversarDestajoByTaller, fn_registrarComisionVentaSiPagada, fn_registrarComisionTallerSiPagado } = require('./comisionesTrackController');
 const { fn_recalcularUtilidadTaller, fn_recalcularUtilidadTallerByIdSale } = require('../helpers/tallerUtilidad');
@@ -2049,44 +2050,20 @@ const getRepVentasDetailWithPage = async(req, res = response) => {
 
 const cbxGetSobreTellerStatusCombo = async(req, res = response) => {
 
-    const {
-        search = ''
-    } = req.body;
-  
-    //////console.log(req.body)
-    
-    try{
+    // Combo estándar (helpers/busquedaCombo.js, analisis/046): búsqueda
+    // simple (catálogo de una frase), paginada y con total. Antes
+    // llamaba al SP cbxGetSobreTellerStatusCombo pegando la búsqueda en el SQL; mismo filtro
+    // y orden. Sin start/limit, el mismo tope de antes (5).
+    return fn_responderCombo( req, res, {
+        sSelect: `SSC.idStatusSobre AS id, SSC.nombre AS name`,
+        sFrom: `sobre_status_cat AS SSC`,
+        sWhere: `SSC.active = 1`,
+        sTexto: `SSC.nombre`,
+        sDesempate: `SSC.idStatusSobre ASC`,
+        bPorPalabras: false,
+        iDefault: 5
+    }, { iStatusVacio: 2, iStatusError: 3 });
 
-        var OSQL = await dbConnection.query(`call cbxGetSobreTellerStatusCombo( '${search}' )`)
-
-        if(OSQL.length == 0){
-        
-                res.json({
-                    status: 2,
-                    message: "No se encontró información.",
-                    data: null
-                });
-        
-            }
-            else{
-        
-                res.json({
-                    status: 0,
-                    message: "Ejecutado correctamente.",
-                    data: OSQL
-                });
-        
-            }
-
-    }catch(error){
-        
-        res.json({
-            status: 3,
-            message: "Sucedió un error inesperado",
-            data: error.message
-        });
-    }
-  
 };
 
 const insertIngresos = async(req, res) => {
@@ -3913,11 +3890,13 @@ const getTallerPaginado = async(req, res = response) => {
         // Pedido o Asignado) y la fecha prometida al cliente ya pasó. Desde
         // Finalizado/Mostrador el taller ya cumplió (la pieza espera al
         // cliente), y un folio sin fecha prometida (rápidas) nunca vence.
+        // La sesión de MySQL está en +00:00: el "hoy" del negocio se manda
+        // desde Node (:hoy), no con CURDATE(), que por la tarde ya da mañana.
         const sqlDiasVencido = `
             CASE WHEN T.idTallerStatus IN (1, 2, 3)
                   AND T.fechaPrometida IS NOT NULL
-                  AND DATE(T.fechaPrometida) < CURDATE()
-                 THEN DATEDIFF(CURDATE(), DATE(T.fechaPrometida))
+                  AND DATE(T.fechaPrometida) < :hoy
+                 THEN DATEDIFF(:hoy, DATE(T.fechaPrometida))
                  ELSE 0
             END
         `;
@@ -3956,6 +3935,7 @@ const getTallerPaginado = async(req, res = response) => {
             bPending,
             bPagada,
             bVencidos,
+            hoy:     moment().format('YYYY-MM-DD'),
             start:   Number(start)   || 0,
             limiter: Number(limiter) || 10
         };
@@ -4004,6 +3984,10 @@ const getTallerPaginado = async(req, res = response) => {
                 , IFNULL(UC.name, '')                        AS cancelUserDesc
                 , IFNULL(DATE_FORMAT(T.fechaPrometida, '%d-%m-%Y'), '') AS fechaPrometidaDesc
                 , ${sqlDiasVencido}                          AS diasVencido
+                , CASE WHEN T.idTallerStatus IN (1, 2, 3)
+                        AND DATE(T.fechaPrometida) = :hoy
+                       THEN 1 ELSE 0
+                  END                                        AS bVenceHoy
                 , ROUND(IFNULL(T.precioTotal, 0), 2)         AS total
                 , ROUND(IFNULL(AAA.abonado, 0), 2)           AS abonado
                 , ROUND(IFNULL(T.precioTotal, 0) - IFNULL(AAA.abonado, 0), 2) AS pendingAmount
@@ -4130,42 +4114,20 @@ const getTallerServiciosExternos = async(req, res = response) => {
 
 const cbxGetServiciosExternosCombo = async(req, res = response) => {
 
-    const {
-        search = ''
-    } = req.body;
-  
-    try{
+    // Combo estándar (helpers/busquedaCombo.js, analisis/046): búsqueda
+    // simple (catálogo de una frase), paginada y con total. Antes
+    // llamaba al SP cbxGetServiciosExternosCombo pegando la búsqueda en el SQL; mismo filtro
+    // y orden. Sin start/limit, el mismo tope de antes (10).
+    return fn_responderCombo( req, res, {
+        sSelect: `SSC.idServicioExterno AS id, SSC.name`,
+        sFrom: `cat_taller_servicios_externos AS SSC`,
+        sWhere: `SSC.active = 1`,
+        sTexto: `SSC.name`,
+        sDesempate: `SSC.idServicioExterno ASC`,
+        bPorPalabras: false,
+        iDefault: 10
+    }, { iStatusVacio: 2, iStatusError: 3 });
 
-        var OSQL = await dbConnection.query(`call cbxGetServiciosExternosCombo( '${search}' )`)
-
-        if(OSQL.length == 0){
-        
-                res.json({
-                    status: 2,
-                    message: "No se encontró información.",
-                    data: null
-                });
-        
-            }
-            else{
-        
-                res.json({
-                    status: 0,
-                    message: "Ejecutado correctamente.",
-                    data: OSQL
-                });
-        
-            }
-
-    }catch(error){
-        
-        res.json({
-            status: 3,
-            message: "Sucedió un error inesperado",
-            data: error.message
-        });
-    }
-  
 };
 
 // ══════════════════════════════════════════════════════════════

@@ -1,246 +1,230 @@
-<mat-accordion >
+<div class="vl-page">
 
-    <mat-expansion-panel (opened)="panelOpenState = true"
-                         (closed)="panelOpenState = false"
-                         class="divMain"
-                         style="margin-top: 10px !important;">
-      <mat-expansion-panel-header class="autoHeight">
-        <mat-panel-title class="text-align: center">
-          Filtros
-        </mat-panel-title>
-      </mat-expansion-panel-header>
+  <!-- ═══════════════ FILTROS ═══════════════ -->
+  <div class="vl-card vl-filtros">
 
-      <div class="row">
-        <div class="col-md-12">
+    <div class="vl-filtros-row">
 
-            <br>
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Fecha de creación</label>
+        <mat-form-field class="vl-mff">
+          <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
+            <input matStartDate [(ngModel)]="parametersForm.startDate" placeholder="Desde">
+            <input matEndDate [(ngModel)]="parametersForm.endDate" placeholder="Hasta">
+          </mat-date-range-input>
+          <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+          <mat-date-range-picker #picker></mat-date-range-picker>
+        </mat-form-field>
+      </div>
 
-            <div class="row">
-                <div class="col-md-12" style="text-align: left;">
-                    <mat-form-field class="with100">
-                        <mat-label>Fecha de creación:</mat-label>
-                        <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
-                            <input matStartDate [(ngModel)]="parametersForm.startDate" placeholder="Start date">
-                            <input matEndDate [(ngModel)]="parametersForm.endDate" placeholder="End date">
-                        </mat-date-range-input>
-                        <mat-hint>DD/MM/YYYY – DD/MM/YYYY</mat-hint>
-                        <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
-                        <mat-date-range-picker #picker></mat-date-range-picker>
-
-                        </mat-form-field>
-                </div>
-            </div>
-
-            <div class="row">
-
-                <div class="col-md-4">
-                    <mat-form-field class="example-full-width with100">
-                        <mat-label># Entrada</mat-label>
-                        <input #tbxNoEntrada
-                        matInput
-                        cdkTextareaAutosize
-                        placeholder="Ingrese número de entrada"
-                        [(ngModel)]="parametersForm.noEntrada">
-                    </mat-form-field>
-                </div>
-
-                <div class="col-md-8">
-                    <mat-form-field
-                    style="width: 100%;"
-                    (click)="cbxProducts_Search()">
-                        <input #cbxProductss
-                                type="text"
-                                id="cbxProduct"
-                                style="width: 100%;"
-                                placeholder="Selecciona un producto..."
-                                aria-label="Number"
-                                matInput
-                                [(ngModel)]="parametersForm.productDesc"
-                                [matAutocomplete]="cbxProduct"
-
-                                (input)="cbxProducts_Search()"
-                                (click)="cbxProducts_Clear()">
-                                <button *ngIf="parametersForm.productDesc" matSuffix mat-icon-button aria-label="Clear" (click)="cbxProducts_Clear()">
-                                    <mat-icon>close</mat-icon>
-                                </button>
-                        <mat-autocomplete autoActiveFirstOption
-                                            #cbxProduct="matAutocomplete"
-                                            (optionSelected)="cbxProducts_SelectedOption( $event )">
-                            <mat-option *ngFor="let item of cbxProducts" [value]="item">
-                                <mat-icon matPrefix class="my-icon">qr_code</mat-icon>{{ item.nameConcat }}
-                            </mat-option>
-
-                            <mat-option value="" *ngIf="cbxProducts.length == 0 && parametersForm.productDesc">
-                                No se encontró nada...
-                            </mat-option>
-
-                        </mat-autocomplete>
-                    </mat-form-field>
-                </div>
-
-            </div>
-
-            <div class="row">
-
-                <div class="col-md-6">
-                    <mat-checkbox class="example-margin" [(ngModel)]="parametersForm.bPending">Pendiente</mat-checkbox>
-                </div>
-
-            </div>
-
-            <div class="row top10px">
-                <div class="col-md-12">
-                    <div style="float: left;">
-
-                        <button mat-raised-button
-                        color="primary"
-                        type="submit"
-                        class="marginRight10px"
-                        (click)="fn_getInventarylogParaFirmar()">
-                        <mat-icon matPrefix class="my-icon">search</mat-icon>
-                        Buscar</button>
-
-                        <button mat-raised-button
-                        type="button"
-                        (click)="parametersForm_Clear()">
-                        <mat-icon matPrefix class="my-icon">clear</mat-icon>
-                        limpiar</button>
-
-                    </div>
-                </div>
-            </div>
-
+      <div class="vl-field vl-field--sm">
+        <label class="vl-label"># Entrada</label>
+        <div class="vl-wrap">
+          <input #tbxNoEntrada
+            type="text"
+            class="vl-input"
+            placeholder="Número de entrada"
+            [(ngModel)]="parametersForm.noEntrada"
+            (keyup.enter)="fn_getInventarylogParaFirmar()">
         </div>
+      </div>
 
-    </div>
-
-    </mat-expansion-panel>
-  </mat-accordion>
-
-<div class="divMain" style="width: 100%; margin-top: 10px !important;">
-
-    <div class="row top10px">
-        <div class="col-md-12">
-            <div style="float: left;">
-
-                <button id="btnVerificar"
-                mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-                matTooltip="Con este botón verificas todas las entradas filtradas"
-                (click)="fn_updateFirmaEntradaInventario(1, 'btnVerificar')">
-                <mat-icon matPrefix class="my-icon">done</mat-icon>
-                VERIFICAR</button>
-
-                <button id="btnRecibirMostrador"
-                mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-                matTooltip="Con este botón verificas todas las entradas filtradas"
-                (click)="fn_updateFirmaEntradaInventario(2, 'btnRecibirMostrador')">
-                <mat-icon matPrefix class="my-icon">done</mat-icon>
-                RECIBIR EN MOSTRADOR</button>
-
-                <!-- <button mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-                (click)="exportDataToExcel( true )">
-                <mat-icon matPrefix class="my-icon">insert_drive_file</mat-icon>
-                EXPORTAR A EXCEL PARA IMPRIMIR</button> -->
-
-                <button mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-                (click)="exportDataToPDF()">
-                <mat-icon matPrefix class="my-icon">insert_drive_file</mat-icon>
-                EXPORTAR A PDF</button>
-
-            </div>
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Producto</label>
+        <div class="vl-wrap" (click)="cbxProducts_Search()">
+          <mat-icon class="vl-prefix-icon">qr_code</mat-icon>
+          <input #cbxProductss
+            type="text"
+            id="cbxProduct"
+            class="vl-input vl-input--prefix"
+            placeholder="Selecciona un producto..."
+            [(ngModel)]="parametersForm.productDesc"
+            [matAutocomplete]="cbxProduct"
+            (input)="cbxProducts_Search_Escribiendo()"
+            (click)="cbxProducts_Clear()">
+          <mat-icon *ngIf="parametersForm.productDesc"
+            class="vl-clear"
+            (click)="$event.stopPropagation(); cbxProducts_Clear()">close</mat-icon>
         </div>
+        <mat-autocomplete autoActiveFirstOption
+          #cbxProduct="matAutocomplete"
+          (optionSelected)="cbxProducts_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxProducts.fn_cargarMas()" (paginaVisible)="oCbxProducts.iPaginaVisible = $event">
+          <mat-option *ngFor="let item of cbxProducts" [value]="item">
+            <mat-icon class="my-icon">qr_code</mat-icon>{{ item.nameConcat }}
+          </mat-option>
+          <mat-option value="" *ngIf="cbxProducts.length == 0 && parametersForm.productDesc">
+            No se encontró nada...
+          </mat-option>
+          <mat-option *ngIf="oCbxProducts.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxProducts.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxProducts.sConteo }}</span>
+          </mat-option>
+        </mat-autocomplete>
+      </div>
+
+      <div class="vl-field vl-field--auto">
+        <label class="vl-label">Estatus</label>
+        <div class="vl-checks">
+          <mat-checkbox [(ngModel)]="parametersForm.bPending">Pendiente</mat-checkbox>
+        </div>
+      </div>
+
     </div>
 
-    <div class="row top20px">
-            <div class="col-md-12">
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <th class="textAlingCenter padding-th">Acciones</th>
-                            <th class="textAlingCenter padding-th">Estatus</th>
-                            <th class="textAlingLeft padding-th"># Entrada</th>
-                            <th class="textAlingLeft padding-th">Código de barras</th>
-                            <th class="textAlingLeft padding-th">Nombre</th>
-                            <th class="textAlingRight padding-th">Costo Anterior</th>
-                            <th class="textAlingRight padding-th">Costo Actualizado</th>
-                            <th class="textAlingRight padding-th">Precio Anterior</th>
-                            <th class="textAlingRight padding-th">Precio Actualizado</th>
-                            <th class="textAlingRight padding-th">Cantidad</th>
-                            <th class="textAlingLeft padding-th">Registrado por</th>
-                            <th class="textAlingCenter padding-th">Creado</th>
-                            <th class="textAlingCenter padding-th">Activo</th>
-                        </thead>
-                        <tbody>
-                            <tr *ngFor="let item of catlist">
-                              <td class="textAlingCenter padding-th">
-                                <div style="width: 80px;">
-                                    <mat-checkbox style="margin-top: -50px;"
-                                    *ngIf="item.firmaVer == 0
-                                    || item.firmaMost == 0"
-                                    class="manitaSobre"
-                                    [(ngModel)]="item.select"></mat-checkbox>
+    <div class="vl-botones">
+      <button mat-stroked-button class="vl-btn-secondary" type="button" (click)="parametersForm_Clear()">
+        <mat-icon>filter_alt_off</mat-icon>
+        Limpiar</button>
 
-                                </div>
-                            </td>
+      <button mat-flat-button class="vl-btn-primary" type="submit" (click)="fn_getInventarylogParaFirmar()">
+        <mat-icon>search</mat-icon>
+        Buscar</button>
 
-                              <td class="textAlingCenter">
-                                  <div class="row">
-                                      <div class="col-md-12">
-                                          <span *ngIf="item.firmaVer == 0" matTooltip="Pendiente por verificar" class="material-icons manitaSobre colorBlue">autorenew</span>
-                                          <span *ngIf="item.firmaVer == 1" matTooltip="Verificado" class="material-icons manitaSobre colorGreen">done</span>
-                                          <span *ngIf="item.firmaMost == 0" matTooltip="Pendiente recibir en mostrador" class="material-icons manitaSobre colorBlue">autorenew</span>
-                                          <span *ngIf="item.firmaMost == 1" matTooltip="Recibido en mostrador" class="material-icons manitaSobre colorGreen">done_all</span>
-                                      </div>
-                                  </div>
-
-                              </td>
-                              <td class="textAlingLeft">{{ item.noEntrada }}</td>
-                              <td class="textAlingLeft">
-                                  <div class="row">
-                                      <div class="col-md-1">
-                                          <mat-icon style="margin-top: -5px;" matPrefix class="my-icon">qr_code</mat-icon>
-                                      </div>
-                                      <div class="col-md-10">
-                                          <label style="margin-left: 10px;">{{ item.barCode }}</label>
-                                      </div>
-                                  </div>
-
-                              </td>
-                              <td class="textAlingLeft">{{ item.productName }}</td>
-
-                              <td class="textAlingRight">{{ item.cost | currency }}</td>
-                              <td class="textAlingRight">{{ item.newCost | currency }}</td>
-                              <td class="textAlingRight">{{ item.price | currency }}</td>
-                              <td class="textAlingRight">{{ item.newPrice | currency }}</td>
-                              <td class="textAlingRight">{{ item.cantidad }} piezas</td>
-                              <td class="textAlingLeft">{{ item.userName }}</td>
-                              <td class="textAlingCenter">{{ item.createDate | date:'dd-MM-yyyy' }}</td>
-                              <td class="textAlingCenter">
-                                  <mat-checkbox class="example-margin" [(ngModel)]="item.active" disabled></mat-checkbox>
-                              </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <app-pagination *ngIf="catlist" [IPagination]="pagination"
-                                (OPagination)="changePagination($event)">
-                </app-pagination>
-
-            </div>
+      <div class="vl-divider-v"></div>
+      <span class="vl-count-badge">{{ pagination.length | number }} registros</span>
     </div>
+
+  </div>
+
+  <!-- ═══════════════ ACCIONES + LISTA ═══════════════ -->
+  <div class="vl-card" [class.vl-con-tarjetas]="oVista.bTarjetas">
+
+    <div class="vl-botones vl-botones--solo">
+      <button id="btnVerificar"
+        mat-flat-button
+        class="vl-btn-primary"
+        type="submit"
+        matTooltip="Con este botón verificas todas las entradas filtradas"
+        (click)="fn_updateFirmaEntradaInventario(1, 'btnVerificar')">
+        <mat-icon>done</mat-icon>
+        Verificar</button>
+
+      <button id="btnRecibirMostrador"
+        mat-flat-button
+        class="vl-btn-primary"
+        type="submit"
+        matTooltip="Con este botón verificas todas las entradas filtradas"
+        (click)="fn_updateFirmaEntradaInventario(2, 'btnRecibirMostrador')">
+        <mat-icon>done_all</mat-icon>
+        Recibir en mostrador</button>
+
+      <button mat-stroked-button
+        class="vl-btn-secondary"
+        type="submit"
+        (click)="exportDataToPDF()">
+        <mat-icon>picture_as_pdf</mat-icon>
+        Exportar a PDF</button>
+
+      <div class="vl-spacer"></div>
+
+      <div class="vl-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+      </div>
+    </div>
+
+    <div class="vl-empty" *ngIf="catlist.length === 0 && !bShowSpinner">
+      <mat-icon>move_to_inbox</mat-icon>
+      <span>No hay entradas con estos filtros</span>
+    </div>
+
+    <!-- Lista -->
+    <div class="vl-vista-lista vl-table-wrapper" *ngIf="catlist.length > 0">
+      <table class="vl-table">
+        <thead>
+          <tr>
+            <th class="vl-center">Sel.</th>
+            <th class="vl-center">Estatus</th>
+            <th># Entrada</th>
+            <th>Código de barras</th>
+            <th>Nombre</th>
+            <th class="vl-right">Costo anterior</th>
+            <th class="vl-right">Costo actualizado</th>
+            <th class="vl-right">Precio anterior</th>
+            <th class="vl-right">Precio actualizado</th>
+            <th class="vl-right">Cantidad</th>
+            <th>Registrado por</th>
+            <th class="vl-center">Creado</th>
+            <th class="vl-center">Activo</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of catlist">
+            <td class="vl-center">
+              <mat-checkbox
+                *ngIf="item.firmaVer == 0 || item.firmaMost == 0"
+                class="manitaSobre"
+                [(ngModel)]="item.select"></mat-checkbox>
+            </td>
+            <td class="vl-center vl-nowrap">
+              <ng-container *ngTemplateOutlet="tplEstatus; context: { $implicit: item }"></ng-container>
+            </td>
+            <td class="vl-folio">{{ item.noEntrada }}</td>
+            <td>
+              <span class="vl-code"><mat-icon>qr_code</mat-icon>{{ item.barCode }}</span>
+            </td>
+            <td>{{ item.productName }}</td>
+            <td class="vl-right vl-amount">{{ item.cost | currency }}</td>
+            <td class="vl-right vl-amount">{{ item.newCost | currency }}</td>
+            <td class="vl-right vl-amount">{{ item.price | currency }}</td>
+            <td class="vl-right vl-amount">{{ item.newPrice | currency }}</td>
+            <td class="vl-right vl-num">{{ item.cantidad }} piezas</td>
+            <td>{{ item.userName }}</td>
+            <td class="vl-center vl-nowrap">{{ item.createDate | date:'dd-MM-yyyy' }}</td>
+            <td class="vl-center">
+              <mat-checkbox [(ngModel)]="item.active" disabled></mat-checkbox>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Tarjetas -->
+    <div class="vl-vista-tarjetas" *ngIf="catlist.length > 0">
+      <div class="vl-tarjeta" *ngFor="let item of catlist"
+        [class.vl-tarjeta--ok]="item.firmaVer == 1 && item.firmaMost == 1">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo">{{ item.productName }}</span>
+          <mat-checkbox
+            *ngIf="item.firmaVer == 0 || item.firmaMost == 0"
+            class="manitaSobre"
+            [(ngModel)]="item.select"></mat-checkbox>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt># Entrada</dt><dd class="vl-folio">{{ item.noEntrada }}</dd>
+          <dt>Código</dt><dd>{{ item.barCode }}</dd>
+          <dt>Costo</dt><dd class="vl-amount">{{ item.cost | currency }} → {{ item.newCost | currency }}</dd>
+          <dt>Precio</dt><dd class="vl-amount">{{ item.price | currency }} → {{ item.newPrice | currency }}</dd>
+          <dt>Cantidad</dt><dd>{{ item.cantidad }} piezas</dd>
+          <dt>Registró</dt><dd>{{ item.userName }}</dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">{{ item.createDate | date:'dd-MM-yyyy' }}{{ item.active ? '' : ' · Inactivo' }}</span>
+          <span class="vl-nowrap">
+            <ng-container *ngTemplateOutlet="tplEstatus; context: { $implicit: item }"></ng-container>
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="vl-pagination">
+      <app-pagination *ngIf="catlist" [IPagination]="pagination"
+        (OPagination)="changePagination($event)">
+      </app-pagination>
+    </div>
+
+  </div>
 
 </div>
+
+<ng-template #tplEstatus let-item>
+  <span *ngIf="item.firmaVer == 0" matTooltip="Pendiente por verificar" class="material-icons manitaSobre colorBlue">autorenew</span>
+  <span *ngIf="item.firmaVer == 1" matTooltip="Verificado" class="material-icons manitaSobre colorGreen">done</span>
+  <span *ngIf="item.firmaMost == 0" matTooltip="Pendiente recibir en mostrador" class="material-icons manitaSobre colorBlue">autorenew</span>
+  <span *ngIf="item.firmaMost == 1" matTooltip="Recibido en mostrador" class="material-icons manitaSobre colorGreen">done_all</span>
+</ng-template>
 
 <app-spinner [hidden]="!bShowSpinner"></app-spinner>

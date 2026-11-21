@@ -250,3 +250,6 @@
   .egl-field,
   .egl-field--desc { max-width: none; }
 }
+
+/* Vacío dentro de la vista de tarjetas (ocupa todo el ancho del grid) */
+.egl-tarjetas-vacio { grid-column: 1 / -1; }

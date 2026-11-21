@@ -1,256 +1,236 @@
-<div class="divMain" style="width: 100%; margin-top: 10px !important;">
+<div class="vl-page">
 
-  <div class="row">
-      <div class="col-md-12">
+  <!-- ═══════════════ FILTROS ═══════════════ -->
+  <div class="vl-card vl-filtros">
 
+    <div class="vl-filtros-row">
 
-
-          <div class="row">
-
-              <div class="col-md-6" style="text-align: left;">
-                <mat-label>Fecha de creación: </mat-label>
-                  <mat-form-field class="with100">
-                      <mat-label>Fecha de creación:</mat-label>
-                      <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
-                          <input matStartDate [(ngModel)]="parametersForm.createDateStart" placeholder="Start date">
-                          <input matEndDate [(ngModel)]="parametersForm.createDateEnd" placeholder="End date">
-                      </mat-date-range-input>
-                      <mat-hint>DD/MM/YYYY – DD/MM/YYYY</mat-hint>
-                      <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
-                      <mat-date-range-picker #picker></mat-date-range-picker>
-
-                  </mat-form-field>
-              </div>
-
-              <div class="col-md-6">
-                <mat-label>Tipo de venta: </mat-label>
-                <mat-form-field
-                style="width: 100%;"
-                (click)="cbxSalesType_Search()">
-                    <input #cbxSaleTypeCBX
-                            type="text"
-                            style="width: 100%;"
-                            placeholder="Selecciona..."
-                            aria-label="Number"
-                            matInput
-                            [(ngModel)]="parametersForm.saleTypeDesc"
-                            [matAutocomplete]="cbxSaleType"
-
-                            (input)="cbxSalesType_Search()"
-                            (click)="cbxSalesType_Clear()"
-                            (focus)="cbxSalesType_Search()">
-                            <button *ngIf="parametersForm.saleTypeDesc" matSuffix mat-icon-button aria-label="Clear" (click)="cbxSalesType_Clear()">
-                                <mat-icon>close</mat-icon>
-                            </button>
-                    <mat-autocomplete autoActiveFirstOption
-                                        #cbxSaleType="matAutocomplete"
-                                        (optionSelected)="cbxSalesType_SelectedOption( $event )">
-                        <mat-option *ngFor="let item of cbxSalesType" [value]="item">
-                            {{ item.name }}
-                        </mat-option>
-
-                        <mat-option value="" *ngIf="cbxSalesType.length == 0 && parametersForm.saleTypeDesc">
-                            No se encontró nada...
-                        </mat-option>
-
-                    </mat-autocomplete>
-                </mat-form-field>
-            </div>
-
-          </div>
-
-          <div class="row">
-
-              <div class="col-md-8">
-                  <mat-label>Cliente: </mat-label>
-                  <mat-form-field
-                  style="width: 100%;">
-                      <input #cbxCustomerCBX
-                      type="text"
-                              id="cbxCustomer"
-                              style="width: 100%;"
-                              placeholder="Selecciona..."
-                              aria-label="Number"
-                              matInput
-                              [(ngModel)]="parametersForm.customerDesc"
-                              [matAutocomplete]="cbxCustomer"
-
-                              (keyup)="CBXskeyup( 1, cbxCustomerCBX.value )"
-
-                              (click)="cbxCustomers_Clear()">
-                              <button *ngIf="parametersForm.customerDesc" matSuffix mat-icon-button aria-label="Clear" (click)="cbxCustomers_Clear()">
-                                  <mat-icon>close</mat-icon>
-                              </button>
-                      <mat-autocomplete autoActiveFirstOption
-                                          #cbxCustomer="matAutocomplete"
-                                          (optionSelected)="cbxCustomers_SelectedOption( $event )">
-                          <mat-option *ngFor="let item of cbxCustomers" [value]="item">
-                              {{ item.name }}
-                          </mat-option>
-
-                          <mat-option value="" *ngIf="parametersForm.customerResp.length > 0">
-                              {{ parametersForm.customerResp }}
-                          </mat-option>
-
-                      </mat-autocomplete>
-                  </mat-form-field>
-              </div>
-
-
-
-          </div>
-
-          <div class="row top10px">
-              <div class="col-md-3">
-                  <div style="float: left;">
-
-                      <button mat-raised-button
-                      color="primary"
-                      type="submit"
-                      class="marginRight10px"
-                      (click)="fn_getRepVentasDetailWithPage()">
-                      <mat-icon matPrefix class="my-icon">search</mat-icon>
-                      Buscar</button>
-
-                      <button mat-raised-button
-                      type="button"
-                      (click)="fn_ClearFilters()">
-                      <mat-icon matPrefix class="my-icon">clear</mat-icon>
-                      limpiar</button>
-
-                  </div>
-              </div>
-
-              <div class="col-md-6">
-                  <mat-checkbox class="example-margin" [(ngModel)]="parametersForm.bCancel">Canceladas</mat-checkbox>
-                  <mat-checkbox class="example-margin" [(ngModel)]="parametersForm.bPending">Pendientes</mat-checkbox>
-                  <mat-checkbox class="example-margin" [(ngModel)]="parametersForm.bPagada">Pagadas</mat-checkbox>
-              </div>
-
-          </div>
-
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Fecha de creación</label>
+        <mat-form-field class="vl-mff">
+          <mat-date-range-input [rangePicker]="picker" (click)="picker.open()">
+            <input matStartDate [(ngModel)]="parametersForm.createDateStart" placeholder="Desde">
+            <input matEndDate [(ngModel)]="parametersForm.createDateEnd" placeholder="Hasta">
+          </mat-date-range-input>
+          <mat-datepicker-toggle matIconSuffix [for]="picker"></mat-datepicker-toggle>
+          <mat-date-range-picker #picker></mat-date-range-picker>
+        </mat-form-field>
       </div>
+
+      <div class="vl-field">
+        <label class="vl-label">Tipo de venta</label>
+        <div class="vl-wrap" (click)="cbxSalesType_Search()">
+          <input #cbxSaleTypeCBX
+            type="text"
+            class="vl-input"
+            placeholder="Selecciona..."
+            aria-label="Number"
+            [(ngModel)]="parametersForm.saleTypeDesc"
+            [matAutocomplete]="cbxSaleType"
+            (input)="cbxSalesType_Search_Escribiendo()"
+            (click)="cbxSalesType_Clear()"
+            (focus)="cbxSalesType_Search()">
+          <mat-icon *ngIf="parametersForm.saleTypeDesc"
+            class="vl-clear"
+            aria-label="Clear"
+            (click)="$event.stopPropagation(); cbxSalesType_Clear()">close</mat-icon>
+        </div>
+        <mat-autocomplete autoActiveFirstOption
+          #cbxSaleType="matAutocomplete"
+          (optionSelected)="cbxSalesType_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxSalesType.fn_cargarMas()" (paginaVisible)="oCbxSalesType.iPaginaVisible = $event">
+          <mat-option *ngFor="let item of cbxSalesType" [value]="item">
+            {{ item.name }}
+          </mat-option>
+          <mat-option value="" *ngIf="cbxSalesType.length == 0 && parametersForm.saleTypeDesc">
+            No se encontró nada...
+          </mat-option>
+          <mat-option *ngIf="oCbxSalesType.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxSalesType.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxSalesType.sConteo }}</span>
+          </mat-option>
+        </mat-autocomplete>
+      </div>
+
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Cliente</label>
+        <div class="vl-wrap">
+          <input #cbxCustomerCBX
+            type="text"
+            id="cbxCustomer"
+            class="vl-input"
+            placeholder="Selecciona..."
+            aria-label="Number"
+            [(ngModel)]="parametersForm.customerDesc"
+            [matAutocomplete]="cbxCustomer"
+            (keyup)="CBXskeyup( 1, cbxCustomerCBX.value )"
+            (click)="cbxCustomers_Clear()">
+          <mat-icon *ngIf="parametersForm.customerDesc"
+            class="vl-clear"
+            aria-label="Clear"
+            (click)="$event.stopPropagation(); cbxCustomers_Clear()">close</mat-icon>
+        </div>
+        <mat-autocomplete autoActiveFirstOption
+          #cbxCustomer="matAutocomplete"
+          (optionSelected)="cbxCustomers_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxCustomers.fn_cargarMas()" (paginaVisible)="oCbxCustomers.iPaginaVisible = $event">
+          <mat-option *ngFor="let item of cbxCustomers" [value]="item">
+            {{ item.name }}
+          </mat-option>
+          <mat-option value="" *ngIf="parametersForm.customerResp.length > 0">
+            {{ parametersForm.customerResp }}
+          </mat-option>
+          <mat-option *ngIf="oCbxCustomers.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxCustomers.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxCustomers.sConteo }}</span>
+          </mat-option>
+        </mat-autocomplete>
+      </div>
+
+      <div class="vl-field vl-field--auto">
+        <label class="vl-label">Estatus</label>
+        <div class="vl-checks">
+          <mat-checkbox [(ngModel)]="parametersForm.bCancel">Canceladas</mat-checkbox>
+          <mat-checkbox [(ngModel)]="parametersForm.bPending">Pendientes</mat-checkbox>
+          <mat-checkbox [(ngModel)]="parametersForm.bPagada">Pagadas</mat-checkbox>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="vl-botones">
+      <button mat-stroked-button
+        class="vl-btn-secondary"
+        type="button"
+        (click)="fn_ClearFilters()">
+        <mat-icon>filter_alt_off</mat-icon>
+        Limpiar</button>
+
+      <button mat-flat-button
+        class="vl-btn-primary"
+        type="submit"
+        (click)="fn_getRepVentasDetailWithPage()">
+        <mat-icon>search</mat-icon>
+        Buscar</button>
+
+      <ng-container *ngIf="saleslist.length > 0">
+        <div class="vl-divider-v"></div>
+        <span class="vl-count-badge">{{ pagination.length | number }} registros</span>
+      </ng-container>
+    </div>
 
   </div>
 
-</div>
-
-<div *ngIf="repVentasSumByIdSaleType.length > 0" class="divSection">
-
-  <div class="row" style="margin-top: -35px;">
-    <div class="col-md-12">
-        <div class="badge bg-primary text-wrap" style="font-size: 15px;">
-            Sumatoria por tipo de venta
-        </div>
+  <!-- ═══════════════ SUMATORIA POR TIPO DE VENTA ═══════════════ -->
+  <div class="vl-card" *ngIf="repVentasSumByIdSaleType.length > 0">
+    <div class="vl-card-titulo">
+      <mat-icon>functions</mat-icon>
+      Sumatoria por tipo de venta
+    </div>
+    <div class="vl-table-wrapper">
+      <table class="vl-table">
+        <thead>
+          <tr>
+            <th>Tipo de venta</th>
+            <th class="vl-right">Tot</th>
+            <th class="vl-right">Pag</th>
+            <th class="vl-right">Pend</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of repVentasSumByIdSaleType">
+            <td class="vl-folio">{{ item.saleTypeName }}</td>
+            <td class="vl-right vl-amount">{{ item.total | currency }}</td>
+            <td class="vl-right vl-amount">{{ item.abonado | currency }}</td>
+            <td class="vl-right vl-amount">{{ item.pendiente | currency }}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 
-  <div *ngFor="let item of repVentasSumByIdSaleType">
+  <!-- ═══════════════ LISTA ═══════════════ -->
+  <div class="vl-card" [class.vl-con-tarjetas]="oVista.bTarjetas">
 
-    <div class="row">
-        <div class="col-md-2">
-            <h1>{{ item.saleTypeName }}</h1>
-        </div>
-        <div class="col-md-3" style="position: relative;">
-            <img style="display: inline-block;" width="60" src="assets/img/icons/currencyIco.gif" alt="">
-            <h2 style="display: inline-block;">Tot: {{ item.total | currency }}</h2>
-        </div>
-        <div class="col-md-3" style="position: relative;">
-            <img style="display: inline-block;" width="60" src="assets/img/icons/currencyIco.gif" alt="">
-            <h2 style="display: inline-block;">Pag: {{ item.abonado | currency }}</h2>
-        </div>
-        <div class="col-md-3" style="position: relative;">
-          <img style="display: inline-block;" width="60" src="assets/img/icons/currencyIco.gif" alt="">
-          <h2 style="display: inline-block;">Pend: {{ item.pendiente | currency }}</h2>
+    <div class="vl-botones vl-botones--solo">
+      <div class="vl-spacer"></div>
+      <div class="vl-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
       </div>
     </div>
 
-    <hr>
+    <div class="vl-empty" *ngIf="saleslist.length === 0 && !bShowSpinner">
+      <mat-icon>receipt_long</mat-icon>
+      <span>No hay ventas con estos filtros</span>
+    </div>
 
-  </div>
+    <!-- Lista -->
+    <div class="vl-vista-lista vl-table-wrapper" *ngIf="saleslist.length > 0">
+      <table class="vl-table">
+        <thead>
+          <tr>
+            <th>Folio</th>
+            <th>Tipo de venta</th>
+            <th class="vl-right">Total</th>
+            <th class="vl-right">Pagado</th>
+            <th class="vl-right">Pendiente</th>
+            <th class="vl-center">Fecha</th>
+            <th>Descripción</th>
+            <th>Cliente</th>
+            <th>Vendedor</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of saleslist; let i = index">
+            <td class="vl-folio">#{{ item.idSale }}</td>
+            <td>{{ item.saleTypeDesc }}</td>
+            <td class="vl-right vl-amount">{{ item.total | currency }}</td>
+            <td class="vl-right vl-amount">{{ item.abonado | currency }}</td>
+            <td class="vl-right vl-amount" [ngClass]="{'colorRed elemento-animado': item.pendingAmount > 0}">{{ ( item.pendingAmount ) | currency }}</td>
+            <td class="vl-center vl-nowrap">
+              <span class="vl-code">
+                <mat-icon>calendar_today</mat-icon>
+                <span>{{ item.createDateDate }}<span class="vl-sub">{{ item.createDateHours }}</span></span>
+              </span>
+            </td>
+            <td class="rsales-desc">{{ item.ventaDesc }}</td>
+            <td>{{ item.customerName }}</td>
+            <td>{{ item.sellerName }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
 
-</div>
-
-<div class="divMain" style="width: 100%; margin-top: 10px !important;">
-
-  <div class="row top10px">
-      <div class="col-md-12">
-
-          <div class="row">
-              <div class="col-md-12">
-                  <div class="table-responsive">
-                      <table class="table table-hover">
-                          <thead>
-                              <th class="textAlingLeft padding-th">Folio</th>
-                              <th class="textAlingLeft padding-th">Tipo de venta</th>
-                              <th class="textAlingRight padding-th">Total</th>
-                              <th class="textAlingRight padding-th">Pagado</th>
-                              <th class="textAlingRight padding-th">Pendiente</th>
-                              <th class="textAlingCenter padding-th">Fecha</th>
-                              <th class="textAlingLeft padding-th">Descripción</th>
-                              <th class="textAlingLeft padding-th">Cliente</th>
-                              <th class="textAlingLeft padding-th">Vendedor</th>
-                          </thead>
-
-                          <tbody>
-                              <tr *ngFor="let item of saleslist; let i = index">
-
-                                  <td style="text-align:left;">
-                                      <div style="width: 120px;">
-                                          #{{ item.idSale }}
-                                      </div>
-                                  </td>
-
-                                  <td style="text-align:left;">{{ item.saleTypeDesc }}</td>
-
-                                  <td style="text-align: right;">{{ item.total | currency }}</td>
-                                  <td style="text-align: right;">{{ item.abonado | currency }}</td>
-                                  <td style="text-align: right;" [ngClass]="{'colorRed elemento-animado': item.pendingAmount > 0}">{{ ( item.pendingAmount ) | currency }}</td>
-
-                                  <td class="textAlingCenter">
-
-                                      <div style="width: 120px;">
-
-                                          <div class="row">
-                                              <div class="col-md-1">
-                                                  <mat-icon style="margin-top: 5px;" matPrefix class="my-icon">calendar_today</mat-icon>
-
-                                              </div>
-                                              <div class="col-md-10">
-                                                  <label style="margin-left: 10px;">{{ item.createDateDate }}</label>
-                                                  <label style="margin-left: 10px;">{{ item.createDateHours }}</label>
-                                              </div>
-                                          </div>
-
-                                      </div>
-
-                                  </td>
-
-                                  <td style="text-align:left;">
-                                      <div style="width: 150px;">
-                                          {{ item.ventaDesc }}
-                                      </div>
-                                  </td>
-
-                                  <td style="text-align:left;">{{ item.customerName }}</td>
-                                  <td style="text-align:left;">{{ item.sellerName }}</td>
-
-                              </tr>
-
-                          </tbody>
-
-                      </table>
-                  </div>
-
-                  <app-pagination *ngIf="saleslist" [IPagination]="pagination"
-                              (OPagination)="changePagination($event)">
-                  </app-pagination>
-
-              </div>
-
-          </div>
-
+    <!-- Tarjetas -->
+    <div class="vl-vista-tarjetas" *ngIf="saleslist.length > 0">
+      <div class="vl-tarjeta" *ngFor="let item of saleslist"
+        [class.vl-tarjeta--warn]="item.pendingAmount > 0">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo">{{ item.customerName }}</span>
+          <span class="vl-folio">#{{ item.idSale }}</span>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt>Tipo de venta</dt><dd>{{ item.saleTypeDesc }}</dd>
+          <dt>Total</dt><dd class="vl-amount">{{ item.total | currency }}</dd>
+          <dt>Pagado</dt><dd class="vl-amount">{{ item.abonado | currency }}</dd>
+          <dt>Pendiente</dt><dd class="vl-amount" [ngClass]="{'colorRed elemento-animado': item.pendingAmount > 0}">{{ ( item.pendingAmount ) | currency }}</dd>
+          <dt>Descripción</dt><dd>{{ item.ventaDesc }}</dd>
+          <dt>Vendedor</dt><dd>{{ item.sellerName }}</dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">{{ item.createDateDate }} {{ item.createDateHours }}</span>
+        </div>
       </div>
+    </div>
+
+    <div class="vl-pagination">
+      <app-pagination *ngIf="saleslist" [IPagination]="pagination"
+        (OPagination)="changePagination($event)">
+      </app-pagination>
+    </div>
 
   </div>
 

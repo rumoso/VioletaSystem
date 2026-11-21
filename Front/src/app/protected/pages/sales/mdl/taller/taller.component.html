@@ -13,6 +13,10 @@
         matTooltip="Ya pasó la fecha prometida de entrega al cliente">
         <mat-icon>alarm</mat-icon>Vencido {{ iDiasVencido }} {{ iDiasVencido === 1 ? 'día' : 'días' }}
       </span>
+      <span *ngIf="bVenceHoy" class="taller-header-vencido taller-header-vence-hoy"
+        matTooltip="La fecha prometida de entrega es hoy">
+        <mat-icon>schedule</mat-icon>Vence hoy
+      </span>
 
       <!-- Estado de Firma (inline, compacto). En una rápida la firma no
            se pide a nadie, pero sí se registra: queda aprobada con quien
@@ -378,20 +382,21 @@
            alineado a la derecha y seleccionando al enfocar. El campo
            arranca vacío — el 0 es el placeholder, no un valor escrito. -->
       <div class="gar-band-precio">
-        <mat-form-field appearance="outline" class="gar-band-precio-fld">
-          <mat-label>Precio al cliente{{ aVueltas.length > 1 ? ' (vuelta ' + tallerForm.iVuelta + ')' : '' }}</mat-label>
-          <span matPrefix>$&nbsp;</span>
-          <input matInput
-                 type="text"
-                 inputmode="decimal"
-                 appDecimalNumber
-                 class="textAlingRight"
-                 placeholder="0"
-                 [(ngModel)]="precioGarantia"
-                 (focus)="ev_fn_seleccionarTexto( $event )"
-                 (change)="ev_fn_precioGarantia_change()"
-                 [disabled]="bIsReadOnly">
-        </mat-form-field>
+        <div class="gar-band-precio-fld">
+          <label class="inline-label">Precio al cliente{{ aVueltas.length > 1 ? ' (vuelta ' + tallerForm.iVuelta + ')' : '' }}</label>
+          <div class="inline-wrap">
+            <input type="text"
+                   inputmode="decimal"
+                   appDecimalNumber
+                   class="inline-input with-suffix text-right"
+                   placeholder="0"
+                   [(ngModel)]="precioGarantia"
+                   (focus)="ev_fn_seleccionarTexto( $event )"
+                   (change)="ev_fn_precioGarantia_change()"
+                   [disabled]="bIsReadOnly">
+            <span class="inline-suffix">$</span>
+          </div>
+        </div>
         <div class="gar-band-nota">
           Se captura a mano. <b>Puede quedarse en $0</b> — una garantía
           normalmente no se cobra. No paga comisión: el taller original ya la pagó.
@@ -494,9 +499,15 @@
       </div>
       <mat-autocomplete autoActiveFirstOption class="slim-autocomplete-panel"
                         #cbxSeller="matAutocomplete"
+                        appCbxPaginado (cargarMas)="oCbxSellers.fn_cargarMas()"
+                        (paginaVisible)="oCbxSellers.iPaginaVisible = $event"
                         (optionSelected)="cbxSellers_SelectedOption($event)">
         <mat-option *ngFor="let item of cbxSellers" [value]="item">
           {{ item.name }}
+        </mat-option>
+        <mat-option *ngIf="oCbxSellers.bConPie" disabled class="cbx-pie">
+          <span class="cbx-pie-estado">{{ oCbxSellers.sEstado }}</span>
+          <span class="cbx-pie-conteo">{{ oCbxSellers.sConteo }}</span>
         </mat-option>
         <mat-option value="" *ngIf="tallerForm.sellerDesc?.length > 0 && tallerForm.sellerResp?.length > 0">
           {{ tallerForm.sellerResp }}
@@ -531,9 +542,15 @@
       </div>
       <mat-autocomplete autoActiveFirstOption class="slim-autocomplete-panel"
                         #cbxCustomer="matAutocomplete"
+                        appCbxPaginado (cargarMas)="oCbxCustomers.fn_cargarMas()"
+                        (paginaVisible)="oCbxCustomers.iPaginaVisible = $event"
                         (optionSelected)="cbxCustomers_SelectedOption($event)">
         <mat-option *ngFor="let item of cbxCustomers" [value]="item">
           {{ item.name }}
+        </mat-option>
+        <mat-option *ngIf="oCbxCustomers.bConPie" disabled class="cbx-pie">
+          <span class="cbx-pie-estado">{{ oCbxCustomers.sEstado }}</span>
+          <span class="cbx-pie-conteo">{{ oCbxCustomers.sConteo }}</span>
         </mat-option>
         <mat-option value="" *ngIf="tallerForm.customerResp?.length > 0 && tallerForm.customerResp?.length > 0">
           {{ tallerForm.customerResp }}
@@ -638,28 +655,28 @@
                             Pendiente: {{ tallerForm.pendingAmount | currency }}
                         </mat-panel-description>
                     </mat-expansion-panel-header>
-                    <div class="table-responsive">
-                        <table class="table table-hover table-sm">
+                    <div class="vl-table-wrapper">
+                        <table class="vl-table">
                             <thead>
-                                <tr class="header-table">
+                                <tr>
                                     <th>Fecha</th>
                                     <th>Forma de Pago</th>
-                                    <th>Monto</th>
+                                    <th class="vl-right">Monto</th>
                                     <th>Referencia</th>
                                     <th>Notas</th>
                                     <th>Cajero</th>
-                                    <th>Cortado</th>
+                                    <th class="vl-center">Cortado</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr *ngFor="let p of oPagos">
-                                    <td style="white-space: nowrap;">{{ p.createDateDate }}<br><small style="color:#888;">{{ p.createDateHours }}</small></td>
+                                    <td class="vl-nowrap">{{ p.createDateDate }}<span class="vl-sub">{{ p.createDateHours }}</span></td>
                                     <td>{{ p.formaPagoDesc }}</td>
-                                    <td class="text-right"><strong>{{ p.pago | currency }}</strong></td>
+                                    <td class="vl-right vl-amount">{{ p.pago | currency }}</td>
                                     <td>{{ p.referencia }}</td>
                                     <td>{{ p.description }}</td>
                                     <td>{{ p.sellerName }}</td>
-                                    <td style="text-align:center;">
+                                    <td class="vl-center">
                                         <mat-icon *ngIf="p.iPagoCortado > 0" style="color:#388e3c;" matTooltip="Incluido en corte">check_circle</mat-icon>
                                         <mat-icon *ngIf="p.iPagoCortado === 0" style="color:#bbb;" matTooltip="Sin corte">radio_button_unchecked</mat-icon>
                                     </td>
@@ -815,9 +832,14 @@
                                                                         <mat-icon *ngIf="manoObraForm.tecnicoDesc"
                                                                                   class="clear-icon"
                                                                                   (click)="cbxTecnicos_Clear()">close</mat-icon>
-                                                                        <mat-autocomplete autoActiveFirstOption #_cbxTecnicos="matAutocomplete" (optionSelected)="cbxTecnicos_SelectedOption($event)">
+                                                                        <mat-autocomplete autoActiveFirstOption #_cbxTecnicos="matAutocomplete" (optionSelected)="cbxTecnicos_SelectedOption($event)"
+                                                                            appCbxPaginado (cargarMas)="oCbxTecnicos.fn_cargarMas()" (paginaVisible)="oCbxTecnicos.iPaginaVisible = $event">
                                                                             <mat-option *ngFor="let tecnico of cbxTecnicos" [value]="tecnico">{{ tecnico.nombre }}</mat-option>
                                                                             <mat-option value="" *ngIf="cbxTecnicos.length == 0 && manoObraForm.tecnicoDesc">No se encontró nada...</mat-option>
+                                                                            <mat-option *ngIf="oCbxTecnicos.bConPie" disabled class="cbx-pie">
+                                                                              <span class="cbx-pie-estado">{{ oCbxTecnicos.sEstado }}</span>
+                                                                              <span class="cbx-pie-conteo">{{ oCbxTecnicos.sConteo }}</span>
+                                                                            </mat-option>
                                                                         </mat-autocomplete>
                                                                     </div>
                                                                 </div>
@@ -944,13 +966,18 @@
                         </div>
                         <mat-autocomplete autoActiveFirstOption
                                             #cbxProduct="matAutocomplete"
-                                            (optionSelected)="cbxProducts_SelectedOption( $event )">
+                                            (optionSelected)="cbxProducts_SelectedOption( $event )"
+                            appCbxPaginado (cargarMas)="oCbxProducts.fn_cargarMas()" (paginaVisible)="oCbxProducts.iPaginaVisible = $event">
                             <mat-option *ngFor="let item of cbxProducts" [value]="item">
                                 <mat-icon matPrefix class="my-icon">qr_code</mat-icon>{{ item.nameConcat }}
                                 <span class="cbx-existencia" [class.cbx-existencia--cero]="fn_num( item.catInventary ) <= 0">{{ fn_existenciaDesc( item ) }}</span>
                             </mat-option>
                             <mat-option value="" *ngIf="cbxProducts.length == 0 && refaccionForm.productDesc">
                                 No se encontró nada...
+                            </mat-option>
+                            <mat-option *ngIf="oCbxProducts.bConPie" disabled class="cbx-pie">
+                              <span class="cbx-pie-estado">{{ oCbxProducts.sEstado }}</span>
+                              <span class="cbx-pie-conteo">{{ oCbxProducts.sConteo }}</span>
                             </mat-option>
                         </mat-autocomplete>
                     </div>
@@ -1124,9 +1151,14 @@
                                               matTooltip="Limpiar"
                                               (click)="cbxServiciosExternos_Clear(); $event.stopPropagation()">close</mat-icon>
                         </div>
-                        <mat-autocomplete autoActiveFirstOption #_cbxServiciosExternos="matAutocomplete" (optionSelected)="cbxServiciosExternos_SelectedOption($event)">
+                        <mat-autocomplete autoActiveFirstOption #_cbxServiciosExternos="matAutocomplete" (optionSelected)="cbxServiciosExternos_SelectedOption($event)"
+                            appCbxPaginado (cargarMas)="oCbxServiciosExternos.fn_cargarMas()" (paginaVisible)="oCbxServiciosExternos.iPaginaVisible = $event">
                             <mat-option *ngFor="let role of cbxServiciosExternos" [value]="role">{{ role.name }}</mat-option>
                             <mat-option value="" *ngIf="cbxServiciosExternos.length == 0 && servicioExternoForm.servicioExternoDesc">No se encontró nada...</mat-option>
+                            <mat-option *ngIf="oCbxServiciosExternos.bConPie" disabled class="cbx-pie">
+                              <span class="cbx-pie-estado">{{ oCbxServiciosExternos.sEstado }}</span>
+                              <span class="cbx-pie-conteo">{{ oCbxServiciosExternos.sConteo }}</span>
+                            </mat-option>
                         </mat-autocomplete>
                     </div>
                     <div class="col-6 col-md-2">
@@ -1257,7 +1289,7 @@
                     </div>
                     <div class="col-12" [ngClass]="tall_verCostos ? 'col-md-3' : 'col-md-4'">
                                             <label class="inline-label">{{ metalTipo === 'plata' ? 'Ley' : 'Kilataje' }}</label>
-                                            <mat-form-field class="field-kilates-slim" subscriptSizing="dynamic">
+                                            <mat-form-field class="vl-mff field-kilates-slim" subscriptSizing="dynamic">
                                                 <!-- (closed) además de (selectionChange): con Enter sobre el
                                                      kilataje que ya estaba elegido no hay cambio que avisar, así
                                                      que sin esto el foco se quedaba atorado en el combo. -->
@@ -1391,7 +1423,7 @@
                     </div>
                     <div class="col-12 col-md-4">
                                             <label class="inline-label">{{ metalClienteTipo === 'plata' ? 'Ley' : 'Kilataje' }}</label>
-                                            <mat-form-field class="field-kilates-slim" subscriptSizing="dynamic">
+                                            <mat-form-field class="vl-mff field-kilates-slim" subscriptSizing="dynamic">
                                                 <mat-select #metalClienteKilatesSelect
                                                         #metalClienteKilatesSelectRef
                                                         placeholder="Seleccionar..."

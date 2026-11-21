@@ -21,6 +21,7 @@ import { PrintTicketService } from 'src/app/protected/services/print-ticket.serv
 import { ActionAuthorizationComponent } from '../../../security/users/mdl/action-authorization/action-authorization.component';
 import { QuestionCancelPaymentComponent } from '../question-cancel-payment/question-cancel-payment.component';
 import { AuthorizationActionService } from 'src/app/protected/services/authorization-action.service';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 @Component({
   selector: 'app-nsale',
@@ -1614,7 +1615,29 @@ async ev_PrintTicketConsHistoryList(){
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxCustomers: any[] = [];
+  // Combo de clientes con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxCustomers = new ComboPaginado(
+    ( start, limit ) => this.customersServ.CCbxGetCustomersCombo( this.salesHeaderForm.customerDesc, this.idUserLogON, start, limit )
+    , ( resp, bPrimera ) => {
+        if( bPrimera ){
+          this.salesHeaderForm.customerResp = resp.status === 0 ? '' : resp.message;
+        }
+      }
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxCustomers(): any[] {
+    return this.oCbxCustomers.aItems;
+  }
+  set cbxCustomers( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxCustomers.fn_limpiar();
+    }else{
+      this.oCbxCustomers.aItems = aValor;
+    }
+  }
 
   CBXskeyup( iOption: number, txt: string ){
 
@@ -1627,24 +1650,7 @@ async ev_PrintTicketConsHistoryList(){
   }
 
   cbxCustomers_Search() {
-      this.customersServ.CCbxGetCustomersCombo( this.salesHeaderForm.customerDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxCustomers = resp.data;
-             this.salesHeaderForm.customerResp = '';
-
-           }
-           else{
-            this.cbxCustomers = [];
-            this.salesHeaderForm.customerResp = resp.message;
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxCustomers.fn_buscar( this.salesHeaderForm.customerDesc );
   }
 
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent, idInput: any ) {
@@ -1672,30 +1678,33 @@ async ev_PrintTicketConsHistoryList(){
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxProducts: any[] = [];
+  // Combo de productos con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxProducts = new ComboPaginado(
+    ( start, limit ) => this.productsServ.CCbxGetProductsCombo( { iOption: 2, search: this.salesDetailForm.productDesc, start, limit } )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxProducts(): any[] {
+    return this.oCbxProducts.aItems;
+  }
+  set cbxProducts( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxProducts.fn_limpiar();
+    }else{
+      this.oCbxProducts.aItems = aValor;
+    }
+  }
 
   cbxProducts_Search() {
+    this.oCbxProducts.fn_buscar( this.salesDetailForm.productDesc );
+  }
 
-    var oParams: any = {
-      iOption: 2,
-      search: this.salesDetailForm.productDesc
-    }
-
-    this.productsServ.CCbxGetProductsCombo( oParams )
-      .subscribe( {
-        next: (resp: ResponseGet) =>{
-          if(resp.status === 0){
-            this.cbxProducts = resp.data
-          }
-          else{
-          this.cbxProducts = [];
-          }
-        },
-        error: (ex) => {
-          this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-          this.bShowSpinner = false;
-        }
-      });
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxProducts_Search_Escribiendo() {
+    this.oCbxProducts.fn_buscarDespues( this.salesDetailForm.productDesc );
   }
 
   cbxProducts_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -1739,24 +1748,33 @@ async ev_PrintTicketConsHistoryList(){
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSalesType: any[] = [];
+  // Combo de tipos de venta con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSalesType = new ComboPaginado(
+    ( start, limit ) => this.salesTypeServ.cbxGetSalesTypeComboSales( this.salesHeaderForm.saleTypeDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSalesType(): any[] {
+    return this.oCbxSalesType.aItems;
+  }
+  set cbxSalesType( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSalesType.fn_limpiar();
+    }else{
+      this.oCbxSalesType.aItems = aValor;
+    }
+  }
 
   cbxSalesType_Search() {
-      this.salesTypeServ.cbxGetSalesTypeComboSales( this.salesHeaderForm.saleTypeDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSalesType = resp.data
-           }
-           else{
-            this.cbxSalesType = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxSalesType.fn_buscar( this.salesHeaderForm.saleTypeDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSalesType_Search_Escribiendo() {
+    this.oCbxSalesType.fn_buscarDespues( this.salesHeaderForm.saleTypeDesc );
   }
 
   cbxSalesType_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -1799,27 +1817,32 @@ async ev_PrintTicketConsHistoryList(){
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSellers: any[] = [];
+  // Combo de vendedores con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSellers = new ComboPaginado(
+    ( start, limit ) => this.userServ.CCbxGetSellersCombo( this.salesHeaderForm.sellerDesc, this.idUserLogON, start, limit )
+    , ( resp, bPrimera ) => {
+        if( bPrimera ){
+          this.salesHeaderForm.sellerResp = resp.status === 0 ? '' : resp.message;
+        }
+      }
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSellers(): any[] {
+    return this.oCbxSellers.aItems;
+  }
+  set cbxSellers( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSellers.fn_limpiar();
+    }else{
+      this.oCbxSellers.aItems = aValor;
+    }
+  }
 
   cbxSellers_Search() {
-      this.userServ.CCbxGetSellersCombo( this.salesHeaderForm.sellerDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxSellers = resp.data;
-             this.salesHeaderForm.sellerResp = '';
-
-           }
-           else{
-            this.cbxSellers = [];
-            this.salesHeaderForm.sellerResp = resp.message;
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxSellers.fn_buscar( this.salesHeaderForm.sellerDesc );
   }
 
   cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {

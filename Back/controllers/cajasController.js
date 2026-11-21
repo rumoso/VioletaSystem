@@ -2,49 +2,28 @@ const { response } = require('express');
 const bcryptjs = require('bcryptjs');
 
 const { dbConnection } = require('../database/config');
+const { fn_responderCombo } = require('../helpers/busquedaCombo');
 
 const getCajasBySec = async(req, res = response) => {
 
-    const {
-        idUser
-        , search = ''
+    // Combo estándar (helpers/busquedaCombo.js, analisis/046): búsqueda
+    // simple (catálogo de una frase), paginada y con total. Antes
+    // llamaba al SP getCajasBySec pegando la búsqueda en el SQL; mismo filtro
+    // y orden. Sin start/limit, el mismo tope de antes (5).
+    const { idUser, idSucursalLogON } = req.body;
 
-        , idUserLogON
-        , idSucursalLogON
-    } = req.body;
-
-    //console.log(req.body)
-
-    try{
-
-        var OSQL = await dbConnection.query(`call getCajasBySec( ${ idUser }, '${ search }', ${ idSucursalLogON } )`)
-
-        if(OSQL.length == 0){
-
-            res.json({
-                status: 1,
-                message: "No se encontró información.",
-            });
-    
-        }
-        else{
-    
-            res.json({
-                status: 0,
-                message:"Ejecutado correctamente.",
-                data: OSQL
-            });
-    
-        }
-
-    }catch(error){
-                
-        res.json({
-            status: 2,
-            message: "Sucedió un error inesperado",
-            data: error.message
-        });
-    }
+    return fn_responderCombo( req, res, {
+        sSelect: `C.idCaja, C.createDate, C.idSucursal, C.name, C.idPrinter, P.printerName, C.active`,
+        sFrom: `cajas AS C
+            INNER JOIN printers AS P ON C.idPrinter = P.idPrinter
+            INNER JOIN sucursalesconfig AS SC ON C.idSucursal = SC.idSucursal`,
+        sWhere: `SC.idUser = :idUser AND ( :idSucursal = 0 OR C.idSucursal = :idSucursal )`,
+        replacements: { idUser: Number( idUser ) || 0, idSucursal: Number( idSucursalLogON ) || 0 },
+        sTexto: `C.name`,
+        sDesempate: `C.idCaja ASC`,
+        bPorPalabras: false,
+        iDefault: 5
+    }, { iStatusVacio: 1, iStatusError: 2 });
 
 };
 

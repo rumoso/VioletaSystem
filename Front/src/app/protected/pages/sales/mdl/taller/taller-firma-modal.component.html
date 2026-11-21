@@ -1,145 +1,159 @@
-<div style="padding: 24px; min-width: 450px; max-width: 550px;">
+<div class="vm-modal tfm-modal">
 
   <!-- ===================== MODO REGRESAR ESTATUS (analisis/029) ===================== -->
   <ng-container *ngIf="data?.bRegresarEstatus">
 
-    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 2px solid #FF6F00; padding-bottom: 12px;">
-      <div style="display: flex; align-items: center; gap: 10px;">
-        <mat-icon style="color: #FF6F00; font-size: 28px; width: 28px; height: 28px;">lock_open</mat-icon>
-        <h2 style="margin: 0; color: #333;">Regresar estatus del taller</h2>
+    <div class="vm-header" mat-dialog-title>
+      <div class="vm-header-texto">
+        <span class="vm-titulo"><mat-icon class="tfm-icono tfm-icono--naranja">lock_open</mat-icon> Regresar estatus del taller</span>
       </div>
       <button mat-icon-button (click)="fn_noFirmar()">
         <mat-icon>close</mat-icon>
       </button>
     </div>
 
-    <!-- El aviso va aquí y no en un snackbar: regresar el folio deshace
-         movimientos de inventario y de comisiones, y quien lo autoriza
-         tiene que verlo ANTES de confirmar. -->
-    <div style="background: #FFF3E0; border-radius: 8px; padding: 14px 16px; margin-bottom: 20px; border-left: 4px solid #FF6F00;">
-      <p style="margin: 0; font-size: 13px; color: #666;">
-        El folio quedará <b>desbloqueado</b> en el estatus que elija y se
-        <b>reversarán el metal final entregado al técnico y su destajo</b>.
-        Se vuelven a aplicar cuando el folio avance otra vez.
-      </p>
-      <p style="margin: 6px 0 0; font-size: 13px; color: #666;" *ngIf="data?.bRegresoAPedido">
-        Si regresa hasta <b>Pedido de taller</b>, además se reversa el metal
-        que se le había asignado al técnico.
-      </p>
-      <p style="margin: 4px 0 0; font-size: 12px; color: #888;">Taller: {{ data?.idTaller }}</p>
-    </div>
+    <mat-dialog-content class="vm-content">
 
-    <mat-form-field style="width: 100%; margin-bottom: 8px;">
-      <mat-label>Estatus destino <span style="color: #f44336; font-size: 11px;">(obligatorio)</span></mat-label>
-      <mat-select [(ngModel)]="selectedStatus">
-        <mat-option *ngFor="let s of statusOptions" [value]="s.idTallerStatus" [disabled]="s.idTallerStatus === data?.currentStatus">
-          {{ s.nombre }}
-        </mat-option>
-      </mat-select>
-    </mat-form-field>
+      <!-- El aviso va aquí y no en un snackbar: regresar el folio deshace
+           movimientos de inventario y de comisiones, y quien lo autoriza
+           tiene que verlo ANTES de confirmar. -->
+      <div class="tfm-aviso tfm-aviso--naranja">
+        <p>
+          El folio quedará <b>desbloqueado</b> en el estatus que elija y se
+          <b>reversarán el metal final entregado al técnico y su destajo</b>.
+          Se vuelven a aplicar cuando el folio avance otra vez.
+        </p>
+        <p class="tfm-aviso-extra" *ngIf="data?.bRegresoAPedido">
+          Si regresa hasta <b>Pedido de taller</b>, además se reversa el metal
+          que se le había asignado al técnico.
+        </p>
+        <p class="tfm-aviso-meta">Taller: {{ data?.idTaller }}</p>
+      </div>
 
-    <mat-form-field style="width: 100%;">
-      <mat-label>Motivo del cambio <span style="color: #f44336; font-size: 11px;">(obligatorio)</span></mat-label>
-      <textarea matInput
-                [(ngModel)]="comentario"
-                placeholder="Describa el motivo por el que se regresa el folio..."
-                rows="3"
-                style="resize: none;">
-      </textarea>
-    </mat-form-field>
+      <div class="vl-field">
+        <label class="vl-label">Estatus destino <span class="tfm-obligatorio">(obligatorio)</span></label>
+        <mat-form-field class="vl-mff">
+          <mat-select [(ngModel)]="selectedStatus">
+            <mat-option *ngFor="let s of statusOptions" [value]="s.idTallerStatus" [disabled]="s.idTallerStatus === data?.currentStatus">
+              {{ s.nombre }}
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
 
-    <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap;">
-      <button mat-raised-button (click)="fn_noFirmar()" style="background: #fff; color: #555; border: 1px solid #ccc;">
+      <div class="vl-field">
+        <label class="vl-label">Motivo del cambio <span class="tfm-obligatorio">(obligatorio)</span></label>
+        <div class="vl-wrap vl-wrap--area">
+          <textarea class="vl-input"
+                    [(ngModel)]="comentario"
+                    placeholder="Describa el motivo por el que se regresa el folio..."
+                    rows="3">
+          </textarea>
+        </div>
+      </div>
+
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end" class="vm-actions">
+      <button mat-stroked-button class="vl-btn-secondary" (click)="fn_noFirmar()">
         <mat-icon>cancel</mat-icon> Cancelar
       </button>
-      <button mat-raised-button (click)="fn_confirmarRegresarEstatus()" style="background: #FF6F00; color: #fff;">
+      <button mat-flat-button class="tfm-btn tfm-btn--naranja" (click)="fn_confirmarRegresarEstatus()">
         <mat-icon>lock_open</mat-icon> Regresar estatus
       </button>
-    </div>
+    </mat-dialog-actions>
 
   </ng-container>
 
   <!-- ===================== MODO DEVOLUCIÓN ===================== -->
   <ng-container *ngIf="data?.bDevolucion && !data?.bRegresarEstatus">
 
-    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 2px solid #f44336; padding-bottom: 12px;">
-      <div style="display: flex; align-items: center; gap: 10px;">
-        <mat-icon style="color: #f44336; font-size: 28px; width: 28px; height: 28px;">assignment_return</mat-icon>
-        <h2 style="margin: 0; color: #333;">Devolución del cliente</h2>
+    <div class="vm-header" mat-dialog-title>
+      <div class="vm-header-texto">
+        <span class="vm-titulo"><mat-icon class="tfm-icono tfm-icono--rojo">assignment_return</mat-icon> Devolución del cliente</span>
       </div>
       <button mat-icon-button (click)="fn_noFirmar()">
         <mat-icon>close</mat-icon>
       </button>
     </div>
 
-    <div style="background: #ffebee; border-radius: 8px; padding: 14px 16px; margin-bottom: 20px; border-left: 4px solid #f44336;">
-      <p style="margin: 0; font-size: 13px; color: #666;">Registre el motivo por el cual el cliente devuelve el taller:</p>
-      <p style="margin: 4px 0 0; font-size: 12px; color: #888;">Taller: {{ data?.idTaller }}</p>
-    </div>
+    <mat-dialog-content class="vm-content">
 
-    <mat-form-field style="width: 100%;">
-      <mat-label>Motivo de la devolución <span style="color: #f44336; font-size: 11px;">(obligatorio)</span></mat-label>
-      <textarea matInput
-                [(ngModel)]="comentario"
-                placeholder="Describa el motivo de la devolución..."
-                rows="4"
-                style="resize: none;">
-      </textarea>
-    </mat-form-field>
+      <div class="tfm-aviso tfm-aviso--rojo">
+        <p>Registre el motivo por el cual el cliente devuelve el taller:</p>
+        <p class="tfm-aviso-meta">Taller: {{ data?.idTaller }}</p>
+      </div>
 
-    <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap;">
-      <button mat-raised-button (click)="fn_noFirmar()" style="background: #fff; color: #555; border: 1px solid #ccc;">
+      <div class="vl-field">
+        <label class="vl-label">Motivo de la devolución <span class="tfm-obligatorio">(obligatorio)</span></label>
+        <div class="vl-wrap vl-wrap--area">
+          <textarea class="vl-input"
+                    [(ngModel)]="comentario"
+                    placeholder="Describa el motivo de la devolución..."
+                    rows="4">
+          </textarea>
+        </div>
+      </div>
+
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end" class="vm-actions">
+      <button mat-stroked-button class="vl-btn-secondary" (click)="fn_noFirmar()">
         <mat-icon>cancel</mat-icon> Cancelar
       </button>
-      <button mat-raised-button (click)="fn_confirmarDevolucion()" style="background: #f44336; color: #fff;">
+      <button mat-flat-button class="tfm-btn tfm-btn--rojo" (click)="fn_confirmarDevolucion()">
         <mat-icon>assignment_return</mat-icon> Confirmar devolución
       </button>
-    </div>
+    </mat-dialog-actions>
 
   </ng-container>
 
   <!-- ===================== MODO FIRMA NORMAL ===================== -->
   <ng-container *ngIf="!data?.bDevolucion && !data?.bRegresarEstatus">
 
-    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 2px solid #6200EA; padding-bottom: 12px;">
-      <div style="display: flex; align-items: center; gap: 10px;">
-        <mat-icon style="color: #6200EA; font-size: 28px; width: 28px; height: 28px;">assignment_turned_in</mat-icon>
-        <h2 style="margin: 0; color: #333;">Firma de Conformidad</h2>
+    <div class="vm-header" mat-dialog-title>
+      <div class="vm-header-texto">
+        <span class="vm-titulo"><mat-icon class="tfm-icono tfm-icono--morado">assignment_turned_in</mat-icon> Firma de Conformidad</span>
       </div>
       <button mat-icon-button (click)="fn_noFirmar()">
         <mat-icon>close</mat-icon>
       </button>
     </div>
 
-    <div style="background: #f3e5f5; border-radius: 8px; padding: 14px 16px; margin-bottom: 20px; border-left: 4px solid #6200EA;">
-      <p style="margin: 0; font-size: 13px; color: #666;">Está firmando la conformidad del cambio de status:</p>
-      <p style="margin: 6px 0 0; font-size: 16px; font-weight: bold; color: #6200EA;">{{ statusDesc }}</p>
-      <p style="margin: 4px 0 0; font-size: 12px; color: #888;">Taller: {{ data?.idTaller }}</p>
-    </div>
+    <mat-dialog-content class="vm-content">
 
-    <mat-form-field class="with100" style="width: 100%;">
-      <mat-label>Comentario <span style="color: #999; font-size: 11px;">(obligatorio al rechazar)</span></mat-label>
-      <textarea matInput
-                [(ngModel)]="comentario"
-                placeholder="Ingrese un comentario..."
-                rows="4"
-                style="resize: none;">
-      </textarea>
-    </mat-form-field>
+      <div class="tfm-aviso tfm-aviso--morado">
+        <p>Está firmando la conformidad del cambio de status:</p>
+        <p class="tfm-aviso-status">{{ statusDesc }}</p>
+        <p class="tfm-aviso-meta">Taller: {{ data?.idTaller }}</p>
+      </div>
 
-    <div style="display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; flex-wrap: wrap;">
+      <div class="vl-field">
+        <label class="vl-label">Comentario <span class="tfm-opcional">(obligatorio al rechazar)</span></label>
+        <div class="vl-wrap vl-wrap--area">
+          <textarea class="vl-input"
+                    [(ngModel)]="comentario"
+                    placeholder="Ingrese un comentario..."
+                    rows="4">
+          </textarea>
+        </div>
+      </div>
 
-      <button mat-raised-button
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end" class="vm-actions">
+
+      <button mat-stroked-button
+              class="vl-btn-secondary"
               (click)="fn_noFirmar()"
-              style="background: #fff; color: #555; border: 1px solid #ccc;"
               [disabled]="bShowSpinner">
         <mat-icon>schedule</mat-icon>
         No firmar aún
       </button>
 
-      <button mat-raised-button
+      <button mat-flat-button
+              class="tfm-btn tfm-btn--rojo"
               (click)="fn_rechazar()"
-              style="background: #f44336; color: #fff;"
               [disabled]="bShowSpinner">
         <mat-icon>thumb_down</mat-icon>
         RECHAZAR
@@ -148,16 +162,16 @@
       <!-- El foco arranca en APROBAR: es lo que se hace casi siempre.
            Sin esto se iba a la X de cerrar, que es el primer botón del
            modal. -->
-      <button mat-raised-button
+      <button mat-flat-button
               cdkFocusInitial
+              class="tfm-btn tfm-btn--verde"
               (click)="fn_aprobar()"
-              style="background: #4caf50; color: #fff;"
               [disabled]="bShowSpinner">
         <mat-icon>thumb_up</mat-icon>
         APROBAR
       </button>
 
-    </div>
+    </mat-dialog-actions>
 
   </ng-container>
 

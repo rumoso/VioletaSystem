@@ -2,37 +2,29 @@ const { response } = require('express');
 const bcryptjs = require('bcryptjs');
 
 const { dbConnection } = require('../database/config');
+const { fn_responderCombo } = require('../helpers/busquedaCombo');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
 
 
 const getSucursalesForAddUser = async(req, res = response) => {
 
-  const {
-    search = ''
-    , idUser
-  } = req.body;
+    // Combo estándar (helpers/busquedaCombo.js, analisis/046): búsqueda
+    // simple (catálogo de una frase), paginada y con total. Antes
+    // llamaba al SP getSucursalesForAddUser pegando la búsqueda en el SQL; mismo filtro
+    // y orden. Sin start/limit, el mismo tope de antes (5).
+    // Solo las sucursales que el usuario todavía no tiene.
+    const { idUser } = req.body;
 
-  //console.log(req.body)
-  var OSQL = await dbConnection.query(`call getSucursalesForAddUser( '${search}' , ${ idUser })`)
-
-  if(OSQL.length == 0){
-
-        res.json({
-            status:3,
-            message:"No se encontró información.",
-            data: null
-        });
-
-    }
-    else{
-
-        res.json({
-            status:0,
-            message:"Ejecutado correctamente.",
-            data: OSQL
-        });
-
-    }
+    return fn_responderCombo( req, res, {
+        sSelect: `S.idSucursal, S.name`,
+        sFrom: `sucursales AS S LEFT JOIN sucursalesconfig AS SC ON SC.idUser = :idUser AND S.idSucursal = SC.idSucursal`,
+        sWhere: `S.active = 1 AND SC.keyx IS NULL`,
+        replacements: { idUser: Number( idUser ) || 0 },
+        sTexto: `S.name`,
+        sDesempate: `S.idSucursal DESC`,
+        bPorPalabras: false,
+        iDefault: 5
+    }, { iStatusVacio: 3, iStatusError: 2 });
 
 };
 
@@ -141,33 +133,23 @@ const getSucursalesByIdUser = async(req, res = response) => {
 
   const cbxGetSucursalesCombo = async(req, res = response) => {
 
-    const {
-        idUser,
-        search = ''
-    } = req.body;
-  
-    //console.log(req.body)
-    var OSQL = await dbConnection.query(`call cbxGetSucursalesCombo( '${search}', ${idUser} )`)
-  
-    if(OSQL.length == 0){
-  
-          res.json({
-              status:3,
-              message:"No se encontró información.",
-              data: null
-          });
-  
-      }
-      else{
-  
-          res.json({
-              status:0,
-              message:"Ejecutado correctamente.",
-              data: OSQL
-          });
-  
-      }
-  
+      // Combo estándar (helpers/busquedaCombo.js, analisis/046): búsqueda
+      // simple (catálogo de una frase), paginada y con total. Antes
+      // llamaba al SP cbxGetSucursalesCombo pegando la búsqueda en el SQL; mismo filtro
+      // y orden. Sin start/limit, el mismo tope de antes (5).
+      const { idUser } = req.body;
+
+      return fn_responderCombo( req, res, {
+          sSelect: `S.idSucursal, S.name`,
+          sFrom: `sucursales AS S INNER JOIN sucursalesconfig AS SC ON S.idSucursal = SC.idSucursal`,
+          sWhere: `S.active = 1 AND SC.idUser = :idUser`,
+          replacements: { idUser: Number( idUser ) || 0 },
+          sTexto: `S.name`,
+          sDesempate: `S.idSucursal DESC`,
+          bPorPalabras: false,
+          iDefault: 5
+      }, { iStatusVacio: 3, iStatusError: 2 });
+
   };
 
   const getPrintTicketSuc = async(req, res = response) => {

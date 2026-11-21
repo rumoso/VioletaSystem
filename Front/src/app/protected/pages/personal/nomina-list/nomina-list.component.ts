@@ -11,6 +11,8 @@ import { PageTitleService } from 'src/app/protected/services/page-title.service'
 import { PrinterPDFService } from 'src/app/protected/services/printer-pdf.service';
 import { NominaGenerarComponent } from '../mdl/nomina-generar/nomina-generar.component';
 import { NominaReciboComponent } from '../mdl/nomina-recibo/nomina-recibo.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 // Lista de nómina (analisis/007): un renglón por CORRIDA (lote), con
 // el detalle de sus empleados desplegable en línea — sin modal
@@ -20,9 +22,11 @@ import { NominaReciboComponent } from '../mdl/nomina-recibo/nomina-recibo.compon
 @Component({
   selector: 'app-nomina-list',
   templateUrl: './nomina-list.component.html',
-  styleUrls: ['../estilos/personal-lista.css', './nomina-list.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', '../estilos/personal-lista.css', './nomina-list.component.css']
 })
 export class NominaListComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'nominaList' );
 
   bShowSpinner: boolean = false;
   catlist: any[] = [];
@@ -36,8 +40,27 @@ export class NominaListComponent implements OnInit, OnDestroy {
   estatusControl: FormControl = new FormControl('');
 
   empleadoSearchControl: FormControl = new FormControl('');
-  empleadosEncontrados: any[] = [];
-  bBuscandoEmpleados: boolean = false;
+  // Combo de empleados con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046). Sin los ya elegidos en el filtro: el filtro va en la consulta.
+  private _sBusquedaEmpleado: string = '';
+  readonly oCbxEmpleados = new ComboPaginado(
+    ( start, limit ) => this.empleadosServ.CCbxGetEmpleadosCombo( this._sBusquedaEmpleado, start, limit, { aExcluir: this.empleadosFiltro.map( e => e.id ) } )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get empleadosEncontrados(): any[] {
+    return this.oCbxEmpleados.aItems;
+  }
+  set empleadosEncontrados( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxEmpleados.fn_limpiar();
+    }else{
+      this.oCbxEmpleados.aItems = aValor;
+    }
+  }
+  get bBuscandoEmpleados(): boolean {
+    return this.oCbxEmpleados.bCargando;
+  }
   empleadosFiltro: any[] = [];
 
   pagination: Pagination = {
@@ -98,21 +121,8 @@ export class NominaListComponent implements OnInit, OnDestroy {
   }
 
   private fn_buscarEmpleados( search: string ) {
-
-    this.bBuscandoEmpleados = true;
-    this.empleadosServ.CGetList({ search, length: 0, pageSize: 10, pageIndex: 0, pageSizeOptions: [] })
-      .subscribe({
-        next: (resp: ResponseGet) => {
-          const rows = resp.status === 0 ? (resp.data.rows || []) : [];
-          const idsYaElegidos = new Set(this.empleadosFiltro.map(e => e.id));
-          this.empleadosEncontrados = rows.filter((e: any) => !idsYaElegidos.has(e.id));
-          this.bBuscandoEmpleados = false;
-        },
-        error: () => {
-          this.empleadosEncontrados = [];
-          this.bBuscandoEmpleados = false;
-        }
-      });
+    this._sBusquedaEmpleado = search;
+    this.oCbxEmpleados.fn_buscar( search );
   }
 
   fn_agregarEmpleadoFiltro( empleado: any ) {

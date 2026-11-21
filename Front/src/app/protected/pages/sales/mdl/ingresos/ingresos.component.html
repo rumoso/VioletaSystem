@@ -1,130 +1,118 @@
-<div style="padding: 10px;">
+<div class="vm-modal">
 
-  <div class="row">
+  <!-- Encabezado -->
+  <div class="vm-header" mat-dialog-title>
+    <div class="vm-header-texto">
+      <span class="vm-titulo"><mat-icon>trending_up</mat-icon>Ingresos</span>
+    </div>
+    <button mat-icon-button type="button" (click)="fn_CerrarMDL()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
-    <div class="col-md-12">
+  <mat-dialog-content class="vm-content">
 
-        <h1>Ingresos</h1>
+    <!-- Captura -->
+    <div class="ime-captura">
+
+      <div class="vl-field">
+        <label class="vl-label">Descripción</label>
+        <div class="vl-wrap vl-wrap--area">
+          <textarea #tbxDesc
+          class="vl-input"
+          cdkTextareaAutosize
+          placeholder="Ingrese una descripción"
+          [(ngModel)]="ingresoForm.description"
+          (keyup)="ev_fn_description_keyup_enter( $event )"></textarea>
+        </div>
+      </div>
+
+      <div class="vl-field">
+        <label class="vl-label">Monto</label>
+        <div class="vl-wrap">
+          <input #tbxMonto
+          class="vl-input vl-input--right colorGreen ime-monto"
+          currencyMask
+          placeholder="PAGA"
+          [(ngModel)]="ingresoForm.amount"
+          (keyup)="event_fn_Amount( $event )">
+        </div>
+      </div>
 
     </div>
 
-  </div>
+    <!-- Registrados -->
+    <div class="vm-seccion">
+      <div class="vm-seccion-titulo"><mat-icon>list_alt</mat-icon>Registrados</div>
+      <div class="vl-table-wrapper">
+        <table class="vl-table">
+          <thead>
+            <tr>
+              <th class="vl-center">Acciones</th>
+              <th class="vl-left"># Ingreso</th>
+              <th class="vl-left">Descripción</th>
+              <th class="vl-right">Monto</th>
+            </tr>
+          </thead>
 
-  <button mat-icon-button
-          style="position: absolute; top: 10px; right: 10px;"
-          (click)="fn_CerrarMDL()">
-      <mat-icon>close</mat-icon>
-  </button>
+          <tbody>
+            <tr *ngFor="let item of ingresosList">
+              <td class="vl-center">
+                <div class="vl-acciones ime-acciones">
+                  <span class="material-icons vl-accion vl-accion--borrar"
+                  (click)="fn_disabledIngresos( item.idIngreso )">
+                      delete_outline
+                  </span>
 
-  <div class="row">
+                  <span *ngIf="selectPrinter.idPrinter > 0" class="material-icons vl-accion vl-accion--editar" title="Imprimir"
+                      (click)="fn_btnRePrinter(item.idIngreso)">
+                      print
+                      </span>
+                </div>
+              </td>
 
-      <div class="col-md-9">
-          <mat-form-field class="example-full-width with100 top20px">
-              <mat-label>Descripción</mat-label>
-              <textarea #tbxDesc
-              matInput
-              cdkTextareaAutosize
-              placeholder="Ingrese una descripción"
-              [(ngModel)]="ingresoForm.description"
-              (keyup)="ev_fn_description_keyup_enter( $event )"></textarea>
-          </mat-form-field>
+              <td class="vl-left">{{ item.idIngreso }}</td>
+
+              <td class="vl-left">{{ item.description }}</td>
+              <td class="vl-right vl-amount">{{ item.amount | currency }}</td>
+            </tr>
+
+          </tbody>
+
+        </table>
       </div>
+    </div>
 
+  </mat-dialog-content>
 
-      <div class="col-md-3">
+  <mat-dialog-actions align="end" class="vm-actions">
 
-          <mat-form-field class="with100 top20px">
-              <mat-label>Monto</mat-label>
-              <input #tbxMonto
-              class="textAlingRight colorGreen"
+    <button mat-stroked-button
+    type="button"
+    class="vl-btn-secondary"
+    (click)="fn_CerrarMDL()">
+    <mat-icon>close</mat-icon>
+    Cerrar</button>
 
-              matInput
-              currencyMask
-              placeholder="PAGA"
-              [(ngModel)]="ingresoForm.amount"
-              (keyup)="event_fn_Amount( $event )">
-          </mat-form-field>
+    <button mat-flat-button
+    type="submit"
+    class="vl-btn-primary"
+    [disabled]="!ev_fn_enableBtnSave()"
+    (click)="fn_InsertIngreso()"
+    *ngIf="selectPrinter.idPrinter == 0">
+    <mat-icon>save</mat-icon>
+    Guardar</button>
 
-      </div>
+    <button mat-flat-button
+    type="submit"
+    class="vl-btn-primary"
+    [disabled]="!ev_fn_enableBtnSave()"
+    (click)="fn_InsertIngreso()"
+    *ngIf="selectPrinter.idPrinter > 0">
+    <mat-icon>save</mat-icon>
+    Guardar e imprimir ticket</button>
 
-  </div>
-
-  <div class="row top10px">
-      <div class="col-md-12">
-          <div style="float: left;">
-
-              <button mat-raised-button
-              color="primary"
-              type="submit"
-              class="marginRight10px"
-              [disabled]="!ev_fn_enableBtnSave()"
-              (click)="fn_InsertIngreso()"
-              *ngIf="selectPrinter.idPrinter == 0">
-              <mat-icon matPrefix class="my-icon">save</mat-icon>
-              Guardar</button>
-
-              <button mat-raised-button
-              color="primary"
-              type="submit"
-              class="marginRight10px"
-              [disabled]="!ev_fn_enableBtnSave()"
-              (click)="fn_InsertIngreso()"
-              *ngIf="selectPrinter.idPrinter > 0">
-              <mat-icon matPrefix class="my-icon">save</mat-icon>
-              Guardar e imprimir ticket</button>
-
-              <button mat-raised-button
-              type="button"
-              class="marginRight10px"
-              (click)="fn_CerrarMDL()">
-              <mat-icon matPrefix class="my-icon">close</mat-icon>
-              Cerrar</button>
-
-          </div>
-      </div>
-  </div>
-
-  <div class="row top20px">
-      <div class="col-md-12">
-          <div class="table-responsive">
-              <table class="table table-hover">
-                  <thead>
-                      <th class="textAlingCenter padding-th">Acciones</th>
-                      <th class="textAlingLeft padding-th"># Ingreso</th>
-                      <th class="textAlingLeft padding-th">Descripción</th>
-                      <th class="textAlingCenter padding-th">Monto</th>
-                  </thead>
-
-                  <tbody>
-                      <tr *ngFor="let item of ingresosList">
-                          <td class="textAlingCenter">
-                              <div style="width: 50px;">
-                                  <span class="material-icons manitaSobre colorRed"
-                                  (click)="fn_disabledIngresos( item.idIngreso )">
-                                      delete_outline
-                                  </span>
-
-                                  <span *ngIf="selectPrinter.idPrinter > 0" class="material-icons manitaSobre colorGreen" title="Imprimir"
-                                      (click)="fn_btnRePrinter(item.idIngreso)">
-                                      print
-                                      </span>
-                              </div>
-                          </td>
-
-                          <td style="text-align: left;">{{ item.idIngreso }}</td>
-
-                          <td style="text-align: left;">{{ item.description }}</td>
-                          <td style="text-align: right;">{{ item.amount | currency }}</td>
-                      </tr>
-
-                  </tbody>
-
-              </table>
-          </div>
-
-      </div>
-
-  </div>
+  </mat-dialog-actions>
 
 </div>
 

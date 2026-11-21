@@ -34,7 +34,7 @@
                         aria-label="Number"
                         [(ngModel)]="paymentForm.formaPagoDesc"
                         [matAutocomplete]="cbxFormaPago"
-                        (input)="cbxFormasPago_Search()"
+                        (input)="cbxFormasPago_Search_Escribiendo()"
                         (focus)="cbxFormasPago_Search()">
                     <button *ngIf="paymentForm.formaPagoDesc" class="ns-input-clear" mat-icon-button aria-label="Clear" (click)="cbxFormasPago_Clear()">
                         <mat-icon>close</mat-icon>
@@ -42,13 +42,18 @@
                 </div>
                 <mat-autocomplete autoActiveFirstOption
                                     #cbxFormaPago="matAutocomplete"
-                                    (optionSelected)="cbxFormasPago_SelectedOption( $event )">
+                                    (optionSelected)="cbxFormasPago_SelectedOption( $event )"
+                    appCbxPaginado (cargarMas)="oCbxFormasPago.fn_cargarMas()" (paginaVisible)="oCbxFormasPago.iPaginaVisible = $event">
                     <mat-option *ngFor="let item of cbxFormasPago" [value]="item">
                         {{ item.name }}
                     </mat-option>
 
                     <mat-option value="" *ngIf="cbxFormasPago.length == 0 && paymentForm.formaPagoDesc">
                         No se encontró nada...
+                    </mat-option>
+                    <mat-option *ngIf="oCbxFormasPago.bConPie" disabled class="cbx-pie">
+                      <span class="cbx-pie-estado">{{ oCbxFormasPago.sEstado }}</span>
+                      <span class="cbx-pie-conteo">{{ oCbxFormasPago.sConteo }}</span>
                     </mat-option>
                 </mat-autocomplete>
             </div>

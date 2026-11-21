@@ -12,12 +12,17 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { Subject, debounceTime } from 'rxjs';
 
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+
 @Component({
   selector: 'app-rep-mob-dineoelect',
   templateUrl: './rep-mob-dineoelect.component.html',
-  styleUrls: ['./rep-mob-dineoelect.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './rep-mob-dineoelect.component.css']
 })
 export class RepMobDineoelectComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'rep_mod_dineroelect' );
 
 // #region VARIABLES
   private _appMain: string = environment.appMain;
@@ -165,7 +170,29 @@ export class RepMobDineoelectComponent implements OnInit, OnDestroy {
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxCustomers: any[] = [];
+  // Combo de clientes con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxCustomers = new ComboPaginado(
+    ( start, limit ) => this.customersServ.CCbxGetCustomersCombo( this.parametersForm.customerDesc, this.idUserLogON, start, limit )
+    , ( resp, bPrimera ) => {
+        if( bPrimera ){
+          this.parametersForm.customerResp = resp.status === 0 ? '' : resp.message;
+        }
+      }
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxCustomers(): any[] {
+    return this.oCbxCustomers.aItems;
+  }
+  set cbxCustomers( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxCustomers.fn_limpiar();
+    }else{
+      this.oCbxCustomers.aItems = aValor;
+    }
+  }
 
   CBXskeyup( iOption: number, txt: string ){
 
@@ -178,24 +205,7 @@ export class RepMobDineoelectComponent implements OnInit, OnDestroy {
   }
 
   cbxCustomers_Search() {
-      this.customersServ.CCbxGetCustomersCombo( this.parametersForm.customerDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxCustomers = resp.data;
-             this.parametersForm.customerResp = '';
-             
-           }
-           else{
-            this.cbxCustomers = [];
-            this.parametersForm.customerResp = resp.message;
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxCustomers.fn_buscar( this.parametersForm.customerDesc );
   }
 
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {

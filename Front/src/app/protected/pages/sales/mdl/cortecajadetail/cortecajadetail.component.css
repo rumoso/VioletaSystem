@@ -1,0 +1,48 @@
+/* Detalle de corte de caja (prefijo ccd-) — sobre estilos/vio-lista.css y vio-modal.css */
+
+/* Cifras a la izquierda, movimientos a la derecha */
+.ccd-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 16px;
+  align-items: start;
+}
+.ccd-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+.ccd-fecha { max-width: 260px; }
+
+.ccd-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 14px;
+  align-items: end;
+}
+.ccd-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  align-items: end;
+}
+.ccd-grid-2 .vl-field,
+.ccd-grid-3 .vl-field { min-width: 0; }
+
+.ccd-titulo-doble {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.ccd-titulo-col { display: flex; align-items: center; gap: 6px; }
+
+.ccd-diferencia { font-weight: 700; }
+
+/* Tablas compactas dentro del modal */
+.ccd-col .vl-table th { padding: 8px 10px; }
+.ccd-col .vl-table td { padding: 7px 10px; font-size: 13px; }
+.ccd-acciones { min-width: 40px; }
+
+@media (max-width: 959.98px) {
+  .ccd-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 599.98px) {
+  .ccd-grid-3 { grid-template-columns: 1fr; }
+}

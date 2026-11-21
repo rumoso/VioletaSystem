@@ -1,0 +1,42 @@
+.pi-modal { padding: 10px; }
+
+.pi-botones {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pi-perfecto { font-size: 16px; font-weight: 700; }
+.pi-faltante { color: #c62828; }
+
+/* Captura con lector de código de barras */
+.pi-captura {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.pi-captura-codigo   { flex: 1.2; min-width: 220px; }
+.pi-captura-cantidad { flex: 0.6; min-width: 120px; }
+.pi-captura-desc     { flex: 2.4; min-width: 240px; }
+
+/* Nombre con icono de diferencia */
+.pi-nombre {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Contador de mostrador (- [n] +) */
+.pi-contador {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.pi-contador-wrap { width: 70px; height: 32px; }
+.pi-contador-wrap .vl-input { height: 30px; padding: 0 4px; font-weight: 700; }
+
+.pi-comentarios { min-width: 180px; }
+.pi-comentarios textarea.vl-input { min-height: 40px; }

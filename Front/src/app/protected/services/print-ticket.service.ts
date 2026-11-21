@@ -1930,7 +1930,7 @@ export class PrintTicketService {
           oLines = [];
           var oLine: any = { aling: "Left", size: 7, text: (mai.tipo || '').toUpperCase(), iWith: 40 }
           oLines.push( oLine );
-          var oLine: any = { aling: "Right", size: 7, text: (Number(mai.gramos) || 0).toFixed(1) + ' gr', iWith: 30 }
+          var oLine: any = { aling: "Right", size: 7, text: parseFloat((Number(mai.gramos) || 0).toFixed(1)) + ' gr', iWith: 30 }
           oLines.push( oLine );
           var oLine: any = { aling: "Right", size: 7, text: ( mai.tipo === 'plata' ? 'Ley ' + (Number(mai.kilates) || 0) : (Number(mai.kilates) || 0) + 'K' ), iWith: 30 }
           oLines.push( oLine );
@@ -1967,7 +1967,7 @@ export class PrintTicketService {
           oLines = [];
           var oLine: any = { aling: "Left", size: 7, text: (mci.tipo || '').toUpperCase(), iWith: 40 }
           oLines.push( oLine );
-          var oLine: any = { aling: "Right", size: 7, text: (Number(mci.gramos) || 0).toFixed(1) + ' gr', iWith: 30 }
+          var oLine: any = { aling: "Right", size: 7, text: parseFloat((Number(mci.gramos) || 0).toFixed(1)) + ' gr', iWith: 30 }
           oLines.push( oLine );
           var oLine: any = { aling: "Right", size: 7, text: ( mci.tipo === 'plata' ? 'Ley ' + (Number(mci.kilates) || 0) : (Number(mci.kilates) || 0) + 'K' ), iWith: 30 }
           oLines.push( oLine );

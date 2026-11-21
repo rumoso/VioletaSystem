@@ -3,37 +3,29 @@ const bcryptjs = require('bcryptjs');
 const moment = require('moment');
 
 const { dbConnection } = require('../database/config');
+const { fn_responderCombo } = require('../helpers/busquedaCombo');
 const { TIPO_ROL } = require('../helpers/constantes');
 
 
 const getRolesForAddUser = async(req, res = response) => {
 
-  const {
-    search = ''
-    , idUser
-  } = req.body;
+    // Combo estándar (helpers/busquedaCombo.js, analisis/046): búsqueda
+    // simple (catálogo de una frase), paginada y con total. Antes
+    // llamaba al SP getRolesForAddUser pegando la búsqueda en el SQL; mismo filtro
+    // y orden. Sin start/limit, el mismo tope de antes (5).
+    // Solo los puestos que el usuario todavía no tiene.
+    const { idUser } = req.body;
 
-  //console.log(req.body)
-  var OSQL = await dbConnection.query(`call getRolesForAddUser( '${search}' , ${ idUser })`)
-
-  if(OSQL.length == 0){
-
-        res.json({
-            status:3,
-            message:"No se encontró información.",
-            data: null
-        });
-
-    }
-    else{
-
-        res.json({
-            status:0,
-            message:"Ejecutado correctamente.",
-            data: OSQL
-        });
-
-    }
+    return fn_responderCombo( req, res, {
+        sSelect: `R.idRol, R.name`,
+        sFrom: `roles AS R LEFT JOIN rolesconfig AS RC ON RC.idUser = :idUser AND R.idRol = RC.idRol`,
+        sWhere: `R.active = 1 AND RC.idRolConfig IS NULL`,
+        replacements: { idUser: Number( idUser ) || 0 },
+        sTexto: `R.name`,
+        sDesempate: `R.idRol DESC`,
+        bPorPalabras: false,
+        iDefault: 5
+    }, { iStatusVacio: 3, iStatusError: 2 });
 
 };
 

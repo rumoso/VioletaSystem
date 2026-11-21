@@ -6,13 +6,16 @@ import { FaceReferenceService } from 'src/app/protected/services/face-reference.
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { FaceEvidenciaComponent } from '../mdl/face-evidencia/face-evidencia.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 @Component({
   selector: 'app-face-log',
   templateUrl: './face-log.component.html',
-  styleUrls: ['./face-log.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './face-log.component.css']
 })
 export class FaceLogComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'facialLog' );
 
 // #region VARIABLES
 

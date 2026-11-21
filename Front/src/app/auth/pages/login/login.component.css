@@ -1,0 +1,24 @@
+/* Login: campos slim con etiqueta arriba dentro de la tarjeta centrada */
+.lg-form {
+  width: 90%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+}
+
+.lg-field { flex: none; min-width: 0; }
+
+.lg-field .vl-wrap { height: 40px; }
+.lg-field .vl-input { height: 38px; font-size: 14px; }
+
+.lg-btn {
+  width: 100%;
+  height: 42px !important;
+}
+
+.lg-alternos {
+  margin-top: 12px;
+  gap: 10px;
+}

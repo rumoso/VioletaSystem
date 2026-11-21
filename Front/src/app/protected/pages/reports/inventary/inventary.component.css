@@ -1,0 +1,6 @@
+/* Inventario: totales por sucursal dentro de su tarjeta */
+.inv-resumen { margin-bottom: 0; }
+.inv-resumen .vl-card { box-shadow: none; border-top: 1px solid #ececec; border-right: 1px solid #ececec; border-bottom: 1px solid #ececec; }
+
+/* Código de barras en el encabezado de la tarjeta */
+.inv-code { font-size: 12px; color: #757575; }

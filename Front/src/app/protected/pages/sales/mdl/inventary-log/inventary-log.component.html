@@ -45,14 +45,21 @@
       </button>
       <div class="ivl-divider-v"></div>
       <span class="ivl-count-badge">{{ pagination.length | number }} {{ pagination.length === 1 ? 'movimiento' : 'movimientos' }}</span>
+      <div class="vl-spacer"></div>
+      <div class="vl-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+      </div>
     </div>
 
   </div>
 
   <!-- ═══════════════ TABLA ═══════════════ -->
-  <div class="ivl-card ivl-content">
+  <div class="ivl-card ivl-content" [class.vl-con-tarjetas]="oVista.bTarjetas">
 
-    <div class="ivl-table-wrapper">
+    <div class="ivl-table-wrapper vl-vista-lista">
       <table class="ivl-table">
         <thead>
           <tr>
@@ -121,6 +128,40 @@
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <!-- Tarjetas -->
+    <div class="vl-vista-tarjetas">
+      <div class="vl-tarjeta" *ngFor="let item of inventaryLoglist"
+        [class.vl-tarjeta--warn]="item.firmaVer == 0 || item.firmaMost == 0"
+        [class.vl-tarjeta--ok]="!( item.firmaVer == 0 || item.firmaMost == 0 )">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo">{{ item.description }}</span>
+          <span class="ivl-status"
+            [class.ivl-status--pending]="item.firmaVer == 0 || item.firmaMost == 0">
+            <mat-icon>{{ ( item.firmaVer == 0 || item.firmaMost == 0 ) ? 'error' : 'check_circle' }}</mat-icon>
+            {{ ( item.firmaVer == 0 || item.firmaMost == 0 ) ? 'Pendiente' : 'Verificado' }}
+          </span>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt>Cantidad</dt>
+          <dd class="ivl-num"
+            [class.ivl-num--in]="item.cantidad > 0"
+            [class.ivl-num--out]="item.cantidad < 0">{{ item.cantidad > 0 ? '+' : '' }}{{ item.cantidad | number:'1.0-2' }}</dd>
+          <dt>Acumulado</dt><dd class="ivl-num">{{ item.acumulado | number:'1.0-2' }}</dd>
+          <dt>Inventario</dt><dd class="ivl-num ivl-num--strong">{{ item.catInventary | number:'1.0-2' }}</dd>
+          <dt>Creador</dt><dd>{{ item.userName || '—' }}</dd>
+          <dt>Verificó</dt><dd>{{ item.verificacionUserName || '—' }}</dd>
+          <dt>Mostrador</dt><dd>{{ item.mostradorUserName || '—' }}</dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">{{ item.createDateDate }} {{ item.createDateHours }}</span>
+        </div>
+      </div>
+      <div class="vl-empty ivl-tarjetas-vacio" *ngIf="!inventaryLoglist || inventaryLoglist.length === 0">
+        <mat-icon>{{ parametersForm.idProduct > 0 ? 'history' : 'qr_code_scanner' }}</mat-icon>
+        <span>{{ parametersForm.idProduct > 0 ? 'Este producto no tiene movimientos' : 'Escanea un código de barras para ver sus movimientos' }}</span>
+      </div>
     </div>
 
     <div class="ivl-pagination">

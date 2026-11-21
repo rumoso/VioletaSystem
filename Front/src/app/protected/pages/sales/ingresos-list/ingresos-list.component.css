@@ -247,3 +247,6 @@
   .igl-page { padding: 12px 10px 30px; }
   .igl-field { max-width: none; }
 }
+
+/* Vacío dentro de la vista de tarjetas (ocupa todo el ancho del grid) */
+.igl-tarjetas-vacio { grid-column: 1 / -1; }

@@ -15,7 +15,7 @@ import { SoundService } from 'src/app/protected/services/sound.service';
 @Component({
   selector: 'app-physical-inventory',
   templateUrl: './physical-inventory.component.html',
-  styleUrls: ['./physical-inventory.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', '../../estilos/vio-modal.css', './physical-inventory.component.css']
 })
 export class PhysicalInventoryComponent {
 

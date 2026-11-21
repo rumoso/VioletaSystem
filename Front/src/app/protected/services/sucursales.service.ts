@@ -17,10 +17,16 @@ export class SucursalesService {
     private http: HttpClient
   ) { }
 
-  CGetSucursalesForAddUser( search: string, idUser: number ): Observable<ResponseGet> {
-    var data = {
+  // start/limit opcionales: el combo con scroll infinito pide por páginas;
+  // sin ellos el Back regresa el mismo tope de antes (analisis/046).
+  CGetSucursalesForAddUser( search: string, idUser: number, start?: number, limit?: number ): Observable<ResponseGet> {
+    var data: any = {
       search: search
       , idUser: idUser
+    }
+    if( limit ){
+      data.start = start || 0;
+      data.limit = limit;
     }
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getSucursalesForAddUser`, data);
   }
@@ -32,10 +38,16 @@ export class SucursalesService {
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getSucursalesByIdUser`, data);
   }
 
-  CCbxGetSucursalesCombo( search: string, idUser: number ): Observable<ResponseGet> {
-    var data = {
+  // start/limit opcionales: el combo con scroll infinito pide por páginas;
+  // sin ellos el Back regresa el mismo tope de antes (analisis/046).
+  CCbxGetSucursalesCombo( search: string, idUser: number, start?: number, limit?: number ): Observable<ResponseGet> {
+    var data: any = {
       idUser: idUser,
       search: search
+    }
+    if( limit ){
+      data.start = start || 0;
+      data.limit = limit;
     }
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/cbxGetSucursalesCombo`, data);
   }

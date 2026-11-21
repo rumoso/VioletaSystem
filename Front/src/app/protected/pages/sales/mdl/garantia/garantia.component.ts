@@ -18,7 +18,7 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 @Component({
   selector: 'app-garantia',
   templateUrl: './garantia.component.html',
-  styleUrls: ['./garantia.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './garantia.component.css']
 })
 export class GarantiaComponent {
 

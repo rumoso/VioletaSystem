@@ -8,6 +8,7 @@ import { SucursalesService } from 'src/app/protected/services/sucursales.service
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { environment } from 'src/environments/environment';
 import { SucursalComponent } from '../mdl/sucursal/sucursal.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 // Catálogo de sucursales (analisis/021-catalogo-sucursales.md).
 //
@@ -21,9 +22,12 @@ const DIAS_CORTOS = ['', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 @Component({
   selector: 'app-sucursal-list',
   templateUrl: './sucursal-list.component.html',
-  styleUrls: ['./sucursal-list.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './sucursal-list.component.css']
 })
 export class SucursalListComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'sucursalList' );
+
 
   bShowSpinner: boolean = false;
 

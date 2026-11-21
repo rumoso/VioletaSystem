@@ -1,0 +1,7 @@
+/* ACC — Modal de acciones de usuario (diseño vm-*) */
+.acc-botones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+}

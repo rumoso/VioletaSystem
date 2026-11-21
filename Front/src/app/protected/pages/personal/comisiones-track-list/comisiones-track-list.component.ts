@@ -7,6 +7,7 @@ import { ComisionesTrackService } from 'src/app/protected/services/comisiones-tr
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { ComisionesTrackDetalleComponent } from '../mdl/comisiones-track-detalle/comisiones-track-detalle.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 // Comisiones (analisis/008) — pantalla principal: RESUMEN por empleado
 // del total pendiente (sin cobrar) dentro del rango de fechas. El
@@ -19,9 +20,11 @@ const AVATAR_COLORS = ['#5C6BC0', '#26A69A', '#7E57C2', '#EF5350', '#42A5F5', '#
 @Component({
   selector: 'app-comisiones-track-list',
   templateUrl: './comisiones-track-list.component.html',
-  styleUrls: ['../estilos/personal-lista.css', './comisiones-track-list.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', '../estilos/personal-lista.css', './comisiones-track-list.component.css']
 })
 export class ComisionesTrackListComponent implements OnInit, OnDestroy {
+
+  oVista = new VistaLista( 'comisionesTrackList' );
 
   bShowSpinner: boolean = false;
   catlist: any[] = [];

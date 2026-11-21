@@ -1,376 +1,293 @@
-<div style="padding: 10px;">
+<div class="vm-modal">
 
-    <button mat-icon-button
-            style="position: absolute; top: 10px; right: 10px;"
-            (click)="fn_CerrarMDL(0)">
-        <mat-icon>close</mat-icon>
-    </button>
-
-    <div class="row">
-
-        <div class="col-md-12">
-
+    <!-- Encabezado -->
+    <div class="vm-header" mat-dialog-title>
+        <div class="vm-header-texto">
+            <span class="vm-titulo"><mat-icon>point_of_sale</mat-icon>Corte de caja</span>
             <!-- <h1>Venta de {{ ODataP.saleTypeDesc }} por {{ ODataP.total | currency }}, Saldo a cubrir </h1> -->
-
         </div>
-
+        <button mat-icon-button type="button" (click)="fn_CerrarMDL(0)">
+            <mat-icon>close</mat-icon>
+        </button>
     </div>
 
-    <div class="row top10px">
-        <div class="col-md-12" style="text-align: center;">
-            <mat-form-field class="">
-            <mat-label>Fecha de corte:</mat-label>
-            <input class="textAlingCenter" matInput [matDatepicker]="picker" placeholder="Seleccione una fecha" [(ngModel)]="selectedDate" (dateChange)="onDateChange($event)">
-            <mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
-            <mat-datepicker #picker></mat-datepicker>
-            </mat-form-field>
-        </div>
-    </div>
+    <mat-dialog-content class="vm-content">
 
-    <div class="row top10px">
-        <div class="col-md-12">
-            <div style="float: left;">
-
-                <button mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-
-                (click)="fn_InsertCorteCaja()"
-                *ngIf="preCorteCaja.sales > 0 || preCorteCaja.tallerSales > 0">
-                <mat-icon matPrefix class="my-icon">save</mat-icon>
-                Guardar Corte de Caja</button>
-
-                <button mat-raised-button
-                type="button"
-                class="marginRight10px"
-                (click)="fn_CerrarMDL(0)">
-                <mat-icon matPrefix class="my-icon">close</mat-icon>
-                Cerrar</button>
-
+        <!-- Fecha de corte -->
+        <div class="vm-grid">
+            <div class="vl-field ccj-fecha">
+                <label class="vl-label">Fecha de corte:</label>
+                <mat-form-field class="vl-mff">
+                    <input class="textAlingCenter" matInput [matDatepicker]="picker" placeholder="Seleccione una fecha" [(ngModel)]="selectedDate" (dateChange)="onDateChange($event)">
+                    <mat-datepicker-toggle matSuffix [for]="picker"></mat-datepicker-toggle>
+                    <mat-datepicker #picker></mat-datepicker>
+                </mat-form-field>
             </div>
         </div>
-    </div>
 
+        <!-- Ingresos según registros -->
+        <div class="vm-seccion">
+            <div class="vm-seccion-titulo"><mat-icon>receipt_long</mat-icon>INGRESOS SEGÚN REGISTROS</div>
+            <div class="vm-seccion-cuerpo">
+                <div class="ccj-grid-3">
 
+                    <div class="vl-field">
+                        <label class="vl-label">VENTA</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            [(ngModel)]="preCorteCaja.sales"
+                            readonly>
+                        </div>
+                    </div>
 
-    <div class="row top10px">
-        <div class="col-md-12">
-            <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-                INGRESOS SEGÚN REGISTROS
+                    <div class="vl-field">
+                        <label class="vl-label">TALLER</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            [(ngModel)]="preCorteCaja.tallerSales"
+                            readonly>
+                        </div>
+                    </div>
+
+                    <div class="vl-field">
+                        <label class="vl-label">INGRESO TOTAL</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            [(ngModel)]="preCorteCaja.ingresoTotal"
+                            readonly>
+                        </div>
+                    </div>
+
+                    <div class="vl-field">
+                        <label class="vl-label">EGRESOS</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            [(ngModel)]="preCorteCaja.egresos"
+                            readonly>
+                        </div>
+                    </div>
+
+                    <div class="vl-field">
+                        <label class="vl-label">INGRESOS MANUALES</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            [(ngModel)]="preCorteCaja.ingresosManuales"
+                            readonly>
+                        </div>
+                    </div>
+
+                    <div class="vl-field">
+                        <label class="vl-label">INGRESO REAL</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            [(ngModel)]="preCorteCaja.ingresoReal"
+                            readonly>
+                        </div>
+                    </div>
+
+                </div>
             </div>
         </div>
-    </div>
 
-    <div class="row top10px">
+        <!-- Desglose sistema vs existencia en caja (renglón a renglón) -->
+        <div class="vm-seccion">
+            <div class="vm-seccion-titulo ccj-titulo-doble">
+                <span class="ccj-titulo-col"><mat-icon>dns</mat-icon>DESGLOSE SISTEMA</span>
+                <span class="ccj-titulo-col"><mat-icon>inventory_2</mat-icon>EXISTENCIA EN CAJA</span>
+            </div>
+            <div class="vm-seccion-cuerpo">
+                <div class="ccj-grid-2">
 
-        <div class="col-md-4">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>VENTA</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                [(ngModel)]="preCorteCaja.sales"
-                readonly>
-            </mat-form-field>
-        </div>
+                    <div class="vl-field">
+                        <label class="vl-label">PESOS</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            [(ngModel)]="preCorteCaja.pesos"
+                            readonly>
+                        </div>
+                    </div>
 
-        <div class="col-md-4">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>TALLER</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                [(ngModel)]="preCorteCaja.tallerSales"
-                readonly>
-            </mat-form-field>
-        </div>
+                    <div class="vl-field">
+                        <label class="vl-label">PESOS</label>
+                        <div class="vl-wrap">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input #tbxPesosCaja
+                            class="vl-input vl-input--prefix vl-input--right"
+                            type="number"
+                            [(ngModel)]="preCorteCaja.pesosCaja"
+                            (keyup.enter)="ev_fn_tbxPesosCaja_keyup_enter($event)">
+                        </div>
+                    </div>
 
-        <div class="col-md-4">
-          <mat-form-field fxLayout.xs="column" class="with100">
-              <mat-label>INGRESO TOTAL</mat-label>
-              <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-              <input
-              matInput
-              class="textAlingRight"
-              [(ngModel)]="preCorteCaja.ingresoTotal"
-              readonly>
-          </mat-form-field>
-      </div>
+                    <div class="vl-field">
+                        <label class="vl-label">DÓLARES ( {{ preCorteCaja.dolares | currency }} - TC:{{ preCorteCaja.fxRate | currency }}  )</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            type="number"
+                            [(ngModel)]="preCorteCaja.dolaresMNX"
+                            readonly>
+                        </div>
+                    </div>
 
-    </div>
+                    <div class="vl-field">
+                        <label class="vl-label">DÓLARES ( TC:{{ preCorteCaja.fxRate | currency }}  )</label>
+                        <div class="vl-wrap">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input #tbxDolaresCaja
+                            class="vl-input vl-input--prefix vl-input--right"
+                            type="number"
+                            [(ngModel)]="preCorteCaja.dolaresCaja"
+                            (keyup.enter)="ev_fn_tbxDolaresCaja_keyup_enter($event)">
+                        </div>
+                    </div>
 
-    <div class="row top10px">
+                    <div class="vl-field">
+                        <label class="vl-label">VOUCHERS</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            type="number"
+                            [(ngModel)]="preCorteCaja.vouchers"
+                            readonly>
+                        </div>
+                    </div>
 
-      <div class="col-md-4">
-          <mat-form-field fxLayout.xs="column" class="with100">
-              <mat-label>EGRESOS</mat-label>
-              <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-              <input
-              matInput
-              class="textAlingRight"
-              [(ngModel)]="preCorteCaja.egresos"
-              readonly>
-          </mat-form-field>
-      </div>
+                    <div class="vl-field">
+                        <label class="vl-label">VOUCHERS</label>
+                        <div class="vl-wrap">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input #tbxVouchersCaja
+                            class="vl-input vl-input--prefix vl-input--right"
+                            type="number"
+                            [(ngModel)]="preCorteCaja.vouchersCaja"
+                            (keyup.enter)="ev_fn_tbxVouchersCaja_keyup_enter($event)">
+                        </div>
+                    </div>
 
-      <div class="col-md-4">
-        <mat-form-field fxLayout.xs="column" class="with100">
-            <mat-label>INGRESOS MANUALES</mat-label>
-            <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-            <input
-            matInput
-            class="textAlingRight"
-            [(ngModel)]="preCorteCaja.ingresosManuales"
-            readonly>
-        </mat-form-field>
-      </div>
+                    <div class="vl-field">
+                        <label class="vl-label">TRANSFERENCIAS</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            type="number"
+                            [(ngModel)]="preCorteCaja.transferencias"
+                            readonly>
+                        </div>
+                    </div>
 
-      <div class="col-md-4">
-          <mat-form-field fxLayout.xs="column" class="with100">
-              <mat-label>INGRESO REAL</mat-label>
-              <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-              <input
-              matInput
-              class="textAlingRight"
-              [(ngModel)]="preCorteCaja.ingresoReal"
-              readonly>
-          </mat-form-field>
-      </div>
+                    <div class="vl-field">
+                        <label class="vl-label">TRANSFERENCIAS</label>
+                        <div class="vl-wrap">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input #tbxTransferenciasCaja
+                            class="vl-input vl-input--prefix vl-input--right"
+                            type="number"
+                            [(ngModel)]="preCorteCaja.transferenciasCaja"
+                            (keyup.enter)="ev_fn_tbxTransferenciasCaja_keyup_enter($event)">
+                        </div>
+                    </div>
 
-    </div>
+                    <div class="vl-field">
+                        <label class="vl-label">DINERO ELECTRÓNICO</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input
+                            class="vl-input vl-input--prefix vl-input--right"
+                            type="number"
+                            [(ngModel)]="preCorteCaja.dineroElectronico"
+                            readonly>
+                        </div>
+                    </div>
 
-    <div class="row">
-        <div class="col-md-6">
-            <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-                DESGLOSE SISTEMA
+                    <div class="vl-field">
+                        <label class="vl-label">TOTAL CAJA</label>
+                        <div class="vl-wrap">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input #tbxTotalCaja
+                            class="vl-input vl-input--prefix vl-input--right"
+                            type="number"
+                            [(ngModel)]="preCorteCaja.totalCaja"
+                            (keyup.enter)="ev_fn_tbxTotalCaja_keyup_enter($event)">
+                        </div>
+                    </div>
+
+                </div>
             </div>
         </div>
-        <div class="col-md-6">
-            <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-                EXISTENCIA EN CAJA
+
+        <!-- Conclusión -->
+        <div class="vm-seccion">
+            <div class="vm-seccion-titulo"><mat-icon>fact_check</mat-icon>CONCLUSIÓN</div>
+            <div class="vm-seccion-cuerpo">
+                <div class="ccj-grid-2">
+
+                    <div></div>
+
+                    <div class="vl-field">
+                        <label class="vl-label">DIFERENCIA</label>
+                        <div class="vl-wrap vl-wrap--disabled">
+                            <mat-icon class="vl-prefix-icon">attach_money</mat-icon>
+                            <input #tbxDiferencia
+                            class="vl-input vl-input--prefix vl-input--right ccj-diferencia"
+                            [(ngModel)]="preCorteCaja.diferencia"
+                            (keyup.enter)="ev_fn_tbxDiferencia_keyup_enter($event)"
+                            readonly>
+                        </div>
+                    </div>
+
+                    <div class="vl-field vm-full">
+                        <label class="vl-label">Comentarios</label>
+                        <div class="vl-wrap vl-wrap--area">
+                            <textarea #tbxComentarios
+                            class="vl-input"
+                            cdkTextareaAutosize
+                            placeholder="Ingrese un comentario"
+                            [(ngModel)]="preCorteCaja.observaciones"></textarea>
+                        </div>
+                    </div>
+
+                </div>
             </div>
         </div>
-    </div>
 
-    <div class="row top10px">
+    </mat-dialog-content>
 
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>PESOS</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                [(ngModel)]="preCorteCaja.pesos"
-                readonly>
-            </mat-form-field>
-        </div>
+    <mat-dialog-actions align="end" class="vm-actions">
 
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>PESOS</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input #tbxPesosCaja
-                matInput
-                class="textAlingRight"
-                type="number"
-                [(ngModel)]="preCorteCaja.pesosCaja"
-                (keyup.enter)="ev_fn_tbxPesosCaja_keyup_enter($event)">
-            </mat-form-field>
-        </div>
+        <button mat-stroked-button
+        type="button"
+        class="vl-btn-secondary"
+        (click)="fn_CerrarMDL(0)">
+        <mat-icon>close</mat-icon>
+        Cerrar</button>
 
-    </div>
+        <button mat-flat-button
+        type="submit"
+        class="vl-btn-primary"
+        (click)="fn_InsertCorteCaja()"
+        *ngIf="preCorteCaja.sales > 0 || preCorteCaja.tallerSales > 0">
+        <mat-icon>save</mat-icon>
+        Guardar Corte de Caja</button>
 
-    <div class="row top10px">
-
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>DÓLARES ( {{ preCorteCaja.dolares | currency }} - TC:{{ preCorteCaja.fxRate | currency }}  )</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                type="number"
-                [(ngModel)]="preCorteCaja.dolaresMNX"
-                readonly>
-            </mat-form-field>
-        </div>
-
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>DÓLARES ( TC:{{ preCorteCaja.fxRate | currency }}  )</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input #tbxDolaresCaja
-                matInput
-                class="textAlingRight"
-                type="number"
-                [(ngModel)]="preCorteCaja.dolaresCaja"
-                (keyup.enter)="ev_fn_tbxDolaresCaja_keyup_enter($event)">
-            </mat-form-field>
-        </div>
-
-    </div>
-
-    <div class="row top10px">
-
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>VOUCHERS</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                type="number"
-                [(ngModel)]="preCorteCaja.vouchers"
-                readonly>
-            </mat-form-field>
-        </div>
-
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>VOUCHERS</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input #tbxVouchersCaja
-                matInput
-                class="textAlingRight"
-                type="number"
-                [(ngModel)]="preCorteCaja.vouchersCaja"
-                (keyup.enter)="ev_fn_tbxVouchersCaja_keyup_enter($event)">
-            </mat-form-field>
-        </div>
-
-    </div>
-
-    <div class="row top10px">
-
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>TRANSFERENCIAS</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                type="number"
-                [(ngModel)]="preCorteCaja.transferencias"
-                readonly>
-            </mat-form-field>
-        </div>
-
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>TRANSFERENCIAS</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input #tbxTransferenciasCaja
-                matInput
-                class="textAlingRight"
-                type="number"
-                [(ngModel)]="preCorteCaja.transferenciasCaja"
-                (keyup.enter)="ev_fn_tbxTransferenciasCaja_keyup_enter($event)">
-            </mat-form-field>
-        </div>
-
-    </div>
-
-    <div class="row top10px">
-
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>DINERO ELECTRÓNICO</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input
-                matInput
-                class="textAlingRight"
-                type="number"
-                [(ngModel)]="preCorteCaja.dineroElectronico"
-                readonly>
-            </mat-form-field>
-        </div>
-
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>TOTAL CAJA</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input #tbxTotalCaja
-                matInput
-                class="textAlingRight"
-                type="number"
-                [(ngModel)]="preCorteCaja.totalCaja"
-                (keyup.enter)="ev_fn_tbxTotalCaja_keyup_enter($event)">
-            </mat-form-field>
-        </div>
-
-    </div>
-
-    <div class="row">
-        <div class="col-md-12">
-            <div class="badge bg-primary text-wrap" style="font-size: 15px; background-color: #3f51b5 !important;">
-              CONCLUSIÓN
-            </div>
-        </div>
-    </div>
-
-    <div class="row top10px">
-
-        <div class="col-md-6">
-        </div>
-
-        <div class="col-md-6">
-            <mat-form-field fxLayout.xs="column" class="with100">
-                <mat-label>DIFERENCIA</mat-label>
-                <mat-icon matPrefix class="my-icon">attach_money</mat-icon>
-                <input #tbxDiferencia
-                matInput
-                class="textAlingRight"
-                [(ngModel)]="preCorteCaja.diferencia"
-                (keyup.enter)="ev_fn_tbxDiferencia_keyup_enter($event)"
-                readonly>
-            </mat-form-field>
-        </div>
-
-    </div>
-
-    <div class="row">
-
-        <div class="col-md-12">
-            <mat-form-field class="example-full-width with100 top20px">
-                <mat-label>Comentarios</mat-label>
-                <textarea #tbxComentarios
-                matInput
-                cdkTextareaAutosize
-                placeholder="Ingrese un comentario"
-                [(ngModel)]="preCorteCaja.observaciones"></textarea>
-            </mat-form-field>
-        </div>
-
-    </div>
-
-    <div class="row top10px">
-        <div class="col-md-12">
-            <div style="float: left;">
-
-                <button mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-
-                (click)="fn_InsertCorteCaja()"
-                *ngIf="preCorteCaja.sales > 0 || preCorteCaja.tallerSales > 0">
-                <mat-icon matPrefix class="my-icon">save</mat-icon>
-                Guardar Corte de Caja</button>
-
-                <button mat-raised-button
-                type="button"
-                class="marginRight10px"
-                (click)="fn_CerrarMDL(0)">
-                <mat-icon matPrefix class="my-icon">close</mat-icon>
-                Cerrar</button>
-
-            </div>
-        </div>
-    </div>
+    </mat-dialog-actions>
 
 </div>
 

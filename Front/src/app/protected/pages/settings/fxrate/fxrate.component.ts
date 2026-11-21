@@ -8,11 +8,12 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { environment } from 'src/environments/environment';
 import { AddFxRateTypeDialogComponent } from './add-fxrate-type-dialog.component';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
 
 @Component({
   selector: 'app-fxrate',
   templateUrl: './fxrate.component.html',
-  styleUrls: ['./fxrate.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './fxrate.component.css']
 })
 export class FxrateComponent implements OnInit, OnDestroy {
 
@@ -31,6 +32,8 @@ export class FxrateComponent implements OnInit, OnDestroy {
   fxRateEditableData: any[] = [];
   hasChanges: boolean = false;
   filterText: string = '';
+
+  oVista = new VistaLista( 'tiposDeCambio' );
 
   newFxRateTypeForm: any = {
     nombre: '',

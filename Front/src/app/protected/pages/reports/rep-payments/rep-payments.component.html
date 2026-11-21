@@ -13,6 +13,9 @@
         [IAvisos]="aAvisosPanel"
         (OQuitar)="fn_quitarFiltro()">
       </app-filtro-activo>
+      <div class="rpg-vista-panel">
+        <ng-container *ngTemplateOutlet="tplVista"></ng-container>
+      </div>
     </div>
 
     <ng-container *ngIf="!bModoPanel">
@@ -91,9 +94,14 @@
           </div>
           <mat-autocomplete autoActiveFirstOption
             #cbxCustomer="matAutocomplete"
-            (optionSelected)="cbxCustomers_SelectedOption( $event )">
+            (optionSelected)="cbxCustomers_SelectedOption( $event )"
+            appCbxPaginado (cargarMas)="oCbxCustomers.fn_cargarMas()" (paginaVisible)="oCbxCustomers.iPaginaVisible = $event">
             <mat-option *ngFor="let item of cbxCustomers" [value]="item">{{ item.name }}</mat-option>
             <mat-option value="" *ngIf="parametersForm.customerResp.length > 0">{{ parametersForm.customerResp }}</mat-option>
+            <mat-option *ngIf="oCbxCustomers.bConPie" disabled class="cbx-pie">
+              <span class="cbx-pie-estado">{{ oCbxCustomers.sEstado }}</span>
+              <span class="cbx-pie-conteo">{{ oCbxCustomers.sConteo }}</span>
+            </mat-option>
           </mat-autocomplete>
         </div>
 
@@ -116,9 +124,14 @@
           </div>
           <mat-autocomplete autoActiveFirstOption
             #cbxSeller="matAutocomplete"
-            (optionSelected)="cbxSellers_SelectedOption( $event )">
+            (optionSelected)="cbxSellers_SelectedOption( $event )"
+            appCbxPaginado (cargarMas)="oCbxSellers.fn_cargarMas()" (paginaVisible)="oCbxSellers.iPaginaVisible = $event">
             <mat-option *ngFor="let item of cbxSellers" [value]="item">{{ item.name }}</mat-option>
             <mat-option value="" *ngIf="parametersForm.sellerResp.length > 0">{{ parametersForm.sellerResp }}</mat-option>
+            <mat-option *ngIf="oCbxSellers.bConPie" disabled class="cbx-pie">
+              <span class="cbx-pie-estado">{{ oCbxSellers.sEstado }}</span>
+              <span class="cbx-pie-conteo">{{ oCbxSellers.sConteo }}</span>
+            </mat-option>
           </mat-autocomplete>
         </div>
 
@@ -135,6 +148,8 @@
         </button>
         <div class="rpg-divider-v"></div>
         <span class="rpg-count-badge">{{ pagination.length | number }} registros</span>
+        <div class="vl-spacer"></div>
+        <ng-container *ngTemplateOutlet="tplVista"></ng-container>
       </div>
 
     </ng-container>
@@ -203,9 +218,9 @@
   </div>
 
   <!-- ═══════════════ TABLA ═══════════════ -->
-  <div class="rpg-card rpg-content">
+  <div class="rpg-card rpg-content" [class.vl-con-tarjetas]="oVista.bTarjetas">
 
-    <div class="rpg-table-wrapper">
+    <div class="rpg-table-wrapper vl-vista-lista">
       <table class="rpg-table">
         <thead>
           <tr>
@@ -265,6 +280,39 @@
       </table>
     </div>
 
+    <!-- Tarjetas -->
+    <div class="vl-vista-tarjetas">
+      <div class="vl-tarjeta" *ngFor="let item of repList">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo">{{ item.customerName }}</span>
+          <span class="rpg-td--amount">{{ item.totalPago | currency }}</span>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt># Pago</dt><dd>{{ item.idPayment }}</dd>
+          <dt>Folio de venta</dt><dd><span class="rpg-folio">#{{ item.idSale }}</span></dd>
+          <dt>Corte de caja</dt>
+          <dd>
+            <span *ngIf="item.idCorteCaja?.length > 0"
+              class="rpg-corte"
+              matTooltip="Ver el corte de caja"
+              (click)="fn_ShowCorteCajaDetail( item.idCorteCaja )">
+              <mat-icon class="rpg-corte-icon">remove_red_eye</mat-icon>
+              {{ item.idCorteCaja }}
+            </span>
+            <span *ngIf="!item.idCorteCaja" class="rpg-sin-corte">Sin corte</span>
+          </dd>
+          <dt>Vendedor</dt><dd>{{ item.sellerName }}</dd>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">{{ item.createDateDate }} {{ item.createDateHours }}</span>
+        </div>
+      </div>
+      <div class="vl-empty rpg-tarjetas-vacio" *ngIf="!repList || repList.length === 0">
+        <mat-icon>inbox</mat-icon>
+        <span>{{ bModoPanel ? 'No hay pagos en esta consulta' : 'Elige un periodo o un filtro y presiona Buscar' }}</span>
+      </div>
+    </div>
+
     <div class="rpg-pagination">
       <app-pagination *ngIf="repList" [IPagination]="pagination"
         (OPagination)="changePagination($event)">
@@ -274,5 +322,14 @@
   </div>
 
 </div>
+
+<ng-template #tplVista>
+  <div class="vl-vista">
+    <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+      matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+    <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+      matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+  </div>
+</ng-template>
 
 <app-spinner [hidden]="!bShowSpinner"></app-spinner>

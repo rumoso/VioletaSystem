@@ -12,7 +12,7 @@ import { environment } from 'src/environments/environment';
 @Component({
   selector: 'app-suppliers',
   templateUrl: './suppliers.component.html',
-  styleUrls: ['./suppliers.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', '../../estilos/vio-modal.css', './suppliers.component.css']
 })
 export class SuppliersComponent {
 

@@ -1,47 +1,57 @@
-<div class="servicios-modal-container">
-  <h2 mat-dialog-title>Gestionar Servicios Externos</h2>
+<div class="vm-modal sem-modal">
+  <div class="vm-header" mat-dialog-title>
+    <div class="vm-header-texto">
+      <span class="vm-titulo"><mat-icon>handyman</mat-icon> Gestionar Servicios Externos</span>
+    </div>
+    <button mat-icon-button (click)="dialogRef.close()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
-  <mat-dialog-content>
+  <mat-dialog-content class="vm-content">
     <!-- Buscador -->
-    <div class="search-container">
-      <mat-form-field appearance="outline" class="search-field">
-        <mat-label>Buscar servicio externo</mat-label>
-        <input matInput
+    <div class="vl-field">
+      <label class="vl-label">Buscar servicio externo</label>
+      <div class="vl-wrap">
+        <mat-icon class="vl-prefix-icon">search</mat-icon>
+        <input class="vl-input vl-input--prefix"
           placeholder="Ingresa nombre o descripción"
           [(ngModel)]="searchTerm"
           (keyup)="onSearch()">
-        <button *ngIf="searchTerm" matSuffix mat-icon-button aria-label="Clear" (click)="searchTerm = ''; onSearch()">
-          <mat-icon>close</mat-icon>
-        </button>
-      </mat-form-field>
+        <mat-icon *ngIf="searchTerm" class="vl-clear" aria-label="Clear" (click)="searchTerm = ''; onSearch()">close</mat-icon>
+      </div>
     </div>
 
     <!-- Tabla de servicios externos -->
-    <div class="table-container">
-      <table *ngIf="serviciosExternos.length > 0" class="servicios-table">
-        <thead>
-          <tr>
-            <th>Nombre</th>
-            <th>Descripción</th>
-            <th class="col-acciones">Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr *ngFor="let servicio of serviciosExternos" class="row-item">
-            <td class="col-nombre">{{ servicio.name }}</td>
-            <td class="col-descripcion">{{ servicio.description }}</td>
-            <td class="col-acciones">
-              <mat-icon class="grid-action-icon btn-edit colorGreen" (click)="editServicio(servicio)" matTooltip="Editar">edit</mat-icon>
-              <mat-icon class="grid-action-icon btn-delete icon-delete" (click)="deleteServicio(servicio)" matTooltip="Eliminar">delete_outline</mat-icon>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div class="sem-tabla">
+      <div *ngIf="serviciosExternos.length > 0" class="vl-table-wrapper">
+        <table class="vl-table">
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Descripción</th>
+              <th class="vl-center sem-col-acciones">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let servicio of serviciosExternos">
+              <td class="sem-col-nombre">{{ servicio.name }}</td>
+              <td>{{ servicio.description }}</td>
+              <td class="vl-center sem-col-acciones">
+                <div class="vl-acciones">
+                  <mat-icon class="vl-accion vl-accion--editar" (click)="editServicio(servicio)" matTooltip="Editar">edit</mat-icon>
+                  <mat-icon class="vl-accion vl-accion--borrar" (click)="deleteServicio(servicio)" matTooltip="Eliminar">delete_outline</mat-icon>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
       <!-- Mensaje vacío -->
-      <div *ngIf="serviciosExternos.length === 0" class="empty-state">
+      <div *ngIf="serviciosExternos.length === 0" class="vl-empty">
         <mat-icon>folder_open</mat-icon>
-        <p>No hay servicios externos registrados</p>
+        <span>No hay servicios externos registrados</span>
       </div>
     </div>
 
@@ -55,11 +65,11 @@
     </mat-paginator>
   </mat-dialog-content>
 
-  <mat-dialog-actions align="end">
-    <button mat-raised-button color="accent" (click)="agregarServicio()">
+  <mat-dialog-actions align="end" class="vm-actions">
+    <button mat-stroked-button class="vl-btn-secondary" (click)="dialogRef.close()">Cerrar</button>
+    <button mat-flat-button class="vl-btn-primary" (click)="agregarServicio()">
       <mat-icon>add</mat-icon>
       Agregar Servicio
     </button>
-    <button mat-button (click)="dialogRef.close()">Cerrar</button>
   </mat-dialog-actions>
 </div>

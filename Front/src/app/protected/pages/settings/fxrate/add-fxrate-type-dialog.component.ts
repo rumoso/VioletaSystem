@@ -8,89 +8,119 @@ import { FxrateService } from 'src/app/protected/services/fxrate.service';
 @Component({
   selector: 'app-add-fxrate-type-dialog',
   template: `
-    <h2 mat-dialog-title>{{ data?.isEdit ? 'Modificar Referencia' : 'Agregar Nueva Referencia' }}</h2>
-    <mat-dialog-content>
-      <mat-form-field class="full-width">
-        <mat-label>Nombre de la Referencia *</mat-label>
-        <input matInput
-        [(ngModel)]="data.nombre"
-        placeholder="Ingresa el nombre"
-        (keydown.enter)="fn_submit()">
-      </mat-form-field>
+    <div class="vm-modal">
+      <div class="vm-header" mat-dialog-title>
+        <div class="vm-header-texto">
+          <span class="vm-titulo">
+            <mat-icon>currency_exchange</mat-icon>
+            {{ data?.isEdit ? 'Modificar Referencia' : 'Agregar Nueva Referencia' }}
+          </span>
+        </div>
+      </div>
 
-      <mat-form-field class="full-width">
-        <mat-label>Descripción</mat-label>
-        <textarea matInput
-        [(ngModel)]="data.descripcion"
-        placeholder="Descripción (opcional)"
-        rows="3"></textarea>
-      </mat-form-field>
+      <mat-dialog-content class="vm-content">
+        <div class="vm-grid">
 
-      <mat-form-field class="full-width">
-        <mat-label>Base</mat-label>
-        <input matInput
-        type="number"
-        step="0.01"
-        [(ngModel)]="data.base"
-        placeholder="0.00"
-        matTooltip="Divisor de conversión del Metal Fino (Referencia Origen). Fórmula: Costo = (Costo Metal Fino / Base) × Medición"
-        matTooltipPosition="above">
-        <mat-icon matSuffix
-          matTooltip="Divisor de conversión del Metal Fino (Referencia Origen). Fórmula: Costo = (Costo Metal Fino / Base) × Medición"
-          matTooltipPosition="above"
-          style="cursor:help; color: #888; font-size: 18px;">info_outline</mat-icon>
-      </mat-form-field>
+          <div class="vl-field vm-full">
+            <label class="vl-label">Nombre de la Referencia *</label>
+            <div class="vl-wrap">
+              <input class="vl-input"
+              [(ngModel)]="data.nombre"
+              placeholder="Ingresa el nombre"
+              (keydown.enter)="fn_submit()">
+            </div>
+          </div>
 
-      <mat-form-field class="full-width">
-        <mat-label>Medición</mat-label>
-        <input matInput
-        type="number"
-        step="0.01"
-        [(ngModel)]="data.medicion"
-        placeholder="Ej: oro 8-24 kilates / plata ley 925, 720"
-        matTooltip="Kilates (oro) o Ley (plata), u otra unidad de medida del metal. Usado en la fórmula: Costo = (Costo Metal Fino / Base) × Medición"
-        matTooltipPosition="above">
-        <mat-icon matSuffix
-          matTooltip="Kilates (oro) o Ley (plata), u otra unidad de medida del metal. Usado en la fórmula: Costo = (Costo Metal Fino / Base) × Medición"
-          matTooltipPosition="above"
-          style="cursor:help; color: #888; font-size: 18px;">info_outline</mat-icon>
-      </mat-form-field>
+          <div class="vl-field vm-full">
+            <label class="vl-label">Descripción</label>
+            <div class="vl-wrap vl-wrap--area">
+              <textarea class="vl-input"
+              [(ngModel)]="data.descripcion"
+              placeholder="Descripción (opcional)"
+              rows="3"></textarea>
+            </div>
+          </div>
 
-      <mat-form-field appearance="outline" class="full-width">
-        <mat-label>Referencia Origen</mat-label>
-        <input matInput
-          [(ngModel)]="originSearchText"
-          [matAutocomplete]="cbxOriginAuto"
-          (keyup)="fn_comboBoxKeyUp(originSearchText, $event)"
-          placeholder="Buscar referencia origen...">
-        <button *ngIf="originSearchText" matSuffix mat-icon-button aria-label="Limpiar" (click)="fn_clearOrigin()">
-          <mat-icon>close</mat-icon>
-        </button>
-        <mat-autocomplete autoActiveFirstOption #cbxOriginAuto="matAutocomplete" (optionSelected)="fn_originSelected($event)">
-          <mat-option [value]="null">Sin referencia origen</mat-option>
-          <mat-option *ngFor="let item of originReferenceOptions" [value]="item">
-            {{ item.nombre }}
-          </mat-option>
-          <mat-option disabled *ngIf="originReferenceOptions.length === 0 && originSearchText">
-            No se encontró nada...
-          </mat-option>
-        </mat-autocomplete>
-      </mat-form-field>
-    </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button (click)="onNoClick()">Cancelar</button>
-      <button mat-raised-button color="primary" (click)="fn_submit()">{{ data?.isEdit ? 'Actualizar' : 'Crear' }}</button>
-    </mat-dialog-actions>
+          <div class="vl-field">
+            <label class="vl-label">Base</label>
+            <div class="vl-wrap">
+              <input class="vl-input"
+              type="number"
+              step="0.01"
+              [(ngModel)]="data.base"
+              placeholder="0.00"
+              matTooltip="Divisor de conversión del Metal Fino (Referencia Origen). Fórmula: Costo = (Costo Metal Fino / Base) × Medición"
+              matTooltipPosition="above">
+              <mat-icon class="afx-info"
+                matTooltip="Divisor de conversión del Metal Fino (Referencia Origen). Fórmula: Costo = (Costo Metal Fino / Base) × Medición"
+                matTooltipPosition="above">info_outline</mat-icon>
+            </div>
+          </div>
+
+          <div class="vl-field">
+            <label class="vl-label">Medición</label>
+            <div class="vl-wrap">
+              <input class="vl-input"
+              type="number"
+              step="0.01"
+              [(ngModel)]="data.medicion"
+              placeholder="Ej: oro 8-24 kilates / plata ley 925, 720"
+              matTooltip="Kilates (oro) o Ley (plata), u otra unidad de medida del metal. Usado en la fórmula: Costo = (Costo Metal Fino / Base) × Medición"
+              matTooltipPosition="above">
+              <mat-icon class="afx-info"
+                matTooltip="Kilates (oro) o Ley (plata), u otra unidad de medida del metal. Usado en la fórmula: Costo = (Costo Metal Fino / Base) × Medición"
+                matTooltipPosition="above">info_outline</mat-icon>
+            </div>
+          </div>
+
+          <div class="vl-field vm-full">
+            <label class="vl-label">Referencia Origen</label>
+            <div class="vl-wrap">
+              <mat-icon class="vl-prefix-icon">search</mat-icon>
+              <input class="vl-input vl-input--prefix"
+                [(ngModel)]="originSearchText"
+                [matAutocomplete]="cbxOriginAuto"
+                (keyup)="fn_comboBoxKeyUp(originSearchText, $event)"
+                placeholder="Buscar referencia origen...">
+              <mat-icon *ngIf="originSearchText"
+                class="vl-clear"
+                aria-label="Limpiar"
+                (click)="$event.stopPropagation(); fn_clearOrigin()">close</mat-icon>
+            </div>
+            <mat-autocomplete autoActiveFirstOption #cbxOriginAuto="matAutocomplete" (optionSelected)="fn_originSelected($event)">
+              <mat-option [value]="null">Sin referencia origen</mat-option>
+              <mat-option *ngFor="let item of originReferenceOptions" [value]="item">
+                {{ item.nombre }}
+              </mat-option>
+              <mat-option disabled *ngIf="originReferenceOptions.length === 0 && originSearchText">
+                No se encontró nada...
+              </mat-option>
+            </mat-autocomplete>
+          </div>
+
+        </div>
+      </mat-dialog-content>
+
+      <mat-dialog-actions align="end" class="vm-actions">
+        <button mat-stroked-button class="vl-btn-secondary" (click)="onNoClick()">Cancelar</button>
+        <button mat-flat-button class="vl-btn-primary" (click)="fn_submit()">{{ data?.isEdit ? 'Actualizar' : 'Crear' }}</button>
+      </mat-dialog-actions>
+    </div>
   `,
+  styleUrls: ['../../estilos/vio-lista.css', '../../estilos/vio-modal.css'],
   styles: [`
-    .full-width {
-      width: 100%;
-      margin-bottom: 20px;
+    mat-dialog-content {
+      min-width: 350px;
     }
 
-    mat-dialog-content {
-      padding: 20px;
-      min-width: 350px;
+    .afx-info {
+      cursor: help;
+      color: #888;
+      font-size: 18px !important;
+      width: 18px !important;
+      height: 18px !important;
+      margin-right: 8px;
+      flex-shrink: 0;
     }
   `]
 })

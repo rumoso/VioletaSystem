@@ -10,13 +10,11 @@ import { SalesService } from 'src/app/protected/services/sales.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { environment } from 'src/environments/environment';
 import { NsaleComponent } from '../mdl/nsale/nsale.component';
-import { CajasService } from 'src/app/protected/services/cajas.service';
-import { SelectCajaComponent } from '../mdl/select-caja/select-caja.component';
+import { CajaImpresoraService } from 'src/app/protected/services/caja-impresora.service';
+import { ChangepwdsecretwordComponent } from '../../security/mdl/changepwdsecretword/changepwdsecretword.component';
 import { CorteCajaComponent } from '../mdl/corte-caja/corte-caja.component';
 import { EgresosComponent } from '../mdl/egresos/egresos.component';
 import { ResponseDB_CRUD } from 'src/app/protected/interfaces/global.interfaces';
-import { SelectPrintComponent } from '../mdl/select-print/select-print.component';
-import { PrintersService } from 'src/app/protected/services/printers.service';
 import { PrintTicketService } from 'src/app/protected/services/print-ticket.service';
 import { ActionAuthorizationComponent } from '../../security/users/mdl/action-authorization/action-authorization.component';
 import { SalestypeService } from 'src/app/protected/services/salestype.service';
@@ -35,6 +33,8 @@ import {
   fn_avisosConsultaPanel
 } from 'src/app/protected/utils/query-filtros.util';
 import { DashboardService } from 'src/app/protected/services/dashboard.service';
+import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 // Tipos de venta que nacen en taller (rápidas y garantía): no se filtran
 // desde la consulta de ventas (analisis/024).
@@ -43,7 +43,7 @@ const SALESTYPE_TALLER = [7, 8];
 @Component({
   selector: 'app-sale-list',
   templateUrl: './sale-list.component.html',
-  styleUrls: ['./sale-list.component.css']
+  styleUrls: ['../../estilos/vio-lista.css', './sale-list.component.css']
 })
 export class SaleListComponent implements OnInit, OnDestroy {
 //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -58,6 +58,8 @@ export class SaleListComponent implements OnInit, OnDestroy {
   @ViewChild('cbxCustomerCBX') cbxCustomerCBX!: ElementRef;
 
   title: string = 'Ventas';
+
+  oVista = new VistaLista( 'saleList' );
   bShowSpinner: boolean = false;
 
   panelOpenState: boolean = false;
@@ -219,17 +221,32 @@ export class SaleListComponent implements OnInit, OnDestroy {
 
   }
 
-  selectCajas: any = {
-    idSucursal: 0,
-    idCaja: 0,
-    cajaDesc: '',
-    idPrinter: 0
+  // Caja e impresora del usuario: se eligen en "Mi cuenta" y viven en
+  // CajaImpresoraService (mismos objetos en todas las pantallas).
+  get selectCajas(): any {
+    return this.cajaImpServ.selectCajas;
   }
 
-  selectPrinter: any = {
-    idSucursal: 0,
-    idPrinter: 0,
-    printerName: ''
+  get selectPrinter(): any {
+    return this.cajaImpServ.selectPrinter;
+  }
+
+  // Lo que falta, para el aviso que abre "Mi cuenta". La caja solo se
+  // reclama a quien puede abrirla.
+  get sAvisoCajaImpresora(): string {
+    if( !this.cajaImpServ.bCargado ) return '';
+    const aFalta: string[] = [];
+    if( !this.cajaImpServ.bCajaAbierta && this._idSucursal > 0 && this.hasPermissionAction('ventas_abrirCaja') ){
+      aFalta.push('caja');
+    }
+    if( !this.cajaImpServ.bConImpresora ){
+      aFalta.push('impresora');
+    }
+    return aFalta.length ? 'Sin ' + aFalta.join(' ni ') : '';
+  }
+
+  fn_abrirMiCuentaCaja(): void {
+    this.servicesGServ.showModalWithParams( ChangepwdsecretwordComponent, { sAbrir: 'caja' }, '560px' );
   }
 
 
@@ -247,8 +264,7 @@ constructor(
   , private authServ: AuthService
   , private customersServ: CustomersService
   , private salesServ: SalesService
-  , private cajasServ: CajasService
-  , private printersServ: PrintersService
+  , private cajaImpServ: CajaImpresoraService
   , private printTicketServ: PrintTicketService
   , private salesTypeServ: SalestypeService
   , private router: Router
@@ -308,8 +324,7 @@ constructor(
     this.subQueryParams = this.activatedRoute.queryParams
     .subscribe( ( queryParams ) => this.fn_aplicarQueryParams( queryParams ) );
 
-    this.fn_getSelectCajaByIdUser( this.idUserLogON );
-    this.fn_getSelectPrintByIdUser( this.idUserLogON );
+    this.cajaImpServ.fn_cargar( this.idUserLogON );
 
   }
 
@@ -478,174 +493,6 @@ fn_getVentasConjunto() {
 
 }
 
-fn_getSelectCajaByIdUser( idUser: number ) {
-
-  this.cajasServ.CGetSelectCajaByIdUser( idUser )
-  .subscribe({
-
-    next: ( resp: ResponseGet ) => {
-
-      if( resp.status == 0 ){
-
-        this.selectCajas.idSucursal = resp.data.idSucursal;
-        this.selectCajas.idCaja = resp.data.idCaja;
-        this.selectCajas.cajaDesc = resp.data.name;
-        this.selectCajas.idPrinter = resp.data.idPrinter;
-
-        this.selectPrinter.idSucursal = resp.data.idSucursal;
-        this.selectPrinter.idPrinter = resp.data.idPrinter;
-        this.selectPrinter.printerName = resp.data.printerName;
-
-      }
-      else{
-
-        this.selectCajas.idSucursal = 0;
-        this.selectCajas.idCaja = 0;
-        this.selectCajas.cajaDesc = '';
-        this.selectCajas.idPrinter = 0;
-
-      }
-
-      console.log( resp );
-    },
-    error: (ex: HttpErrorResponse) => {
-      this.servicesGServ.showSnakbar( ex.error.data );
-    }
-
-  })
-
-}
-
-fn_getSelectPrintByIdUser( idUser: number ) {
-
-  this.printersServ.CGetSelectPrinterByIdUser( idUser )
-  .subscribe({
-
-    next: ( resp: ResponseGet ) => {
-
-      if( resp.status == 0 ){
-
-        this.selectPrinter.idSucursal = resp.data.idSucursal;
-        this.selectPrinter.idPrinter = resp.data.idPrinter;
-        this.selectPrinter.printerName = resp.data.printerName;
-
-      }
-      else{
-
-        this.selectPrinter.idSucursal = 0;
-        this.selectPrinter.idPrinter = 0;
-        this.selectPrinter.printerName = '';
-
-      }
-
-      console.log( resp );
-    },
-    error: (ex: HttpErrorResponse) => {
-      this.servicesGServ.showSnakbar( ex.error.data );
-    }
-
-  })
-
-}
-
-fn_cerrarCaja(){
-
-  this.selectCajas.idUser = this.idUserLogON;
-
-  this.cajasServ.CDeleteSelectCaja( this.selectCajas )
-  .subscribe({
-    next: async (resp: ResponseDB_CRUD) => {
-
-      if( resp.status === 0 ){
-        this.fn_getSelectCajaByIdUser( this.idUserLogON );
-        this.fn_getSelectPrintByIdUser( this.idUserLogON );
-      }
-
-      this.servicesGServ.showAlertIA( resp );
-      this.bShowSpinner = false;
-
-    },
-    error: (ex) => {
-
-      this.servicesGServ.showSnakbar( ex.error.message );
-      this.bShowSpinner = false;
-
-    }
-  });
-
-}
-
-fn_btnCerrarCaja(){
-
-  if( this.selectCajas.idCaja > 0 ){
-
-    this.servicesGServ.showDialog('¿Estás seguro?'
-    , 'Está a punto de salir de la caja'
-    , '¿Desea continuar?'
-    , 'Si', 'No')
-    .afterClosed().subscribe({
-      next: ( resp ) =>{
-
-        if(resp){
-
-          this.fn_cerrarCaja();
-
-        }
-
-      }
-
-    });
-
-  }
-
-}
-
-fn_btnCerrarPrinter(){
-
-  if( this.selectCajas.idCaja == 0 && this.selectPrinter.idPrinter > 0 ){
-
-    this.servicesGServ.showDialog('¿Estás seguro?'
-    , 'Está a punto de deseleccionar la impresora'
-    , '¿Desea continuar?'
-    , 'Si', 'No')
-    .afterClosed().subscribe({
-      next: ( resp ) =>{
-
-        if(resp){
-
-          this.selectPrinter.idUser = this.idUserLogON;
-
-          this.printersServ.CDeleteSelectPrinter( this.selectPrinter )
-          .subscribe({
-            next: async (resp: ResponseDB_CRUD) => {
-
-              if( resp.status === 0 ){
-                this.fn_getSelectCajaByIdUser( this.idUserLogON );
-                this.fn_getSelectPrintByIdUser( this.idUserLogON );
-              }
-
-              this.servicesGServ.showAlertIA( resp );
-              this.bShowSpinner = false;
-
-            },
-            error: (ex) => {
-
-              this.servicesGServ.showSnakbar( ex.error.message );
-              this.bShowSpinner = false;
-
-            }
-          });
-
-        }
-
-      }
-
-    });
-
-  }
-
-}
-
 fn_CDisabledSale( idSale: number, auth_idUser: number ){
 
   var oParams: any = {
@@ -699,40 +546,6 @@ fn_ShowSale( idSale: number ){
 
 }
 
-fn_ShowSelectCaja(){
-
-  var paramsMDL: any = {
-    idUser: this.idUserLogON
-  }
-
-  this.servicesGServ.showModalWithParams( SelectCajaComponent, paramsMDL, '2000px')
-  .afterClosed().subscribe({
-    next: ( resp ) =>{
-
-      this.fn_getSelectCajaByIdUser( this.idUserLogON );
-
-    }
-  });
-
-}
-
-fn_ShowSelectPrint(){
-
-  var paramsMDL: any = {
-    idUser: this.idUserLogON
-  }
-
-  this.servicesGServ.showModalWithParams( SelectPrintComponent, paramsMDL, '2000px')
-  .afterClosed().subscribe({
-    next: ( resp ) =>{
-
-      this.fn_getSelectPrintByIdUser( this.idUserLogON );
-
-    }
-  });
-
-}
-
 fn_ShowCorteCajaSale(){
 
   var paramsMDL: any = {
@@ -745,7 +558,8 @@ fn_ShowCorteCajaSale(){
 
       if(resp > 0){
         this.printTicketServ.printTicket("CorteCaja", resp, this.selectPrinter.idPrinter, 1);
-        this.fn_cerrarCaja();
+        // Con el corte hecho se sale de la caja (como antes).
+        this.cajaImpServ.fn_salirCaja( this.idUserLogON );
       }
 
       this.fn_getVentasListWithPage();
@@ -1065,7 +879,29 @@ fn_ClearFilters(){
 //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxCustomers: any[] = [];
+  // Combo de clientes con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxCustomers = new ComboPaginado(
+    ( start, limit ) => this.customersServ.CCbxGetCustomersCombo( this.parametersForm.customerDesc, this.idUserLogON, start, limit )
+    , ( resp, bPrimera ) => {
+        if( bPrimera ){
+          this.parametersForm.customerResp = resp.status === 0 ? '' : resp.message;
+        }
+      }
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxCustomers(): any[] {
+    return this.oCbxCustomers.aItems;
+  }
+  set cbxCustomers( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxCustomers.fn_limpiar();
+    }else{
+      this.oCbxCustomers.aItems = aValor;
+    }
+  }
 
   CBXskeyup( iOption: number, txt: string ){
 
@@ -1078,24 +914,7 @@ fn_ClearFilters(){
   }
 
   cbxCustomers_Search() {
-      this.customersServ.CCbxGetCustomersCombo( this.parametersForm.customerDesc, this.idUserLogON )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             this.cbxCustomers = resp.data;
-             this.parametersForm.customerResp = '';
-
-           }
-           else{
-            this.cbxCustomers = [];
-            this.parametersForm.customerResp = resp.message;
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxCustomers.fn_buscar( this.parametersForm.customerDesc );
   }
 
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
@@ -1123,29 +942,33 @@ fn_ClearFilters(){
   //--------------------------------------------------------------------------
   // MÉTODOS PARA COMBO DE ÁREAS
 
-  cbxSalesType: any[] = [];
+  // Combo de tipos de venta con scroll infinito (de 10 en 10, tope de 100) y
+  // pie con página y total (regla de combos, analisis/046).
+  readonly oCbxSalesType = new ComboPaginado(
+    ( start, limit ) => this.salesTypeServ.cbxGetSalesTypeComboSales( this.parametersForm.saleTypeDesc, start, limit )
+    , () => {}
+    , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
+  );
+
+  // Lo que pinta el desplegable. Vaciarlo (= []) limpia el combo.
+  get cbxSalesType(): any[] {
+    return this.oCbxSalesType.aItems;
+  }
+  set cbxSalesType( aValor: any[] ) {
+    if( !aValor || aValor.length === 0 ){
+      this.oCbxSalesType.fn_limpiar();
+    }else{
+      this.oCbxSalesType.aItems = aValor;
+    }
+  }
 
   cbxSalesType_Search() {
-      this.salesTypeServ.cbxGetSalesTypeComboSales( this.parametersForm.saleTypeDesc )
-       .subscribe( {
-         next: (resp: ResponseGet) =>{
-           if(resp.status === 0){
-             // Los folios de taller no se consultan desde aquí: rápidas y
-             // garantías se quedan fuera del combo. "Taller" sí aparece,
-             // pero solo trae los viejos, porque la consulta de ventas ya
-             // excluye los que tienen registro en taller.
-             this.cbxSalesType = ( resp.data || [] ).filter(
-               ( t: any ) => !SALESTYPE_TALLER.includes( Number( t.id ?? t.idSaleType ) ) );
-           }
-           else{
-            this.cbxSalesType = [];
-           }
-         },
-         error: (ex) => {
-           this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-           this.bShowSpinner = false;
-         }
-       });
+    this.oCbxSalesType.fn_buscar( this.parametersForm.saleTypeDesc );
+  }
+
+  // Al escribir: espera 500 ms después de la última tecla.
+  cbxSalesType_Search_Escribiendo() {
+    this.oCbxSalesType.fn_buscarDespues( this.parametersForm.saleTypeDesc );
   }
 
   cbxSalesType_SelectedOption( event: MatAutocompleteSelectedEvent ) {

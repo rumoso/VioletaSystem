@@ -4,6 +4,7 @@ const moment = require('moment');
 const { dbConnection } = require('../database/config');
 const { ID_ROL_EMPLEADO, TIPO_ROL } = require('../helpers/constantes');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
+const { fn_responderCombo } = require('../helpers/busquedaCombo');
 
 // Datos de empleado como COMPLEMENTO del usuario
 // (analisis/018-empleados-y-puestos.md). La persona es `users`; la tabla
@@ -694,8 +695,45 @@ const deleteConceptoBase = async(req, res = response) => {
     }
 };
 
+// Combo de empleados (analisis/046): nómina y TimeCard. Búsqueda por
+// palabras en nombre y usuario, paginada y con total. Filtros opcionales
+// EN LA CONSULTA (no en la pantalla, para que las páginas lleguen
+// completas):
+//   bSoloVigentes: solo empleados vigentes (no dados de baja).
+//   aExcluir:      idEmpleado ya elegidos en la pantalla.
+// Mismo orden que el listado: primero los vigentes, luego por nombre.
+// Regresa id = idEmpleado (no idUser).
+const cbxGetEmpleadosCombo = async(req, res = response) => {
+
+    const { bSoloVigentes = false, aExcluir = [] } = req.body;
+
+    const aIds = ( Array.isArray( aExcluir ) ? aExcluir : [] ).map( Number ).filter( ( n ) => n > 0 );
+    const bSolo = bSoloVigentes === true || bSoloVigentes === 'true' || bSoloVigentes == 1;
+
+    return fn_responderCombo( req, res, {
+        sSelect: `E.idEmpleado AS id
+            , E.idUser
+            , U.name AS nombre
+            , U.userName
+            , IF( ${ SQL_EMPLEADO_VIGENTE }, 1, 0 ) AS active`,
+        sFrom: `empleados AS E INNER JOIN users AS U ON U.idUser = E.idUser`,
+        sWhere: [
+            '1 = 1',
+            bSolo ? `( ${ SQL_EMPLEADO_VIGENTE } )` : '',
+            aIds.length > 0 ? 'E.idEmpleado NOT IN ( :aExcluir )' : ''
+        ].filter( Boolean ).join( ' AND ' ),
+        replacements: aIds.length > 0 ? { aExcluir: aIds } : {},
+        sTexto: `CONCAT_WS( ' ', U.name, U.userName )`,
+        sDesempate: `IF( ${ SQL_EMPLEADO_VIGENTE }, 1, 0 ) DESC, U.name ASC`,
+        bPorPalabras: true,
+        iDefault: 10
+    }, { iStatusVacio: 3, iStatusError: 2 });
+
+};
+
 module.exports = {
     getEmpleadosList
+    , cbxGetEmpleadosCombo
     , getEmpleadoByIdUser
     , insertUpdateEmpleado
     , getBajaImpacto

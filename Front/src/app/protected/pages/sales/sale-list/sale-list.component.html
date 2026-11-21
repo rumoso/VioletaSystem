@@ -53,9 +53,14 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxCustomer="matAutocomplete"
-          (optionSelected)="cbxCustomers_SelectedOption( $event )">
+          (optionSelected)="cbxCustomers_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxCustomers.fn_cargarMas()" (paginaVisible)="oCbxCustomers.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxCustomers" [value]="item">{{ item.name }}</mat-option>
           <mat-option value="" *ngIf="parametersForm.customerResp.length > 0">{{ parametersForm.customerResp }}</mat-option>
+          <mat-option *ngIf="oCbxCustomers.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxCustomers.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxCustomers.sConteo }}</span>
+          </mat-option>
         </mat-autocomplete>
       </div>
 
@@ -114,7 +119,7 @@
             [(ngModel)]="parametersForm.saleTypeDesc"
             [disabled]="bModoPanel"
             [matAutocomplete]="cbxSaleType"
-            (input)="cbxSalesType_Search()"
+            (input)="cbxSalesType_Search_Escribiendo()"
             (click)="cbxSalesType_Clear()"
             (focus)="cbxSalesType_Search()">
           <mat-icon *ngIf="parametersForm.saleTypeDesc && !bModoPanel"
@@ -123,9 +128,14 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxSaleType="matAutocomplete"
-          (optionSelected)="cbxSalesType_SelectedOption( $event )">
+          (optionSelected)="cbxSalesType_SelectedOption( $event )"
+          appCbxPaginado (cargarMas)="oCbxSalesType.fn_cargarMas()" (paginaVisible)="oCbxSalesType.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxSalesType" [value]="item">{{ item.name }}</mat-option>
           <mat-option value="" *ngIf="cbxSalesType.length == 0 && parametersForm.saleTypeDesc">No se encontró nada...</mat-option>
+          <mat-option *ngIf="oCbxSalesType.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxSalesType.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxSalesType.sConteo }}</span>
+          </mat-option>
         </mat-autocomplete>
       </div>
 
@@ -169,6 +179,12 @@
         <mat-icon>build</mat-icon>
         IR A TALLER
       </button>
+      <div class="vl-vista sll-vista">
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
+          matTooltip="Lista" (click)="oVista.set('lista')"><mat-icon>view_list</mat-icon></button>
+        <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="oVista.bTarjetas"
+          matTooltip="Tarjetas" (click)="oVista.set('tarjetas')"><mat-icon>grid_view</mat-icon></button>
+      </div>
     </div>
 
     <div class="sll-filters-btns sll-filters-btns--secondary">
@@ -199,45 +215,16 @@
         Ingresos
       </button>
 
-      <div class="sll-divider-v"
-        *ngIf="(hasPermissionAction('ventas_crearCorteCaja') || hasPermissionAction('ventas_crearEgresos'))
-               && (selectPrinter.idPrinter == 0 || selectCajas.idCaja == 0)"></div>
-
-      <button mat-stroked-button
-        class="sll-btn-secondary"
-        (click)="fn_ShowSelectCaja()"
-        [disabled]="_idSucursal == 0"
-        *ngIf="selectCajas.idCaja == 0 && hasPermissionAction('ventas_abrirCaja')">
-        <mat-icon>local_atm</mat-icon>
-        Seleccionar caja
+      <!-- Caja e impresora se eligen en "Mi cuenta": aquí solo se avisa
+           lo que falta, y el aviso abre esa tarjeta. -->
+      <button mat-stroked-button type="button"
+        class="sll-btn-secondary vio-aviso-caja"
+        *ngIf="sAvisoCajaImpresora"
+        matTooltip="Se elige en Mi cuenta"
+        (click)="fn_abrirMiCuentaCaja()">
+        <mat-icon>warning_amber</mat-icon>
+        {{ sAvisoCajaImpresora }}
       </button>
-
-      <button mat-stroked-button
-        class="sll-btn-secondary"
-        (click)="fn_ShowSelectPrint()"
-        *ngIf="selectPrinter.idPrinter == 0">
-        <mat-icon>print</mat-icon>
-        Seleccionar impresora
-      </button>
-
-      <div class="sll-context-chips">
-        <span *ngIf="selectCajas.idCaja > 0"
-          class="sll-context-chip sll-context-chip--caja"
-          matTooltip="Cerrar caja"
-          (click)="fn_btnCerrarCaja()">
-          <img width="22" src="assets/img/icons/cajaRegistradora.gif" class="sll-context-chip-icon" alt="">
-          <span class="sll-context-chip-text">{{ selectCajas.cajaDesc }}</span>
-          <mat-icon class="sll-context-chip-close">close</mat-icon>
-        </span>
-        <span *ngIf="selectPrinter.idPrinter > 0"
-          class="sll-context-chip sll-context-chip--print"
-          matTooltip="Cerrar impresora"
-          (click)="fn_btnCerrarPrinter()">
-          <img width="22" src="assets/img/icons/printIco.gif" class="sll-context-chip-icon" alt="">
-          <span class="sll-context-chip-text">{{ selectPrinter.printerName }}</span>
-          <mat-icon class="sll-context-chip-close">close</mat-icon>
-        </span>
-      </div>
     </div>
 
   </div>
@@ -316,9 +303,9 @@
   </div>
 
   <!-- ═══════════════ TABLA ═══════════════ -->
-  <div class="sll-card sll-content">
+  <div class="sll-card sll-content" [class.vl-con-tarjetas]="oVista.bTarjetas">
 
-    <div class="sll-table-wrapper">
+    <div class="sll-table-wrapper vl-vista-lista">
       <table class="sll-table">
         <thead>
           <tr>
@@ -339,40 +326,7 @@
 
             <td class="sll-td sll-td--center sll-td--actions">
               <div class="sll-actions">
-
-                <mat-icon class="sll-action-icon sll-action-icon--view"
-                  matTooltip="Consultar"
-                  (click)="fn_ShowSale( item.idSale )">
-                  remove_red_eye
-                </mat-icon>
-
-                <mat-icon *ngIf="item.pendingAmount < 1 && item.abonado > 0"
-                  class="sll-action-icon sll-action-icon--paid"
-                  matTooltip="Pagado">
-                  check_circle
-                </mat-icon>
-
-                <mat-icon *ngIf="item.active && ( item.idSaleType == 5 ? fn_puedeEliminarOCancelarTaller() : hasPermissionAction('ventas_Cancelar') )"
-                  class="sll-action-icon sll-action-icon--delete"
-                  matTooltip="Cancelar"
-                  (click)="fn_disabledSale( item )">
-                  delete_outline
-                </mat-icon>
-
-                <mat-icon *ngIf="item.idSaleType == 5"
-                  class="sll-action-icon sll-action-icon--edit"
-                  matTooltip="Editar sobre de taller"
-                  (click)="fn_ShowEditTaller( item.idSale )">
-                  edit
-                </mat-icon>
-
-                <mat-icon *ngIf="item.idSaleType == 3 && item.active && !item.fechaEntrega && hasPermissionAction('ventas_EntregarApartado')"
-                  class="sll-action-icon sll-action-icon--edit"
-                  matTooltip="Entregar apartado"
-                  (click)="fn_entregarApartado( item )">
-                  local_shipping
-                </mat-icon>
-
+                <ng-container *ngTemplateOutlet="tplSllAcciones; context: { $implicit: item }"></ng-container>
               </div>
             </td>
 
@@ -421,6 +375,44 @@
       </table>
     </div>
 
+    <!-- Tarjetas (analisis/005) -->
+    <div class="vl-vista-tarjetas">
+      <div class="vl-tarjeta" *ngFor="let item of saleslist"
+        [class.vl-tarjeta--danger]="item.active && item.pendingAmount > 0"
+        [class.vl-tarjeta--ok]="item.active && item.pendingAmount < 1 && item.abonado > 0"
+        [class.vl-tarjeta--gris]="!item.active">
+        <div class="vl-tarjeta-head">
+          <span class="vl-tarjeta-titulo sll-folio-id">#{{ item.idSale }}</span>
+          <span class="sll-type-chip">{{ item.saleTypeDesc }}</span>
+        </div>
+        <dl class="vl-tarjeta-datos">
+          <dt>Cliente</dt><dd>{{ item.customerName }}</dd>
+          <dt>Total</dt><dd class="sll-td--amount">{{ item.total | currency }}</dd>
+          <dt>Pagado<ng-container *ngIf="bSaldoAlCorte"> al {{ sFechaCortePanel }}</ng-container></dt>
+          <dd class="sll-td--amount">{{ item.abonado | currency }}</dd>
+          <dt>Pendiente<ng-container *ngIf="bSaldoAlCorte"> al {{ sFechaCortePanel }}</ng-container></dt>
+          <dd class="sll-td--amount" [ngClass]="{ 'sll-td--danger': item.pendingAmount > 0 }">{{ item.pendingAmount | currency }}</dd>
+          <dt>Vendedor</dt><dd>{{ item.sellerName }}</dd>
+          <ng-container *ngIf="item.ventaDesc">
+            <dt>Descripción</dt><dd>{{ item.ventaDesc }}</dd>
+          </ng-container>
+          <ng-container *ngIf="item.fechaEntrega && item.userEntregaName">
+            <dt>Entregó</dt><dd>{{ item.userEntregaName }}</dd>
+          </ng-container>
+        </dl>
+        <div class="vl-tarjeta-pie">
+          <span class="vl-tarjeta-meta">{{ item.createDateDate }} {{ item.createDateHours }}</span>
+          <div class="sll-actions">
+            <ng-container *ngTemplateOutlet="tplSllAcciones; context: { $implicit: item }"></ng-container>
+          </div>
+        </div>
+      </div>
+      <div class="sll-empty sll-tarjetas-vacio" *ngIf="!saleslist || saleslist.length === 0">
+        <mat-icon>inbox</mat-icon>
+        <span>No hay registros que mostrar</span>
+      </div>
+    </div>
+
     <div class="sll-pagination">
       <app-pagination *ngIf="saleslist" [IPagination]="pagination"
         (OPagination)="changePagination($event)">
@@ -430,5 +422,43 @@
   </div>
 
 </div>
+
+<!-- Acciones del renglón: las mismas en la tabla y en las tarjetas -->
+<ng-template #tplSllAcciones let-item>
+
+    <mat-icon class="sll-action-icon sll-action-icon--view"
+      matTooltip="Consultar"
+      (click)="fn_ShowSale( item.idSale )">
+      remove_red_eye
+    </mat-icon>
+
+    <mat-icon *ngIf="item.pendingAmount < 1 && item.abonado > 0"
+      class="sll-action-icon sll-action-icon--paid"
+      matTooltip="Pagado">
+      check_circle
+    </mat-icon>
+
+    <mat-icon *ngIf="item.active && ( item.idSaleType == 5 ? fn_puedeEliminarOCancelarTaller() : hasPermissionAction('ventas_Cancelar') )"
+      class="sll-action-icon sll-action-icon--delete"
+      matTooltip="Cancelar"
+      (click)="fn_disabledSale( item )">
+      delete_outline
+    </mat-icon>
+
+    <mat-icon *ngIf="item.idSaleType == 5"
+      class="sll-action-icon sll-action-icon--edit"
+      matTooltip="Editar sobre de taller"
+      (click)="fn_ShowEditTaller( item.idSale )">
+      edit
+    </mat-icon>
+
+    <mat-icon *ngIf="item.idSaleType == 3 && item.active && !item.fechaEntrega && hasPermissionAction('ventas_EntregarApartado')"
+      class="sll-action-icon sll-action-icon--edit"
+      matTooltip="Entregar apartado"
+      (click)="fn_entregarApartado( item )">
+      local_shipping
+    </mat-icon>
+
+</ng-template>
 
 <app-spinner [hidden]="!bShowSpinner"></app-spinner>

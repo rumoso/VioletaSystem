@@ -2,35 +2,24 @@ const { response } = require('express');
 const bcryptjs = require('bcryptjs');
 
 const { dbConnection } = require('../database/config');
+const { fn_responderCombo } = require('../helpers/busquedaCombo');
 
 
 const cbxGetGroupsCombo = async(req, res = response) => {
 
-  const {
-    search = ''
-  } = req.body;
-
-  //console.log(req.body)
-  var OSQL = await dbConnection.query(`call cbxGetGroupsCombo( '${search}' )`)
-
-  if(OSQL.length == 0){
-
-        res.json({
-            status:3,
-            message:"No se encontró información.",
-            data: null
-        });
-
-    }
-    else{
-
-        res.json({
-            status:0,
-            message:"Ejecutado correctamente.",
-            data: OSQL
-        });
-
-    }
+    // Combo estándar (helpers/busquedaCombo.js, analisis/046): búsqueda
+    // simple (catálogo de una frase), paginada y con total. Antes
+    // llamaba al SP cbxGetGroupsCombo pegando la búsqueda en el SQL; mismo filtro
+    // y orden. Sin start/limit, el mismo tope de antes (5).
+    return fn_responderCombo( req, res, {
+        sSelect: `G.idGroup, G.name`,
+        sFrom: '`groups` AS G',
+        sWhere: `G.active = 1`,
+        sTexto: `CONCAT_WS( ' ', G.name, G.description )`,
+        sDesempate: `G.idGroup DESC`,
+        bPorPalabras: false,
+        iDefault: 5
+    }, { iStatusVacio: 3, iStatusError: 2 });
 
 };
 

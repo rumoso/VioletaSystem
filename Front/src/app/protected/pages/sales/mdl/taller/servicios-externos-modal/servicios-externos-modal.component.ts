@@ -10,7 +10,7 @@ import { ServicioExternoFormModalComponent } from '../servicio-externo-form-moda
 @Component({
   selector: 'app-servicios-externos-modal',
   templateUrl: './servicios-externos-modal.component.html',
-  styleUrls: ['./servicios-externos-modal.component.scss']
+  styleUrls: ['../../../../estilos/vio-lista.css', '../../../../estilos/vio-modal.css', './servicios-externos-modal.component.scss']
 })
 export class ServiciosExternosModalComponent implements OnInit {
 

@@ -1,0 +1,503 @@
+/* ══════════════════════════════════════════════════
+   VL — Diseño de pantallas de lista/reporte (compartido)
+   Mismo lenguaje que sale-list / taller-list / personal:
+   página a pantalla completa con tarjetas, inputs slim de 36px,
+   tabla propia y vista alterna de tarjetas.
+   Paleta Indigo #1a237e / #283593 / #3949ab
+
+   Uso: agregar '../../estilos/vio-lista.css' (ruta relativa) a los
+   styleUrls del componente, junto a su CSS propio.
+══════════════════════════════════════════════════ */
+
+/* ── Página ── */
+.vl-page {
+  padding: 20px 24px 40px;
+  background: #f0f2f7;
+  min-height: 100%;
+}
+
+.vl-card {
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.07);
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+/* Título de sección dentro de una tarjeta */
+.vl-card-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 24px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #283593;
+  border-bottom: 1px solid #f2f2f2;
+}
+.vl-card-titulo mat-icon { font-size: 18px; width: 18px; height: 18px; }
+.vl-card-cuerpo { padding: 16px 24px; }
+
+/* ══ FILTROS ══ */
+.vl-filtros { padding: 0 0 16px; }
+
+.vl-filtros-row {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  padding: 16px 24px 0;
+}
+
+.vl-field { flex: 1; min-width: 160px; }
+.vl-field--sm   { flex: 0.6; min-width: 120px; }
+.vl-field--lg   { flex: 1.6; min-width: 240px; }
+.vl-field--auto { flex: 0 0 auto; min-width: 0; }
+
+.vl-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #283593;
+  margin-bottom: 3px;
+  line-height: 1.2;
+  padding-left: 2px;
+}
+
+/* Wrapper del input + iconos */
+.vl-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  background: #fff;
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.vl-wrap:focus-within {
+  border-color: #283593;
+  box-shadow: 0 0 0 2px rgba(40, 53, 147, 0.15);
+}
+.vl-wrap--disabled { background: #f5f5f5; }
+
+/* Input / select nativo slim (dentro de .vl-wrap) */
+.vl-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  background: transparent;
+  border: none;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: #2c2c2c;
+  outline: none;
+  box-sizing: border-box;
+}
+.vl-input::placeholder { color: #9e9e9e; font-weight: 400; }
+.vl-input:disabled { color: #757575; cursor: not-allowed; }
+select.vl-input { cursor: pointer; padding-right: 6px; }
+.vl-input--prefix { padding-left: 4px; }
+.vl-input--right { text-align: right; }
+
+/* Fecha sin valor: el dd/mm/aaaa nativo se atenúa como placeholder */
+.vl-date-vacia,
+.vl-date-vacia::-webkit-datetime-edit {
+  color: #9e9e9e;
+  font-weight: 400;
+}
+
+.vl-prefix-icon {
+  font-size: 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  line-height: 16px !important;
+  color: #9e9e9e !important;
+  margin: 0 4px 0 10px;
+  flex-shrink: 0;
+}
+
+.vl-clear {
+  font-size: 16px !important;
+  width: 16px !important;
+  height: 16px !important;
+  line-height: 16px !important;
+  color: #9e9e9e !important;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 50%;
+  margin-right: 6px;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.vl-clear:hover { color: #283593; background: rgba(40, 53, 147, 0.08); }
+
+/* Checks en línea con la altura del input */
+.vl-checks {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  min-height: 36px;
+}
+.vl-checks .mat-mdc-checkbox { font-size: 13px; color: #555; }
+
+/* Barra de botones */
+.vl-botones {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  border-top: 1px solid #f0f0f0;
+  padding: 14px 24px 0;
+  margin-top: 14px;
+}
+.vl-botones--sin-borde { border-top: none; margin-top: 0; }
+.vl-botones--solo { padding: 14px 24px; margin-top: 0; border-top: none; }
+
+.vl-spacer { flex: 1; }
+
+.vl-divider-v {
+  width: 1px;
+  height: 26px;
+  background: #e0e0e0;
+  margin: 0 2px;
+}
+
+.vl-count-badge {
+  background: #e8eaf6;
+  border: 1px solid #c5cae9;
+  color: #283593;
+  border-radius: 20px;
+  padding: 3px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.vl-btn-primary {
+  background: #283593 !important;
+  color: #fff !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+}
+.vl-btn-primary[disabled] { opacity: 0.55; }
+
+.vl-btn-secondary {
+  border-color: #dadada !important;
+  color: #555 !important;
+  border-radius: 8px !important;
+}
+
+.vl-btn-warn {
+  border-color: #ef6c00 !important;
+  color: #ef6c00 !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+}
+
+.vl-btn-danger {
+  border-color: #c62828 !important;
+  color: #c62828 !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+}
+
+.vl-btn-primary mat-icon,
+.vl-btn-secondary mat-icon,
+.vl-btn-warn mat-icon,
+.vl-btn-danger mat-icon { font-size: 18px !important; margin-right: 4px; vertical-align: middle; }
+
+/* ══ CAMBIO LISTA / TARJETAS ══ */
+.vl-vista {
+  display: inline-flex;
+  height: 34px;
+  border: 1px solid #c5cae9;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.vl-vista-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  border: none;
+  background: #fff;
+  color: #7986cb;
+  cursor: pointer;
+}
+.vl-vista-btn + .vl-vista-btn { border-left: 1px solid #c5cae9; }
+.vl-vista-btn mat-icon { font-size: 20px; width: 20px; height: 20px; }
+.vl-vista-btn--activa { background: #e8eaf6; color: #283593; }
+
+/* Contenedor con las dos vistas: la tabla se ve por defecto y las
+   tarjetas cuando el contenedor trae .vl-con-tarjetas (o en pantalla
+   angosta, siempre). */
+.vl-vista-tarjetas { display: none; }
+.vl-con-tarjetas .vl-vista-lista { display: none; }
+.vl-con-tarjetas .vl-vista-tarjetas { display: grid; }
+
+/* ══ TABLA ══ */
+.vl-table-wrapper { overflow-x: auto; padding: 4px 0 0; }
+
+.vl-table { width: 100%; border-collapse: collapse; }
+
+.vl-table th {
+  padding: 13px 16px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: #8e97a4;
+  background: #fafbfc;
+  border-bottom: 2px solid #ececec;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.vl-table tbody tr { transition: background 0.12s; }
+.vl-table tbody tr:hover { background: #f5f7ff; }
+
+.vl-table td {
+  padding: 11px 16px;
+  border-bottom: 1px solid #f2f2f2;
+  font-size: 14px;
+  color: #333;
+  vertical-align: middle;
+}
+
+.vl-table tfoot td {
+  padding: 11px 16px;
+  font-weight: 700;
+  color: #1a237e;
+  background: #fafbfc;
+  border-top: 2px solid #ececec;
+}
+
+.vl-table .vl-center, .vl-center { text-align: center; }
+.vl-table .vl-right,  .vl-right  { text-align: right; }
+.vl-table .vl-left,   .vl-left   { text-align: left; }
+
+.vl-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vl-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #37474f;
+  white-space: nowrap;
+}
+.vl-folio { font-weight: 700; color: #1a237e; white-space: nowrap; }
+.vl-sub   { display: block; font-size: 12px; color: #9e9e9e; }
+.vl-nowrap { white-space: nowrap; }
+.vl-danger { color: #c62828; }
+.vl-ok     { color: #2e7d32; }
+
+.vl-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.vl-code mat-icon { font-size: 18px; width: 18px; height: 18px; color: #9e9e9e; }
+
+/* Iconos de acción */
+.vl-acciones {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+}
+.vl-accion {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  line-height: 20px;
+  cursor: pointer;
+  margin: 0 2px;
+  vertical-align: middle;
+  transition: opacity 0.2s;
+}
+.vl-accion:hover { opacity: 0.75; }
+.vl-accion--ver    { color: #1565c0; }
+.vl-accion--editar { color: #2e7d32; }
+.vl-accion--borrar { color: #c62828; }
+.vl-accion--warn   { color: #ef6c00; }
+
+/* Chips */
+.vl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #eeeeee;
+  color: #616161;
+}
+.vl-chip mat-icon { font-size: 15px; width: 15px; height: 15px; }
+.vl-chip--ok      { background: #e8f5e9; color: #2e7d32; }
+.vl-chip--pend    { background: #e3f2fd; color: #1565c0; }
+.vl-chip--warn    { background: #fff3e0; color: #ef6c00; }
+.vl-chip--danger  { background: #ffebee; color: #c62828; }
+.vl-chip--neutro  { background: #ede7f6; color: #4527a0; }
+
+/* Estado vacío */
+.vl-empty {
+  padding: 56px 20px;
+  text-align: center;
+  color: #c4ccd6;
+}
+.vl-empty mat-icon {
+  font-size: 48px !important;
+  width: 48px;
+  height: 48px;
+  display: block;
+  margin: 0 auto 10px;
+}
+.vl-empty span { display: block; font-size: 14px; }
+
+/* Paginación */
+.vl-pagination {
+  padding: 10px 20px;
+  border-top: 1px solid #f2f2f2;
+}
+
+/* ══ TARJETAS (vista alterna de la lista) ══ */
+.vl-vista-tarjetas,
+.vl-tarjetas {
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  gap: 14px;
+  padding: 16px 20px 20px;
+}
+.vl-tarjetas { display: grid; }
+
+.vl-tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px 10px;
+  background: #fff;
+  border: 1px solid #ececec;
+  border-top: 4px solid #3949ab;
+  border-radius: 12px;
+  min-width: 0;
+}
+.vl-tarjeta--ok     { border-top-color: #2e7d32; }
+.vl-tarjeta--warn   { border-top-color: #ef6c00; }
+.vl-tarjeta--danger { border-top-color: #c62828; }
+.vl-tarjeta--gris   { border-top-color: #bdbdbd; }
+
+.vl-tarjeta-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vl-tarjeta-titulo {
+  font-size: 14px;
+  font-weight: 600;
+  color: #212121;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Renglones etiqueta: valor */
+.vl-tarjeta-datos {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  row-gap: 3px;
+  font-size: 13px;
+}
+.vl-tarjeta-datos dt {
+  font-weight: 500;
+  color: #8e97a4;
+  white-space: nowrap;
+}
+.vl-tarjeta-datos dd {
+  margin: 0;
+  color: #333;
+  text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vl-tarjeta-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px dashed #ececec;
+}
+.vl-tarjeta-meta { font-size: 11px; color: #9e9e9e; }
+
+/* ══ RESUMEN (tarjetas de totales) ══ */
+.vl-resumen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.vl-resumen .vl-card { margin-bottom: 0; }
+.vl-kpi {
+  padding: 14px 18px;
+  border-left: 4px solid #3949ab;
+}
+.vl-kpi--ok     { border-left-color: #2e7d32; }
+.vl-kpi--danger { border-left-color: #c62828; }
+.vl-kpi--warn   { border-left-color: #ef6c00; }
+.vl-kpi-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #8e97a4;
+}
+.vl-kpi-valor {
+  margin-top: 6px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1a237e;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.vl-kpi--ok .vl-kpi-valor     { color: #2e7d32; }
+.vl-kpi--danger .vl-kpi-valor { color: #c62828; }
+.vl-kpi--warn .vl-kpi-valor   { color: #ef6c00; }
+
+/* ══ RESPONSIVO ══ */
+@media (max-width: 767.98px) {
+  .vl-page { padding: 12px 10px 30px; }
+  .vl-filtros-row { padding: 12px 14px 0; }
+  .vl-botones { padding: 12px 14px 0; }
+  .vl-field, .vl-field--sm, .vl-field--lg { flex: 1 1 100%; min-width: 0; }
+
+  /* En pantalla angosta la lista siempre va como tarjetas */
+  .vl-vista { display: none; }
+  .vl-vista-lista { display: none; }
+  .vl-vista-tarjetas { display: grid; grid-template-columns: 1fr; padding: 12px; }
+}
+
+/* Aviso "Sin caja / Sin impresora": se eligen en Mi cuenta; el aviso
+   solo aparece cuando falta algo y abre esa tarjeta. */
+.vio-aviso-caja {
+  color: #8d6e00 !important;
+  border-color: #ffe082 !important;
+  background: #fff8e1 !important;
+}
+.vio-aviso-caja mat-icon {
+  color: #f9a825;
+}
