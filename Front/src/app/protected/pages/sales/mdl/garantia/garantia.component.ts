@@ -1,6 +1,7 @@
-import { Component, Inject } from '@angular/core';
+import { Component, Inject, OnDestroy } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { Subject, debounceTime } from 'rxjs';
+import { Subject, Subscription, debounceTime } from 'rxjs';
+import { BusquedaListado } from 'src/app/protected/utils/busqueda-listado';
 import { ResponseGet } from 'src/app/protected/interfaces/global.interfaces';
 import { SalesService } from 'src/app/protected/services/sales.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
@@ -20,7 +21,7 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
   templateUrl: './garantia.component.html',
   styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './garantia.component.css']
 })
-export class GarantiaComponent {
+export class GarantiaComponent implements OnDestroy {
 
   bShowSpinner: boolean = false;
   bGuardando: boolean = false;
@@ -55,10 +56,16 @@ export class GarantiaComponent {
       this.fn_buscar();
     }
 
-    this.timeBusqueda
+    this.subBusqueda = this.timeBusqueda
       .pipe( debounceTime(400) )
       .subscribe(() => this.fn_buscar());
 
+  }
+
+  private subBusqueda?: Subscription;
+
+  ngOnDestroy(): void {
+    this.subBusqueda?.unsubscribe();
   }
 
   get bPuedeGuardar(): boolean {
@@ -67,17 +74,25 @@ export class GarantiaComponent {
         && !this.bGuardando;
   }
 
+  // Búsqueda: solo si el texto cambió, sin pantalla de carga y
+  // descartando respuestas viejas (analisis/047).
+  private oBusqueda = new BusquedaListado();
+
   ev_fn_busqueda_keyup(): void {
-    this.timeBusqueda.next( this.sBusqueda );
+    if( this.oBusqueda.fn_cambio( this.sBusqueda ) ){
+      this.timeBusqueda.next( this.sBusqueda );
+    }
   }
 
   fn_buscar(): void {
 
-    this.bShowSpinner = true;
+    const iPet = this.oBusqueda.fn_nueva();
+    this.bShowSpinner = this.oBusqueda.fn_bSpinner();
 
     this.salesServ.CGetTalleresParaGarantia( this.sBusqueda, 0, 15 )
     .subscribe({
       next: ( resp: ResponseGet ) => {
+        if( !this.oBusqueda.fn_vigente( iPet ) ) return;
         this.bShowSpinner = false;
         this.bBuscado = true;
         if( resp.status === 0 ){
@@ -89,6 +104,7 @@ export class GarantiaComponent {
         }
       },
       error: () => {
+        if( !this.oBusqueda.fn_vigente( iPet ) ) return;
         this.bShowSpinner = false;
         this.bBuscado = true;
         this.servicesGServ.showSnakbar('Problemas con el servicio');

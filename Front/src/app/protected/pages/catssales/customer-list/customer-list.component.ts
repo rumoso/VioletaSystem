@@ -105,11 +105,11 @@ export class CustomerListComponent implements OnInit, OnDestroy {
       id: id
     }
 
-    this.servicesGServ.showModalWithParams( CustomerComponent, OParamsIN, '760px')
-    .afterClosed().subscribe({
+    const oRefMdl = this.servicesGServ.showModalWithParams( CustomerComponent, OParamsIN, '760px');
+    oRefMdl.afterClosed().subscribe({
       next: ( resp: any ) =>{
 
-        this.fn_getCustomersListWithPage();
+        if( ( oRefMdl.componentInstance as any )?.bGuardado ){ this.fn_getCustomersListWithPage(); } // solo si guardó (analisis/047)
         
       }
     });
@@ -217,11 +217,11 @@ export class CustomerListComponent implements OnInit, OnDestroy {
       idCustomer: idCustomer
     }
   
-    this.servicesGServ.showModalWithParams( ElectronicMoneyMDLComponent, paramsMDL, '1500px')
-    .afterClosed().subscribe({
+    const oRefMdl = this.servicesGServ.showModalWithParams( ElectronicMoneyMDLComponent, paramsMDL, '1500px');
+    oRefMdl.afterClosed().subscribe({
       next: ( resp ) =>{
   
-        this.fn_getCustomersListWithPage();
+        if( ( oRefMdl.componentInstance as any )?.bGuardado ){ this.fn_getCustomersListWithPage(); } // solo si guardó (analisis/047)
         
       }
     });

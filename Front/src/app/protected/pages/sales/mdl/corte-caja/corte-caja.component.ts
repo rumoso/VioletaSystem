@@ -10,6 +10,7 @@ import { SalesService } from 'src/app/protected/services/sales.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 
 import { DatePipe } from '@angular/common';
+import { CajaImpresoraService } from 'src/app/protected/services/caja-impresora.service';
 
 @Component({
   selector: 'app-corte-caja',
@@ -74,6 +75,7 @@ export class CorteCajaComponent {
   //////////////////////////////////////////////////////////////////////////////////////////////////
 
   constructor(
+    private cajaImpServ: CajaImpresoraService,
   private dialogRef: MatDialogRef<CorteCajaComponent>
   ,@Inject(MAT_DIALOG_DATA) public ODataP: any
 
@@ -206,35 +208,14 @@ export class CorteCajaComponent {
   }
 
   fn_getSelectPrintByIdUser( idUser: number ) {
-
-    this.printersServ.CGetSelectPrinterByIdUser( idUser )
-    .subscribe({
-
-      next: ( resp: ResponseGet ) => {
-
-        if( resp.status == 0 ){
-
-          this.selectPrinter.idSucursal = resp.data.idSucursal;
-          this.selectPrinter.idPrinter = resp.data.idPrinter;
-          this.selectPrinter.printerName = resp.data.printerName;
-
-        }
-        else{
-
-          this.selectPrinter.idSucursal = 0;
-          this.selectPrinter.idPrinter = 0;
-          this.selectPrinter.printerName = '';
-
-        }
-
-        console.log( resp );
-      },
-      error: (ex: HttpErrorResponse) => {
-        this.servicesGServ.showSnakbar( ex.error.data );
-      }
-
-    })
-
+    // La impresora del usuario sale de CajaImpresoraService, que la pide
+    // una vez por sesión (analisis/047). Con caja abierta y sin impresora
+    // elegida, queda la de la caja (misma regla que Ventas y Taller).
+    this.cajaImpServ.fn_cargar( idUser ).then( () => {
+      this.selectPrinter.idSucursal = this.cajaImpServ.selectPrinter.idSucursal;
+      this.selectPrinter.idPrinter = this.cajaImpServ.selectPrinter.idPrinter;
+      this.selectPrinter.printerName = this.cajaImpServ.selectPrinter.printerName;
+    });
   }
 
   // fn_InsertCorteCajaDetail( idCorteCaja: number ){

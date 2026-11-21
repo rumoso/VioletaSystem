@@ -22,6 +22,10 @@ import { FaceVerificationComponent } from '../face-verification/face-verificatio
 })
 export class FaceIdManagerComponent implements OnInit {
 
+  // true si el modal guardó algo; el listado que lo abrió solo recarga
+  // en ese caso (analisis/047).
+  bGuardado: boolean = false;
+
   tipoPersona: string = '';
   idPersona: number = 0;
   nombrePersona: string = '';
@@ -101,6 +105,7 @@ export class FaceIdManagerComponent implements OnInit {
     this.faceReferenceServ.CSaveFaceConsentimiento( this.tipoPersona, this.idPersona, bAutorizado )
     .subscribe({
       next: (resp: any) => {
+        this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
         this.bGuardandoConsentimiento = false;
         this.servicesGServ.showSnakbar( resp.message );
         if ( resp.status === 0 ) {
@@ -143,6 +148,7 @@ export class FaceIdManagerComponent implements OnInit {
       next: ( resp: any ) => {
         if ( resp?.ok ) {
           this.bTieneFaceId = true;
+          this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
         }
       }
     });
@@ -164,6 +170,7 @@ export class FaceIdManagerComponent implements OnInit {
           this.faceReferenceServ.CDeleteFaceReference( this.tipoPersona, this.idPersona )
           .subscribe({
             next: (resp2: any) => {
+              this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
               this.servicesGServ.showSnakbar( resp2.message );
               this.bCargando = false;
               if ( resp2.status === 0 ) {

@@ -1,6 +1,7 @@
 import { Component, Input, AfterViewInit, ViewChild, ElementRef, SimpleChanges } from '@angular/core';
-import { ChartConfiguration, ChartType } from 'chart.js';
-import Chart from 'chart.js/auto';
+// Solo tipos de chart.js: la librería (~200 KB) se carga con import() dinámico en
+// createChart, para que no viaje en el bundle principal; solo la usa Información financiera.
+import type { Chart, ChartConfiguration, ChartType } from 'chart.js';
 
 // Registrar todos los controladores necesarios
 
@@ -25,9 +26,20 @@ export class PieChartComponent implements AfterViewInit {
     }
   }
 
-  createChart(): void {
+  // Async porque chart.js se descarga bajo demanda. Si chartData cambia mientras carga,
+  // ngOnChanges no actualiza (aún no hay this.chart), pero aquí se leen los datos ya
+  // vigentes después del await, así que la gráfica nace con los más recientes.
+  async createChart(): Promise<void> {
     if (!this.pieChartRef) {
       console.error('El elemento canvas no está disponible');
+      return;
+    }
+
+    let ChartLib: typeof Chart;
+    try {
+      ChartLib = (await import('chart.js/auto')).default;
+    } catch (error) {
+      console.error('No se pudo cargar chart.js', error);
       return;
     }
 
@@ -60,7 +72,7 @@ export class PieChartComponent implements AfterViewInit {
     // Crear el gráfico
     const ctx = this.pieChartRef.nativeElement.getContext('2d'); // Obtener el contexto 2D
     if (ctx) {
-      this.chart = new Chart(ctx, config);
+      this.chart = new ChartLib(ctx, config);
     } else {
       console.error('No se pudo obtener el contexto del canvas');
     }

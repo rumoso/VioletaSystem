@@ -66,7 +66,7 @@ const _SQL_UTILIDAD_MOSTRADOR = `
     FROM sales AS S
     WHERE ${ _SQL_VENTA_VALIDA }
       AND S.idSaleType NOT IN (${ _TIPOS_TALLER.join(', ') })
-      AND DATE(S.createDate) BETWEEN :desde AND :hasta`;
+      AND S.createDate >= CAST(:desde AS DATE) AND S.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY`;
 
 const _SQL_UTILIDAD_TALLER = `
     SELECT
@@ -76,7 +76,7 @@ const _SQL_UTILIDAD_TALLER = `
     FROM taller AS T
     INNER JOIN sales AS S ON S.idSale = T.idSale
     WHERE ${ _SQL_VENTA_VALIDA }
-      AND DATE(S.createDate) BETWEEN :desde AND :hasta`;
+      AND S.createDate >= CAST(:desde AS DATE) AND S.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY`;
 
 // Los talleres VIEJOS (los de antes del módulo, sin renglón en `taller`,
 // analisis/025) no tienen folio del que sacar el precio ni utilidad
@@ -90,7 +90,7 @@ const _SQL_VENDIDO_TALLER_VIEJO = `
     LEFT JOIN products AS PP ON PP.idProduct = D.idProduct
     WHERE ${ _SQL_VENTA_VALIDA }
       AND S.idSaleType IN (${ _TIPOS_TALLER.join(', ') })
-      AND DATE(S.createDate) BETWEEN :desde AND :hasta
+      AND S.createDate >= CAST(:desde AS DATE) AND S.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY
       AND NOT EXISTS ( SELECT 1 FROM taller AS TT WHERE TT.idSale = S.idSale )`;
 
 // Por vendedor, para la tabla del día.
@@ -101,7 +101,7 @@ const _SQL_UTILIDAD_MOSTRADOR_POR_VENDEDOR = `
         ROUND( IFNULL( SUM( S.comisionMonto ), 0), 2) AS comisiones
     FROM sales AS S
     WHERE ${ _SQL_VENTA_VALIDA }
-      AND DATE(S.createDate) BETWEEN :desde AND :hasta
+      AND S.createDate >= CAST(:desde AS DATE) AND S.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY
     GROUP BY S.idSeller_idUser`;
 
 const fn_sqlVentaFrom = (sFiltro = '') => `
@@ -109,7 +109,7 @@ const fn_sqlVentaFrom = (sFiltro = '') => `
     INNER JOIN salesdetail AS D ON D.idSale = S.idSale AND D.active = 1
     LEFT JOIN products AS PP ON PP.idProduct = D.idProduct
     WHERE ${ _SQL_VENTA_VALIDA }
-      AND DATE(S.createDate) BETWEEN :desde AND :hasta
+      AND S.createDate >= CAST(:desde AS DATE) AND S.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY
       ${ sFiltro }`;
 
 // ── COBRADO ──
@@ -120,7 +120,7 @@ const fn_sqlCobradoFrom = () => `
     INNER JOIN sales AS S ON S.idSale = P.idRelation AND S.active = 1
     WHERE P.active = 1
       AND P.relationType = 'V'
-      AND DATE(P.createDate) BETWEEN :desde AND :hasta`;
+      AND P.createDate >= CAST(:desde AS DATE) AND P.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY`;
 
 // Partición del cobrado: lo que vino de ventas del mismo día y lo que vino
 // de abonos a notas anteriores. Sobre payments (P) cruzado con sales (S).
@@ -147,14 +147,14 @@ const _SQL_CARTERA_BASE = `
     LEFT JOIN (
         SELECT idRelation, SUM(pago) AS pago
         FROM payments
-        WHERE active = 1 AND relationType = 'V' AND DATE(createDate) <= :corte
+        WHERE active = 1 AND relationType = 'V' AND createDate < CAST(:corte AS DATE) + INTERVAL 1 DAY
         GROUP BY idRelation
     ) AS P
         ON P.idRelation = S.idSale
     WHERE S.active = 1
       AND S.idSaleType IN (1, 3)
-      AND ( S.fechaEntrega IS NULL OR DATE(S.fechaEntrega) > :corte )
-      AND DATE(S.createDate) <= :corte
+      AND ( S.fechaEntrega IS NULL OR S.fechaEntrega >= CAST(:corte AS DATE) + INTERVAL 1 DAY )
+      AND S.createDate < CAST(:corte AS DATE) + INTERVAL 1 DAY
 `;
 
 // Sobre el resultado de _SQL_CARTERA_BASE (alias T).

@@ -61,36 +61,72 @@ const {
 // borrando el renglón; sin ese segundo filtro un permiso revocado se
 // seguiría concediendo. (Detectado al probar el panel de Sarita: al
 // revocar `dashboard_VerCostos` el servidor seguía mandando los costos.)
+// Permisos del panel (analisis/047). Antes eran dos consultas seguidas
+// (por puesto y por usuario) en cada bloque, y el panel pide 7 bloques por
+// minuto. Ahora es una sola consulta y la respuesta se recuerda 30 s por
+// usuario y acción: un cambio de permisos se ve a más tardar en 30 s.
+const _PERMISO_TTL_MS = 30 * 1000;
+const _mapPermisos = new Map();
+
 const _fn_tienePermiso = async(idUser, actionName) => {
 
-    const porRol = await dbConnection.query(
-        `SELECT AC.idAction
-         FROM actions AS A
-         INNER JOIN actionsconf AS AC ON A.idAction = AC.idAction
-         INNER JOIN rolesconfig AS RC ON AC.idRelation = RC.idRol
-         WHERE AC.relationType = 'R' AND AC.active = 1
-           AND RC.idUser = :idUser AND A.name = :actionName AND A.active = 1
-         LIMIT 1`,
-        { replacements: { idUser, actionName }, type: dbConnection.QueryTypes.SELECT }
-    );
-
-    if (porRol.length > 0) {
-        return true;
+    const sClave = `${ idUser }|${ actionName }`;
+    const oGuardado = _mapPermisos.get(sClave);
+    if (oGuardado && oGuardado.vence > Date.now()) {
+        return oGuardado.bTiene;
     }
 
-    const porUsuario = await dbConnection.query(
-        `SELECT AC.idAction
+    const filas = await dbConnection.query(
+        `SELECT 1 AS ok
          FROM actions AS A
          INNER JOIN actionsconf AS AC ON A.idAction = AC.idAction
-         WHERE AC.relationType = 'U' AND AC.active = 1
-           AND AC.idRelation = :idUser AND A.name = :actionName AND A.active = 1
+         WHERE A.name = :actionName AND A.active = 1 AND AC.active = 1
+           AND (
+                ( AC.relationType = 'U' AND AC.idRelation = :idUser )
+             OR ( AC.relationType = 'R' AND EXISTS (
+                    SELECT 1 FROM rolesconfig AS RC
+                    WHERE RC.idRol = AC.idRelation AND RC.idUser = :idUser ) )
+           )
          LIMIT 1`,
         { replacements: { idUser, actionName }, type: dbConnection.QueryTypes.SELECT }
     );
 
-    return porUsuario.length > 0;
+    const bTiene = filas.length > 0;
+    _mapPermisos.set(sClave, { bTiene, vence: Date.now() + _PERMISO_TTL_MS });
+    return bTiene;
 
 };
+
+// Bloques históricos en memoria (analisis/047): cartera, su top e
+// inventario recorren toda la historia y el panel los pide cada minuto.
+// Se guardan 10 min por llave (bloque + fecha + lo que cambie el
+// resultado). La respuesta trae calculadoEn; con forzar = 1 (botón de
+// refrescar) se recalculan. Las ventas del día, el mes, por vendedor y la
+// operación NO pasan por aquí: siempre están al momento.
+const _CACHE_TTL_MS = 10 * 60 * 1000;
+const _mapCache = new Map();
+
+const _fn_cache = async(sClave, bForzar, fnCalcular) => {
+
+    const oGuardado = _mapCache.get(sClave);
+    if (!bForzar && oGuardado && oGuardado.vence > Date.now()) {
+        return oGuardado.oData;
+    }
+
+    const oData = await fnCalcular();
+    oData.calculadoEn = new Date().toISOString();
+    _mapCache.set(sClave, { oData, vence: Date.now() + _CACHE_TTL_MS });
+
+    // Limpieza: que el mapa no crezca con fechas viejas.
+    if (_mapCache.size > 200) {
+        const iAhora = Date.now();
+        for (const [ k, v ] of _mapCache) { if (v.vence <= iAhora) _mapCache.delete(k); }
+    }
+
+    return oData;
+};
+
+const _fn_bForzar = (v) => v === true || v === 'true' || v == 1;
 
 // Guarda común de todos los endpoints. Devuelve null si puede seguir,
 // o la respuesta a mandar si no.
@@ -226,7 +262,7 @@ const _fn_variacion = (actual, anterior) => {
 
 const getCartera = async(req, res = response) => {
 
-    const { idUserLogON, fecha = '' } = req.body;
+    const { idUserLogON, fecha = '', forzar = 0 } = req.body;
 
     try {
 
@@ -236,6 +272,8 @@ const getCartera = async(req, res = response) => {
         }
 
         const oFechas = _fn_fechas(fecha);
+
+        const oResp = await _fn_cache(`cartera|${ oFechas.dia }`, _fn_bForzar(forzar), async () => {
 
         const filas = await dbConnection.query(
             `SELECT
@@ -287,6 +325,9 @@ const getCartera = async(req, res = response) => {
 
         oResp.bSinDatos = oResp.total.notas === 0;
 
+        return oResp;
+        });
+
         res.json({ status: 0, message: "Ejecutado correctamente.", data: oResp });
 
     } catch (error) {
@@ -304,7 +345,7 @@ const getCartera = async(req, res = response) => {
 // accionar no sirve, así que va con teléfono e idSale para navegar.
 const getCarteraTop = async(req, res = response) => {
 
-    const { idUserLogON, fecha = '', iTop = 10 } = req.body;
+    const { idUserLogON, fecha = '', iTop = 10, forzar = 0 } = req.body;
 
     try {
 
@@ -314,6 +355,10 @@ const getCarteraTop = async(req, res = response) => {
         }
 
         const oFechas = _fn_fechas(fecha);
+
+        const iTopNum = Number(iTop) || 10;
+
+        const oData = await _fn_cache(`carteraTop|${ oFechas.dia }|${ iTopNum }`, _fn_bForzar(forzar), async () => {
 
         const filas = await dbConnection.query(
             `SELECT
@@ -331,7 +376,7 @@ const getCarteraTop = async(req, res = response) => {
              ORDER BY T.saldo DESC
              LIMIT :iTop`,
             {
-                replacements: { corte: oFechas.dia, iTop: Number(iTop) || 10 },
+                replacements: { corte: oFechas.dia, iTop: iTopNum },
                 type: dbConnection.QueryTypes.SELECT
             }
         );
@@ -346,10 +391,13 @@ const getCarteraTop = async(req, res = response) => {
             fechaVenta: f.createDate
         }));
 
+        return { rows, bSinDatos: rows.length === 0 };
+        });
+
         res.json({
             status: 0,
             message: "Ejecutado correctamente.",
-            data: { rows, bSinDatos: rows.length === 0 }
+            data: oData
         });
 
     } catch (error) {
@@ -369,7 +417,7 @@ const getCarteraTop = async(req, res = response) => {
 
 const getInventario = async(req, res = response) => {
 
-    const { idUserLogON, fecha = '' } = req.body;
+    const { idUserLogON, fecha = '', forzar = 0 } = req.body;
 
     try {
 
@@ -391,6 +439,8 @@ const getInventario = async(req, res = response) => {
         }
 
         const oFechas = _fn_fechas(fecha);
+
+        const oResp = await _fn_cache(`inventario|${ oFechas.dia }`, _fn_bForzar(forzar), async () => {
 
         // Una sola pasada sobre products: totales, las tres cubetas de
         // no-rotación y los que están por debajo de su piso.
@@ -440,6 +490,9 @@ const getInventario = async(req, res = response) => {
             bajoPiso: Number(f.bajoPiso) || 0,
             bSinDatos: (Number(f.piezas) || 0) === 0
         };
+
+        return oResp;
+        });
 
         res.json({ status: 0, message: "Ejecutado correctamente.", data: oResp });
 
@@ -560,7 +613,7 @@ const getResumenDia = async(req, res = response) => {
                 `SELECT F.name AS formaPagoDesc, SUM(P.pago) AS monto, COUNT(*) AS movimientos
                  FROM payments AS P
                  LEFT JOIN forma_pago AS F ON F.idFormaPago = P.idFormaPago
-                 WHERE P.active = 1 AND DATE(P.createDate) = :dia
+                 WHERE P.active = 1 AND P.createDate >= CAST(:dia AS DATE) AND P.createDate < CAST(:dia AS DATE) + INTERVAL 1 DAY
                  GROUP BY F.name
                  ORDER BY monto DESC`,
                 { replacements: { dia: oFechas.dia }, type: dbConnection.QueryTypes.SELECT }
@@ -574,7 +627,7 @@ const getResumenDia = async(req, res = response) => {
                  WHERE CJ.active = 1
                    AND NOT EXISTS (
                        SELECT 1 FROM corte_caja AS CC
-                       WHERE CC.idCaja = CJ.idCaja AND CC.active = 1 AND DATE(CC.createDate) = :dia
+                       WHERE CC.idCaja = CJ.idCaja AND CC.active = 1 AND CC.createDate >= CAST(:dia AS DATE) AND CC.createDate < CAST(:dia AS DATE) + INTERVAL 1 DAY
                    )`,
                 { replacements: { dia: oFechas.dia }, type: dbConnection.QueryTypes.SELECT }
             )
@@ -1258,13 +1311,13 @@ const getVentasConjunto = async(req, res = response) => {
         // abonos posteriores lo restaban) y las tarjetas no cuadraban.
         // Con el corte en hoy da exactamente lo mismo que sin él.
         const bAlCorte = !!o.oDef.bSaldoAlCorte;
-        const sCortePagos = bAlCorte ? `AND DATE(PP.createDate) <= :corte` : '';
+        const sCortePagos = bAlCorte ? `AND PP.createDate < CAST(:corte AS DATE) + INTERVAL 1 DAY` : '';
 
         const sSqlAbonado = `ROUND( IFNULL( ( SELECT SUM(PP.pago) FROM payments AS PP WHERE PP.idRelation = S.idSale AND PP.relationType IN ('V','A') AND PP.active = S.active ${ sCortePagos } ), 0), 2)`;
 
         // Lo abonado DESPUÉS del corte: para decir cuánto deben hoy.
         const sSqlAbonadoDespues = bAlCorte
-            ? `ROUND( IFNULL( ( SELECT SUM(PP.pago) FROM payments AS PP WHERE PP.idRelation = S.idSale AND PP.relationType IN ('V','A') AND PP.active = S.active AND DATE(PP.createDate) > :corte ), 0), 2)`
+            ? `ROUND( IFNULL( ( SELECT SUM(PP.pago) FROM payments AS PP WHERE PP.idRelation = S.idSale AND PP.relationType IN ('V','A') AND PP.active = S.active AND PP.createDate >= CAST(:corte AS DATE) + INTERVAL 1 DAY ), 0), 2)`
             : `0`;
 
         oRepl.corte = o.meta.fecha;

@@ -181,13 +181,13 @@ export class UserListComponent implements OnInit, OnDestroy {
 
     if ( item.bTieneFaceID ) {
 
-      this.servicesGServ.showModalWithParams( FaceIdManagerComponent, {
+      const oRefMdl = this.servicesGServ.showModalWithParams( FaceIdManagerComponent, {
         tipoPersona: 'USUARIO',
         idPersona: item.idUser,
         nombrePersona: item.name
-      }, '420px')
-      .afterClosed().subscribe({
-        next: () => this.fn_getUsersListWithPage()
+      }, '420px');
+      oRefMdl.afterClosed().subscribe({
+        next: () => { if( ( oRefMdl.componentInstance as any )?.bGuardado ){ this.fn_getUsersListWithPage() } } // solo si guardó (analisis/047)
       });
 
     } else {

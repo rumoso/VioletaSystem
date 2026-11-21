@@ -17,6 +17,10 @@ import { ActionAuthorizationComponent } from '../../security/users/mdl/action-au
 })
 export class ComisionComponent {
 
+  // true si el modal guardó algo; el listado que lo abrió solo recarga
+  // en ese caso (analisis/047).
+  bGuardado: boolean = false;
+
   private _appMain: string = environment.appMain;
   public _idSucursal: number = environment.idSucursal;
 
@@ -173,6 +177,7 @@ export class ComisionComponent {
                   this.comisionesServ.CChangeStatusComision( paramsAction )
                   .subscribe({
                     next: (resp: any) => {
+                      this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
             
                       if( resp.status === 0 ){
         
@@ -248,6 +253,7 @@ bShowActionAuthorization: boolean = false;
                   this.comisionesServ.CDisabledComisionDetail( oParams )
                   .subscribe({
                     next: (resp: any) => {
+                      this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
             
                       this.servicesGServ.showAlertIA( resp );
                       
@@ -380,6 +386,7 @@ bShowActionAuthorization: boolean = false;
     this.comisionesServ.CGenerarComision( data )
       .subscribe({
         next: (resp: ResponseDB_CRUD) => {
+          this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
 
           console.log( resp );
 

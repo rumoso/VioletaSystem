@@ -29,6 +29,7 @@ import {
 } from 'src/app/protected/utils/query-filtros.util';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_trackIndice, fn_trackPor } from 'src/app/protected/utils/track-by';
 
 @Component({
   selector: 'app-product-list',
@@ -36,6 +37,9 @@ import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
   styleUrls: ['../../estilos/vio-lista.css', './product-list.component.css']
 })
 export class ProductListComponent implements OnInit, OnDestroy {
+
+  // trackBy de las tablas (analisis/047).
+  readonly trackProducto = fn_trackPor('idProduct');
 
   oVista = new VistaLista( 'productList' );
 
@@ -148,11 +152,11 @@ export class ProductListComponent implements OnInit, OnDestroy {
           id: id
         }
 
-        this.servicesGServ.showModalWithParamsv2( ProductComponent, OParamsIN, { width: '1080px', maxWidth: '96vw', maxHeight: '96vh', autoFocus: false })
-        .afterClosed().subscribe({
+        const oRefMdl = this.servicesGServ.showModalWithParamsv2( ProductComponent, OParamsIN, { width: '1080px', maxWidth: '96vw', maxHeight: '96vh', autoFocus: false });
+        oRefMdl.afterClosed().subscribe({
           next: ( resp: any ) =>{
 
-            this.fn_getProductsListWithPage();
+            if( ( oRefMdl.componentInstance as any )?.bGuardado ){ this.fn_getProductsListWithPage(); } // solo si guardó (analisis/047)
 
           }
         });
@@ -181,11 +185,11 @@ export class ProductListComponent implements OnInit, OnDestroy {
         idProduct: idProduct
       }
 
-      this.servicesGServ.showModalWithParams( InventarylogComponent, paramsMDL, '620px')
-      .afterClosed().subscribe({
+      const oRefMdl = this.servicesGServ.showModalWithParams( InventarylogComponent, paramsMDL, '620px');
+      oRefMdl.afterClosed().subscribe({
         next: ( resp ) =>{
 
-          this.fn_getProductsListWithPage();
+          if( ( oRefMdl.componentInstance as any )?.bGuardado ){ this.fn_getProductsListWithPage(); } // solo si guardó (analisis/047)
 
         }
       });

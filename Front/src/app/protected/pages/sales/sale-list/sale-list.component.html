@@ -322,7 +322,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let item of saleslist; let i = index" class="sll-tr">
+          <tr *ngFor="let item of saleslist; let i = index; trackBy: trackVenta" class="sll-tr">
 
             <td class="sll-td sll-td--center sll-td--actions">
               <div class="sll-actions">
@@ -377,7 +377,7 @@
 
     <!-- Tarjetas (analisis/005) -->
     <div class="vl-vista-tarjetas">
-      <div class="vl-tarjeta" *ngFor="let item of saleslist"
+      <div class="vl-tarjeta" *ngFor="let item of saleslist; trackBy: trackVenta"
         [class.vl-tarjeta--danger]="item.active && item.pendingAmount > 0"
         [class.vl-tarjeta--ok]="item.active && item.pendingAmount < 1 && item.abonado > 0"
         [class.vl-tarjeta--gris]="!item.active">

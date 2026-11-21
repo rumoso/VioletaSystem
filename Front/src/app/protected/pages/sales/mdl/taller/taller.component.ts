@@ -30,6 +30,7 @@ import { PrintTicketService } from 'src/app/protected/services/print-ticket.serv
 import { GarantiaComponent } from '../garantia/garantia.component';
 import { MotivoCancelacionComponent } from '../motivo-cancelacion/motivo-cancelacion.component';
 import { TallerReimprimirComponent } from '../taller-reimprimir/taller-reimprimir.component';
+import { fn_trackIndice, fn_trackPor } from 'src/app/protected/utils/track-by';
 
 @Component({
   selector: 'app-taller',
@@ -37,6 +38,12 @@ import { TallerReimprimirComponent } from '../taller-reimprimir/taller-reimprimi
   styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './taller.component.css']
 })
 export class TallerComponent implements OnInit {
+
+  // trackBy de las tablas (analisis/047).
+  readonly trackIndice = fn_trackIndice;
+  readonly trackManoObra = fn_trackPor('idManoObra');
+  readonly trackMetalAgranel = fn_trackPor('idMetalAgranel');
+  readonly trackMetalCliente = fn_trackPor('idMetalCliente');
 
   //#region VARIABLES
 
@@ -777,7 +784,7 @@ export class TallerComponent implements OnInit {
     this._locale = 'mx';
     this._adapter.setLocale(this._locale);
 
-    var oActions = await this.authServ.CGetActionsPermissionPromise( this.idUserLogON );
+    var oActions = await this.authServ.fn_getActionsSesion( this.idUserLogON ); // de la sesión (analisis/047)
     this.tall_CreateEditHeader       = oActions.some((action: any) => action.name === 'tall_CreateEditHeader');
     this.tall_CreateOrder            = oActions.some((action: any) => action.name === 'tall_CreateOrder');
     this.tall_AssignOrder            = oActions.some((action: any) => action.name === 'tall_AssignOrder');
@@ -1029,14 +1036,14 @@ export class TallerComponent implements OnInit {
 
   getTallerRefaccciones(idTaller: number) {
 
-    this.bShowSpinner = true;
+    // Recarga de una sección: no oscurece la pantalla (analisis/047). La
+    // escritura que la dispara ya mostró y apaga su propia pantalla de carga.
     var oParams: any = {
       idTaller: idTaller
     }
     this.salesServ.getTallerRefaccciones( oParams )
     .subscribe({
       next: (resp: ResponseGet) => {
-        this.bShowSpinner = false;
         if (resp.status === 0) {
           this.refaccionesList = resp.data.refaccionesDetail;
           this.fn_calcularTotalRefacciones();
@@ -1044,7 +1051,6 @@ export class TallerComponent implements OnInit {
       },
       error: (ex: HttpErrorResponse) => {
         this.servicesGServ.showSnakbar(ex.error.message || 'Error al cargar los datos');
-        this.bShowSpinner = false;
       }
     })
 
@@ -1052,14 +1058,14 @@ export class TallerComponent implements OnInit {
 
   getTallerServiciosExternos(idTaller: number) {
 
-    this.bShowSpinner = true;
+    // Recarga de una sección: no oscurece la pantalla (analisis/047). La
+    // escritura que la dispara ya mostró y apaga su propia pantalla de carga.
     var oParams: any = {
       idTaller: idTaller
     }
     this.salesServ.getTallerServiciosExternos( oParams )
     .subscribe({
       next: (resp: ResponseGet) => {
-        this.bShowSpinner = false;
         if (resp.status === 0) {
           this.serviciosExternosList = resp.data.serviciosExternosDetail;
           this.fn_calcularTotalServiciosExternos();
@@ -1067,7 +1073,6 @@ export class TallerComponent implements OnInit {
       },
       error: (ex: HttpErrorResponse) => {
         this.servicesGServ.showSnakbar(ex.error.message || 'Error al cargar los datos');
-        this.bShowSpinner = false;
       }
     })
 
@@ -1075,14 +1080,14 @@ export class TallerComponent implements OnInit {
 
   getTallerMetalesAgranel(idTaller: number) {
 
-    this.bShowSpinner = true;
+    // Recarga de una sección: no oscurece la pantalla (analisis/047). La
+    // escritura que la dispara ya mostró y apaga su propia pantalla de carga.
     var oParams: any = {
       idTaller: idTaller
     }
     this.salesServ.getTallerMetalesAgranel( oParams )
     .subscribe({
       next: (resp: ResponseGet) => {
-        this.bShowSpinner = false;
         if (resp.status === 0) {
           this.metalAgranelList = resp.data.metalesAgranelDetail;
           this.fn_calcularTotalMetalAgranel();
@@ -1091,7 +1096,6 @@ export class TallerComponent implements OnInit {
       },
       error: (ex: HttpErrorResponse) => {
         this.servicesGServ.showSnakbar(ex.error.message || 'Error al cargar los datos');
-        this.bShowSpinner = false;
       }
     })
 
@@ -1099,14 +1103,14 @@ export class TallerComponent implements OnInit {
 
   getTallerMetalesCliente(idTaller: number) {
 
-    this.bShowSpinner = true;
+    // Recarga de una sección: no oscurece la pantalla (analisis/047). La
+    // escritura que la dispara ya mostró y apaga su propia pantalla de carga.
     var oParams: any = {
       idTaller: idTaller
     }
     this.salesServ.getTallerMetalesCliente( oParams )
     .subscribe({
       next: (resp: ResponseGet) => {
-        this.bShowSpinner = false;
         if (resp.status === 0) {
           this.metalClienteList = resp.data.metalesClienteDetail;
           this.fn_calcularTotalMetalCliente();
@@ -1116,7 +1120,6 @@ export class TallerComponent implements OnInit {
       },
       error: (ex: HttpErrorResponse) => {
         this.servicesGServ.showSnakbar(ex.error.message || 'Error al cargar los datos');
-        this.bShowSpinner = false;
       }
     })
 

@@ -84,8 +84,8 @@ const getMetalInventarioTrack = async(req, res = response) => {
             WHERE ${ _sqlFiltroOrigen }
             AND ( :idProduct = 0 OR T.idProduct = :idProduct )
             AND ( :sBarCodeMetal = '' OR P.barCode LIKE :sBarCodeMetal )
-            AND ( :startDate IS NULL OR DATE(T.createDate) >= :startDate )
-            AND ( :endDate IS NULL OR DATE(T.createDate) <= :endDate )`;
+            AND ( :startDate IS NULL OR T.createDate >= CAST(:startDate AS DATE) )
+            AND ( :endDate IS NULL OR T.createDate < CAST(:endDate AS DATE) + INTERVAL 1 DAY )`;
 
         const oCount = await dbConnection.query(
             `SELECT COUNT(*) AS iRows

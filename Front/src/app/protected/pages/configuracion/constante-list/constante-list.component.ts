@@ -7,6 +7,7 @@ import { Constante, ConstantesService } from 'src/app/protected/services/constan
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ConstanteComponent } from '../mdl/constante/constante.component';
+import { BusquedaListado } from 'src/app/protected/utils/busqueda-listado';
 
 // Catálogo de constantes del sistema (analisis/040-catalogo-de-constantes.md).
 //
@@ -69,12 +70,19 @@ export class ConstanteListComponent implements OnInit, OnDestroy {
     this.subBusqueda?.unsubscribe();
   }
 
+  // Búsqueda: solo si el texto cambió, sin pantalla de carga y
+  // descartando respuestas viejas (analisis/047).
+  private oBusqueda = new BusquedaListado();
+
   ev_fn_busqueda(): void {
-    this.timeBusqueda.next( this.sBusqueda );
+    if( this.oBusqueda.fn_cambio( this.sBusqueda ) ){
+      this.timeBusqueda.next( this.sBusqueda );
+    }
   }
 
   fn_limpiar(): void {
     this.sBusqueda = '';
+    this.oBusqueda.fn_cambio( '' );
     this.fn_cargar();
   }
 
@@ -85,11 +93,13 @@ export class ConstanteListComponent implements OnInit, OnDestroy {
 
   fn_cargar(): void {
 
-    this.bShowSpinner = true;
+    const iPet = this.oBusqueda.fn_nueva();
+    this.bShowSpinner = this.oBusqueda.fn_bSpinner();
 
     this.constantesServ.CGetConstantesList( this.sBusqueda )
       .subscribe({
         next: ( resp: ResponseGet ) => {
+          if( !this.oBusqueda.fn_vigente( iPet ) ) return;
           this.bShowSpinner = false;
           if( resp.status === 0 ){
             this.constantes = resp.data.rows || [];

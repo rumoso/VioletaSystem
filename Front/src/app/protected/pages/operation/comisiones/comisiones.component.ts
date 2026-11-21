@@ -162,10 +162,10 @@ export class ComisionesComponent implements OnInit, OnDestroy {
       userName: item.userName
     }
   
-    this.servicesGServ.showModalWithParams( ComisionComponent, paramsMDL, '2500px')
-    .afterClosed().subscribe({
+    const oRefMdl = this.servicesGServ.showModalWithParams( ComisionComponent, paramsMDL, '2500px');
+    oRefMdl.afterClosed().subscribe({
       next: ( resp ) =>{
-        this.fn_getComisionesListWithPage();
+        if( ( oRefMdl.componentInstance as any )?.bGuardado ){ this.fn_getComisionesListWithPage(); } // solo si guardó (analisis/047)
       }
     });
   

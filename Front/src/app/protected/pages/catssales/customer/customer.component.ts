@@ -17,6 +17,10 @@ import { environment } from 'src/environments/environment';
 })
 export class CustomerComponent implements OnInit {
 
+  // true si el modal guardó algo; el listado que lo abrió solo recarga
+  // en ese caso (analisis/047).
+  bGuardado: boolean = false;
+
   private _appMain: string = environment.appMain;
 
   title: string = 'Cliente';
@@ -168,6 +172,7 @@ public inputFocus(idInput: any) {
         this.customerServ.CUpdateCustomer( this.customerForm )
           .subscribe({
             next: (resp: ResponseDB_CRUD) => {
+              this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
 
               if( resp.status === 0 ){
                 this.servicesGServ.showAlertIA( resp );
@@ -190,6 +195,7 @@ public inputFocus(idInput: any) {
       this.customerServ.CInsertCustomer( this.customerForm )
         .subscribe({
           next: (resp: ResponseDB_CRUD) => {
+            this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
 
             if( resp.status === 0 ){
               this.id = resp.insertID;

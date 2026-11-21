@@ -262,7 +262,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let item of saleslist; let i = index" class="tll-tr">
+          <tr *ngFor="let item of saleslist; let i = index; trackBy: trackTaller" class="tll-tr">
 
             <td class="tll-td tll-td--center">
               <ng-container *ngTemplateOutlet="tplTllCheck; context: { $implicit: item }"></ng-container>
@@ -322,7 +322,7 @@
 
     <!-- Tarjetas (analisis/005) -->
     <div class="vl-vista-tarjetas">
-      <div class="vl-tarjeta" *ngFor="let item of saleslist"
+      <div class="vl-tarjeta" *ngFor="let item of saleslist; trackBy: trackTaller"
         [class.vl-tarjeta--danger]="item.idTallerStatus != 7 && item.diasVencido > 0"
         [class.vl-tarjeta--ok]="item.idTallerStatus == 5"
         [class.vl-tarjeta--gris]="item.idTallerStatus == 7">

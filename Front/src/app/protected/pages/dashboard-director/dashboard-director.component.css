@@ -32,7 +32,16 @@
   white-space: nowrap;
 }
 
+/* Hora en que el Back calculó un bloque guardado (analisis/047). */
+.dbp-group-label span.dbp-calculado {
+  order: 2;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #b6c0cf;
+}
+
 .dbp-group-label::after {
+  order: 1;
   content: '';
   flex: 1;
   height: 1px;

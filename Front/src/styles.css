@@ -2,7 +2,9 @@
 html, body { height: 100%; }
 body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
 
-@import "../node_modules/@angular/material/prebuilt-themes/indigo-pink.css";
+/* El tema de Material (indigo-pink) se carga UNA sola vez desde angular.json → styles,
+   antes que este archivo, para que nuestras reglas lo puedan sobreescribir.
+   Aquí había un @import repetido que duplicaba ~80 KB en styles.css (analisis 047, T27). */
 
 
 .spacer {

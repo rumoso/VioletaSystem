@@ -405,7 +405,7 @@
                 </thead>
 
                 <tbody>
-                    <tr *ngFor="let item of salesHeaderForm.saleDetail; let i = index">
+                    <tr *ngFor="let item of salesHeaderForm.saleDetail; let i = index; trackBy: trackIndice">
 
                         <td class="textAlingCenter">
                             <div class="ns-tabla-acciones">
@@ -500,7 +500,7 @@
                 </thead>
 
                 <tbody>
-                    <tr *ngFor="let item of salesHeaderForm.paymentList; let i = index">
+                    <tr *ngFor="let item of salesHeaderForm.paymentList; let i = index; trackBy: trackIndice">
 
                         <td class="textAlingLeft">
                             <div class="ns-tabla-acciones ns-acciones-pago">
@@ -579,7 +579,7 @@
                 </thead>
 
                 <tbody>
-                    <tr *ngFor="let item of salesHeaderForm.ConsHistoryList; let i = index">
+                    <tr *ngFor="let item of salesHeaderForm.ConsHistoryList; let i = index; trackBy: trackIndice">
                         <td class="textAlingLeft">{{ item.name }}</td>
                         <td class="textAlingRight">{{ item.consCantidad }}</td>
                         <td class="textAlingLeft">{{ item.description }}</td>
@@ -610,7 +610,7 @@
                 </thead>
 
                 <tbody>
-                    <tr *ngFor="let item of salesHeaderForm.autorizacionesList; let i = index">
+                    <tr *ngFor="let item of salesHeaderForm.autorizacionesList; let i = index; trackBy: trackIndice">
                         <td class="textAlingLeft">{{ item.description }}</td>
                         <td class="textAlingLeft">{{ item.userName }}</td>
                         <td class="textAlingCenter">

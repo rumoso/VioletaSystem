@@ -301,6 +301,20 @@ const cbxGetProductsCombo = async(req, res = response) => {
         // se pegaba directo en el SQL; ahora todo va como parámetro.
         // Sin start/limit, 5 como antes.
         const sTexto = `CONCAT( P.barCode, ' - ', P.name)`;
+
+        // Existencia (analisis/047). Antes se sumaba TODO inventarylog en
+        // cada búsqueda. Con iOption 2 (todas las pantallas de hoy) la
+        // existencia solo se muestra: se suma por producto, y solo para los
+        // de la página. Con otro iOption la existencia es parte del filtro
+        // ("solo con existencia"), así que ahí sí se suma antes.
+        const bSoloConExistencia = Number( iOption ) !== 2;
+        const sExistenciaProducto = `IFNULL( (
+                    SELECT ROUND( SUM( IL.cantidad ), 2)
+                    FROM inventarylog AS IL
+                    WHERE IL.idProduct = P.idProduct
+                      AND IL.active = 1 AND IL.firmaVer = 1 AND IL.firmaMost = 1
+                ), 0)`;
+
         const { aRows, iTotal } = await fn_ejecutarCombo({
             sSelect: `P.idProduct
                 , P.barCode
@@ -309,20 +323,20 @@ const cbxGetProductsCombo = async(req, res = response) => {
                 , ROUND( P.price, 2) AS price
                 , P.name
                 , ${ sTexto } AS nameConcat
-                , IFNULL( IIL.catInventary, 0) AS catInventary`,
+                , ${ bSoloConExistencia ? 'IFNULL( IIL.catInventary, 0)' : sExistenciaProducto } AS catInventary`,
             sFrom: `products AS P
-                LEFT JOIN (
+                ${ bSoloConExistencia ? `LEFT JOIN (
                     SELECT IL.idProduct, ROUND( SUM( IL.cantidad ), 2) AS catInventary
                     FROM inventarylog AS IL
                     WHERE IL.active = 1 AND IL.firmaVer = 1 AND IL.firmaMost = 1
                     GROUP BY IL.idProduct
-                ) AS IIL ON IIL.idProduct = P.idProduct
+                ) AS IIL ON IIL.idProduct = P.idProduct` : '' }
                 INNER JOIN sucursalesconfig AS SC ON P.idSucursal = SC.idSucursal`,
             sWhere: `P.active = 1
                 AND P.bSalable = 1
                 AND SC.idUser = :idUser
-                AND ( :iOption = 2 OR IIL.catInventary > 0 )`,
-            replacements: { idUser: Number( idUserLogON ) || 0, iOption: Number( iOption ) || 1 },
+                ${ bSoloConExistencia ? 'AND IIL.catInventary > 0' : '' }`,
+            replacements: { idUser: Number( idUserLogON ) || 0 },
             sTexto,
             sDesempate: `P.idProduct DESC`,
             body: req.body

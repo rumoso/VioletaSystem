@@ -1,7 +1,8 @@
 import { Injectable } from '@angular/core';
 
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+// jspdf + jspdf-autotable pesan cientos de KB y solo se usan al generar un PDF;
+// por eso se cargan con import() dinámico en _fn_cargarLibs (chunk aparte, una
+// sola descarga por sesión) y no viajan en el bundle de la pantalla.
 import { firstValueFrom } from 'rxjs';
 import { fn_restar, fn_redondear, fn_cantidadDesc, fn_importeConLetra } from 'src/app/protected/utils/numero.util';
 
@@ -13,7 +14,15 @@ export class PrinterPDFService {
   constructor(
   ) { }
 
+  // Carga perezosa de las librerías de PDF. import() ya cachea el módulo, así que
+  // llamarla en cada PDF solo cuesta la descarga la primera vez.
+  private async _fn_cargarLibs() {
+    const [jspdfMod, autoTableMod] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
+    return { jsPDF: jspdfMod.jsPDF, autoTable: autoTableMod.default };
+  }
+
   async generarPDFVerificacionEntradas(filtros: any, listaVerificaciones: any[]) {
+  const { jsPDF, autoTable } = await this._fn_cargarLibs();
   const doc = new jsPDF({ orientation: 'landscape' });
 
   doc.addImage(this.imgBase64, 'PNG', 20, 10, 20, 20);
@@ -101,7 +110,10 @@ export class PrinterPDFService {
   // formato de un recibo formal y no el de un reporte interno:
   // identificación del emisor y del empleado, periodo, desglose de
   // percepciones y deducciones, neto con letra y espacio de firma.
-  generarPDFReciboNomina(recibo: any, detalle: any[]) {
+  // Async por la carga perezosa de jspdf; los llamadores lo disparan sin esperar.
+  async generarPDFReciboNomina(recibo: any, detalle: any[]) {
+
+    const { jsPDF, autoTable } = await this._fn_cargarLibs();
 
     const percepciones = (detalle || []).filter(d => this._fn_esPercepcion(d));
     const deducciones = (detalle || []).filter(d => !this._fn_esPercepcion(d));

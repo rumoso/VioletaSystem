@@ -55,14 +55,50 @@ export class CajaImpresoraService {
     return Number( this.selectPrinter.idPrinter ) > 0;
   }
 
-  // Primero la caja (trae su impresora) y después la impresora: si el
-  // usuario tiene una impresora elegida, esa es la que queda.
-  async fn_cargar( idUser: number ): Promise<void> {
+  // Una vez por sesión (analisis/047): si ya se cargó para este usuario y
+  // este token (mismo inicio de sesión), no se vuelve a pedir. Mi cuenta,
+  // Cortes de caja, salir de la caja y quitar la impresora mandan
+  // bForzar = true. Un inicio de sesión nuevo trae otro token y recarga.
+  private sLlaveCargada: string = '';
+  private pCargando: Promise<void> | null = null;
+  private sLlaveCargando: string = '';
 
-    await this._fn_cargarCaja( idUser );
-    await this._fn_cargarImpresora( idUser );
+  fn_cargar( idUser: number, bForzar: boolean = false ): Promise<void> {
+
+    const sLlave = `${ idUser }|${ localStorage.getItem('token') || '' }`;
+
+    if( !bForzar && this.bCargado && this.sLlaveCargada === sLlave ){
+      this.cambio$.next();
+      return Promise.resolve();
+    }
+
+    // Si ya hay una carga en curso para la misma llave, se espera esa.
+    if( !bForzar && this.pCargando && this.sLlaveCargando === sLlave ){
+      return this.pCargando;
+    }
+
+    this.sLlaveCargando = sLlave;
+    const pCarga = this._fn_cargar( idUser, sLlave );
+    this.pCargando = pCarga;
+    pCarga.finally( () => { if( this.pCargando === pCarga ) this.pCargando = null; } );
+    return pCarga;
+  }
+
+  // Caja e impresora se piden en paralelo, pero se aplican en orden:
+  // primero la caja (trae su impresora) y después la impresora, para que
+  // si el usuario tiene una impresora elegida, esa sea la que queda.
+  private async _fn_cargar( idUser: number, sLlave: string ): Promise<void> {
+
+    const [ respCaja, respImpresora ] = await Promise.all([
+      this._fn_pedir( this.cajasServ.CGetSelectCajaByIdUser( idUser ) ),
+      this._fn_pedir( this.printersServ.CGetSelectPrinterByIdUser( idUser ) )
+    ]);
+
+    this._fn_aplicarCaja( respCaja );
+    this._fn_aplicarImpresora( respImpresora );
 
     this.bCargado = true;
+    this.sLlaveCargada = sLlave;
     this.cambio$.next();
   }
 
@@ -73,7 +109,7 @@ export class CajaImpresoraService {
         next: async ( resp: ResponseDB_CRUD ) => {
           this.servicesGServ.showAlertIA( resp );
           if( resp.status === 0 ){
-            await this.fn_cargar( idUser );
+            await this.fn_cargar( idUser, true );
           }
           resolve( resp.status === 0 );
         },
@@ -92,7 +128,7 @@ export class CajaImpresoraService {
         next: async ( resp: ResponseDB_CRUD ) => {
           this.servicesGServ.showAlertIA( resp );
           if( resp.status === 0 ){
-            await this.fn_cargar( idUser );
+            await this.fn_cargar( idUser, true );
           }
           resolve( resp.status === 0 );
         },
@@ -104,52 +140,46 @@ export class CajaImpresoraService {
     });
   }
 
-  private _fn_cargarCaja( idUser: number ): Promise<void> {
-    return new Promise<void>( ( resolve ) => {
-      this.cajasServ.CGetSelectCajaByIdUser( idUser )
-      .subscribe({
-        next: ( resp: ResponseGet ) => {
-          if( resp.status == 0 ){
-            this.selectCajas.idSucursal = resp.data.idSucursal;
-            this.selectCajas.idCaja = resp.data.idCaja;
-            this.selectCajas.cajaDesc = resp.data.name;
-            this.selectCajas.idPrinter = resp.data.idPrinter;
-
-            this.selectPrinter.idSucursal = resp.data.idSucursal;
-            this.selectPrinter.idPrinter = resp.data.idPrinter;
-            this.selectPrinter.printerName = resp.data.printerName;
-          } else {
-            this.selectCajas.idSucursal = 0;
-            this.selectCajas.idCaja = 0;
-            this.selectCajas.cajaDesc = '';
-            this.selectCajas.idPrinter = 0;
-          }
-          resolve();
-        },
-        error: () => resolve()
+  // Respuesta del Back o null si falló (la pantalla sigue sin caja).
+  private _fn_pedir( obs: any ): Promise<ResponseGet | null> {
+    return new Promise( ( resolve ) => {
+      obs.subscribe({
+        next: ( resp: ResponseGet ) => resolve( resp ),
+        error: () => resolve( null )
       });
     });
   }
 
-  private _fn_cargarImpresora( idUser: number ): Promise<void> {
-    return new Promise<void>( ( resolve ) => {
-      this.printersServ.CGetSelectPrinterByIdUser( idUser )
-      .subscribe({
-        next: ( resp: ResponseGet ) => {
-          if( resp.status == 0 ){
-            this.selectPrinter.idSucursal = resp.data.idSucursal;
-            this.selectPrinter.idPrinter = resp.data.idPrinter;
-            this.selectPrinter.printerName = resp.data.printerName;
-          } else if( !this.bCajaAbierta ){
-            this.selectPrinter.idSucursal = 0;
-            this.selectPrinter.idPrinter = 0;
-            this.selectPrinter.printerName = '';
-          }
-          resolve();
-        },
-        error: () => resolve()
-      });
-    });
+  private _fn_aplicarCaja( resp: ResponseGet | null ): void {
+    if( !resp ) return;
+    if( resp.status == 0 ){
+      this.selectCajas.idSucursal = resp.data.idSucursal;
+      this.selectCajas.idCaja = resp.data.idCaja;
+      this.selectCajas.cajaDesc = resp.data.name;
+      this.selectCajas.idPrinter = resp.data.idPrinter;
+
+      this.selectPrinter.idSucursal = resp.data.idSucursal;
+      this.selectPrinter.idPrinter = resp.data.idPrinter;
+      this.selectPrinter.printerName = resp.data.printerName;
+    } else {
+      this.selectCajas.idSucursal = 0;
+      this.selectCajas.idCaja = 0;
+      this.selectCajas.cajaDesc = '';
+      this.selectCajas.idPrinter = 0;
+    }
+  }
+
+  private _fn_aplicarImpresora( resp: ResponseGet | null ): void {
+    if( !resp ) return;
+    if( resp.status == 0 ){
+      this.selectPrinter.idSucursal = resp.data.idSucursal;
+      this.selectPrinter.idPrinter = resp.data.idPrinter;
+      this.selectPrinter.printerName = resp.data.printerName;
+    } else if( !this.bCajaAbierta ){
+      this.selectPrinter.idSucursal = 0;
+      this.selectPrinter.idPrinter = 0;
+      this.selectPrinter.printerName = '';
+    }
   }
 
 }

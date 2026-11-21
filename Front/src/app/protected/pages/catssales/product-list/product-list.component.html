@@ -276,7 +276,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let item of catlist" class="pdl-tr">
+          <tr *ngFor="let item of catlist; trackBy: trackProducto" class="pdl-tr">
 
             <td class="pdl-td pdl-td--center pdl-td--actions">
               <div class="pdl-actions">
@@ -328,7 +328,7 @@
 
     <!-- Tarjetas (analisis/005) -->
     <div class="vl-vista-tarjetas">
-      <div class="vl-tarjeta" *ngFor="let item of catlist" [class.vl-tarjeta--gris]="!item.active">
+      <div class="vl-tarjeta" *ngFor="let item of catlist; trackBy: trackProducto" [class.vl-tarjeta--gris]="!item.active">
         <div class="vl-tarjeta-head">
           <span class="vl-tarjeta-titulo">{{ item.name }}</span>
           <span class="pdl-status-chip" [class.pdl-status-chip--activo]="item.active" [class.pdl-status-chip--inactivo]="!item.active">

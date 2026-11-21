@@ -22,6 +22,7 @@ import { ActionAuthorizationComponent } from '../../../security/users/mdl/action
 import { QuestionCancelPaymentComponent } from '../question-cancel-payment/question-cancel-payment.component';
 import { AuthorizationActionService } from 'src/app/protected/services/authorization-action.service';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_trackIndice } from 'src/app/protected/utils/track-by';
 
 @Component({
   selector: 'app-nsale',
@@ -29,6 +30,9 @@ import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
   styleUrls: ['./nsale.component.css']
 })
 export class NsaleComponent {
+
+  // trackBy de las tablas (analisis/047).
+  readonly trackIndice = fn_trackIndice;
 
   //////////////////////////////////////////////////////////////////////////////////////////////////
   // SECCIÓN DE VARIABLES
@@ -491,7 +495,8 @@ export class NsaleComponent {
 
       if(this.salesDetailForm.barCode.length > 0){
 
-        this.bShowSpinner = true;
+        // Leer un código no oscurece la pantalla (analisis/047): es una
+        // lectura y el cajero sigue capturando.
 
 
         this.productsServ.CGetProductByBarCode( this.salesDetailForm.barCode, this.idUserLogON, true )
@@ -534,13 +539,11 @@ export class NsaleComponent {
               }
 
               this.servicesGServ.showAlertIA(resp, false);
-              this.bShowSpinner = false;
 
             },
             error: (ex) => {
 
               this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-              this.bShowSpinner = false;
 
             }
           })

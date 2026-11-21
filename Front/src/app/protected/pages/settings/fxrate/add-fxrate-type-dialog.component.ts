@@ -2,7 +2,7 @@ import { Component, Inject, OnInit, OnDestroy } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { Subject } from 'rxjs';
-import { debounceTime } from 'rxjs/operators';
+import { debounceTime, distinctUntilChanged } from 'rxjs/operators';
 import { FxrateService } from 'src/app/protected/services/fxrate.service';
 
 @Component({
@@ -140,7 +140,7 @@ export class AddFxRateTypeDialogComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.timeCBXskeyup
-      .pipe(debounceTime(300))
+      .pipe(debounceTime(300), distinctUntilChanged())
       .subscribe((search) => {
         this.fn_searchOriginReferences(search);
       });
@@ -175,11 +175,16 @@ export class AddFxRateTypeDialogComponent implements OnInit, OnDestroy {
     this.fn_searchOriginReferences('');
   }
 
+  // Descarta la respuesta de una búsqueda anterior que llegue tarde (analisis/047).
+  private iPeticionOrigen = 0;
+
   fn_searchOriginReferences(search: string, loadSelected: boolean = false): void {
     const excludeId = this.data?.idFxRateType || 0;
+    const iPet = ++this.iPeticionOrigen;
     this.fxRateServ.CSearchFxRateTypes(search, excludeId)
       .subscribe({
         next: (resp: any) => {
+          if (iPet !== this.iPeticionOrigen) return;
           if (resp?.status === 0 && Array.isArray(resp.data)) {
             this.originReferenceOptions = resp.data;
             if (loadSelected && this.data?.idFxRateTypeOrigin) {

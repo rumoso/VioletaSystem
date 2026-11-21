@@ -58,14 +58,26 @@ export class AuthService {
       }
     }
 
+    // El encabezado lo lee en cada pintado (analisis/047): solo se vuelve a
+    // parsear si el texto guardado cambió (otro inicio de sesión).
+    private _sUserGuardado: string | null = null;
+    private _oUserGuardado: any = undefined;
+
     get userLogin(): any | undefined{
 
-      if( localStorage.getItem('user') ) {
-        let u: any = JSON.parse(localStorage.getItem('user')!.toString());
-        return u;
+      const sUser = localStorage.getItem('user');
+      if( !sUser ) {
+        this._sUserGuardado = null;
+        this._oUserGuardado = undefined;
+        return undefined;
       }
 
-      return undefined;
+      if( sUser !== this._sUserGuardado ) {
+        this._oUserGuardado = JSON.parse( sUser );
+        this._sUserGuardado = sUser;
+      }
+
+      return this._oUserGuardado;
     }
 
 
@@ -145,6 +157,24 @@ export class AuthService {
 
     });
 
+  }
+
+  // Permisos de la sesión (analisis/047): los que se guardaron al iniciar
+  // sesión. Solo si no están (sesión vieja) se piden al Back y se guardan.
+  async fn_getActionsSesion( idUser: number ): Promise<any[]> {
+    try {
+      const sGuardados = localStorage.getItem('oActions');
+      if( sGuardados ){
+        const aGuardados = JSON.parse( sGuardados );
+        if( Array.isArray( aGuardados ) ) return aGuardados;
+      }
+    } catch( e ) { }
+    const oActions = await this.CGetActionsPermissionPromise( idUser );
+    if( Array.isArray( oActions ) ){
+      localStorage.setItem('oActions', JSON.stringify( oActions ));
+      return oActions;
+    }
+    return [];
   }
 
   hasPermissionAction( name: string ): boolean {

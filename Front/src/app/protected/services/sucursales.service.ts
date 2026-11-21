@@ -66,7 +66,25 @@ export class SucursalesService {
     return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/deleteSucursalByIdUser`, data );
   }
 
-  async CGetPrintTicketSuc( idSucursal: number, type: string ): Promise<any> {
+  // Encabezado y pie del ticket por sucursal (analisis/047): casi no
+  // cambian y se pedían en cada impresión. Se guardan en memoria por
+  // sucursal, tipo y sesión (token); si la petición falla no se guarda.
+  // Guardar una sucursal limpia lo guardado.
+  private _mapTicketSuc = new Map<string, Promise<any>>();
+
+  CGetPrintTicketSuc( idSucursal: number, type: string ): Promise<any> {
+
+    const sLlave = `${ idSucursal }|${ type }|${ localStorage.getItem('token') || '' }`;
+    const pGuardada = this._mapTicketSuc.get( sLlave );
+    if( pGuardada ) return pGuardada;
+
+    const pNueva = this._fn_getPrintTicketSuc( idSucursal, type );
+    this._mapTicketSuc.set( sLlave, pNueva );
+    pNueva.catch( () => this._mapTicketSuc.delete( sLlave ) );
+    return pNueva;
+  }
+
+  private _fn_getPrintTicketSuc( idSucursal: number, type: string ): Promise<any> {
     var data = {
       idSucursal: idSucursal,
       type: type
@@ -106,6 +124,7 @@ export class SucursalesService {
 
   // idSucursal = 0 es alta. Regresa el idSucursal en data.
   CSaveSucursal( data: { idSucursal: number; name: string; description: string; address: string } ): Observable<ResponseGet> {
+    this._mapTicketSuc.clear();
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/saveSucursal`, data, { headers: this.fn_headersSesion() } );
   }
 

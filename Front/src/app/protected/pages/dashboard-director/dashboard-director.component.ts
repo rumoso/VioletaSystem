@@ -148,13 +148,15 @@ export class DashboardDirectorComponent implements OnDestroy {
 
   }
 
-  fn_cargarTodo(): void {
+  // bForzar: solo el botón Actualizar. El refresco de cada minuto usa lo
+  // que el Back tenga guardado de cartera e inventario (10 min).
+  fn_cargarTodo( bForzar: boolean = false ): void {
 
     const f = this.fechaCorte;
 
-    this.fn_cargarBloque( this.cartera, this.dashboardServ.CGetCartera(f) );
-    this.fn_cargarBloque( this.carteraTop, this.dashboardServ.CGetCarteraTop(f) );
-    this.fn_cargarBloque( this.inventario, this.dashboardServ.CGetInventario(f) );
+    this.fn_cargarBloque( this.cartera, this.dashboardServ.CGetCartera(f, bForzar) );
+    this.fn_cargarBloque( this.carteraTop, this.dashboardServ.CGetCarteraTop(f, 10, bForzar) );
+    this.fn_cargarBloque( this.inventario, this.dashboardServ.CGetInventario(f, bForzar) );
     this.fn_cargarBloque( this.dia, this.dashboardServ.CGetResumenDia(f) );
     this.fn_cargarBloque( this.vendedores, this.dashboardServ.CGetResumenPorVendedor(f) );
     this.fn_cargarBloque( this.mes, this.dashboardServ.CGetResumenMes(f) );
@@ -186,6 +188,14 @@ export class DashboardDirectorComponent implements OnDestroy {
     if( this.fechaCorte ){
       this.fn_cargarTodo();
     }
+  }
+
+  // "calculado a las 10:42" de los bloques que el Back guarda.
+  fn_horaCalculo( sIso: string ): string {
+    if( !sIso ) return '';
+    const d = new Date( sIso );
+    if( isNaN( d.getTime() ) ) return '';
+    return `${ String(d.getHours()).padStart(2, '0') }:${ String(d.getMinutes()).padStart(2, '0') }`;
   }
 
   private fn_actualizarSello(): void {

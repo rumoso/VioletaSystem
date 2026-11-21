@@ -17,6 +17,10 @@ import { ActionAuthorizationComponent } from '../../../security/users/mdl/action
 })
 export class InventarylogComponent {
 
+  // true si el modal guardó algo; el listado que lo abrió solo recarga
+  // en ese caso (analisis/047).
+  bGuardado: boolean = false;
+
 //////////////////////////////////////////////////////////////////////////////////////////////////
 // SECCIÓN DE VARIABLES
 //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -123,6 +127,7 @@ fn_insertInventaryLog() {
             this.productsServ.CInsertInventaryLog( this.inventaryLogForm )
               .subscribe({
               next: (resp: ResponseDB_CRUD) => {
+                this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
 
                 if( resp.status === 0 ){
                   this.servicesGServ.showAlert('S', 'OK!', resp.message, true);
@@ -167,6 +172,7 @@ fn_insertInventaryLog() {
                   this.productsServ.CInsertInventaryLog( this.inventaryLogForm )
                     .subscribe({
                     next: (resp: ResponseDB_CRUD) => {
+                      this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
 
                       if( resp.status === 0 ){
                         this.servicesGServ.showAlert('S', 'OK!', resp.message, true);

@@ -669,7 +669,7 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr *ngFor="let p of oPagos">
+                                <tr *ngFor="let p of oPagos; trackBy: trackIndice">
                                     <td class="vl-nowrap">{{ p.createDateDate }}<span class="vl-sub">{{ p.createDateHours }}</span></td>
                                     <td>{{ p.formaPagoDesc }}</td>
                                     <td class="vl-right vl-amount">{{ p.pago | currency }}</td>
@@ -707,7 +707,7 @@
                     </span>
                 </div>
 
-                <div *ngFor="let m of oMetal.renglones" class="me-row" [class.no-cubre]="m.bNoCubre">
+                <div *ngFor="let m of oMetal.renglones; trackBy: trackIndice" class="me-row" [class.no-cubre]="m.bNoCubre">
                     <div class="metal-tipo">
                         <mat-icon [style.color]="m.tipo === 'oro' ? 'gold' : 'silver'">circle</mat-icon>
                         <span>{{ m.tipo | uppercase }}</span>
@@ -875,7 +875,7 @@
                                                         <div>Precio</div>
                                                         <div></div>
                                                     </div>
-                                                    <ng-container *ngFor="let item of manoObraList">
+                                                    <ng-container *ngFor="let item of manoObraList; trackBy: trackManoObra">
                                                     <div class="manoobra-row">
                                 <div class="mo-tecnico">
                                     <mat-icon>engineering</mat-icon>
@@ -903,7 +903,7 @@
                         <!-- Metal capturado a un técnico que ya no tiene mano de obra
                              en el folio: se sigue viendo para poder quitarlo. -->
                         <div class="manoobra-grid" *ngIf="aMetalEntregadoSinManoObra.length > 0">
-                            <ng-container *ngFor="let oSinMO of aMetalEntregadoSinManoObra">
+                            <ng-container *ngFor="let oSinMO of aMetalEntregadoSinManoObra; trackBy: trackIndice">
                                 <ng-container *ngTemplateOutlet="tplMetalEntregado; context: { $implicit: oSinMO }"></ng-container>
                             </ng-container>
                         </div>
@@ -1069,7 +1069,7 @@
                         <div class="text-right">Total</div>
                         <div></div>
                     </div>
-                    <div *ngFor="let item of refaccionesList" class="refaccion-row">
+                    <div *ngFor="let item of refaccionesList; trackBy: trackIndice" class="refaccion-row">
                         <div class="ref-descripcion">
                             <mat-icon *ngIf="item.tipo === 'producto'" class="icon-tipo" matTooltip="Producto">inventory</mat-icon>
                             <mat-icon *ngIf="item.tipo === 'porDefinir'" class="icon-tipo" matTooltip="Por Definir">description</mat-icon>
@@ -1208,7 +1208,7 @@
                         <div class="text-right">Total</div>
                         <div></div>
                     </div>
-                    <div *ngFor="let item of serviciosExternosList" class="servicio-row">
+                    <div *ngFor="let item of serviciosExternosList; trackBy: trackIndice" class="servicio-row">
                         <div class="serv-descripcion">
                             <mat-icon class="icon-tipo" matTooltip="Servicio Externo">handyman</mat-icon>
                             <span>{{ item.servicioExtName }}</span>
@@ -1352,7 +1352,7 @@
                         <div class="text-right">Valor</div>
                         <div></div>
                     </div>
-                    <div *ngFor="let item of metalAgranelList" class="metal-row" [class.with-costo]="tall_verCostos">
+                    <div *ngFor="let item of metalAgranelList; trackBy: trackMetalAgranel" class="metal-row" [class.with-costo]="tall_verCostos">
                         <div class="metal-tipo">
                             <mat-icon [style.color]="item.tipo === 'oro' ? 'gold' : 'silver'">circle</mat-icon>
                             <span>{{ item.tipo | uppercase }}</span>
@@ -1455,7 +1455,7 @@
                         <div class="text-right">Kilataje / Ley</div>
                         <div></div>
                     </div>
-                    <div *ngFor="let item of metalClienteList" class="metal-row metal-cliente">
+                    <div *ngFor="let item of metalClienteList; trackBy: trackMetalCliente" class="metal-row metal-cliente">
                         <div class="metal-tipo">
                             <mat-icon [style.color]="item.tipo === 'oro' ? 'gold' : 'silver'">circle</mat-icon>
                             <span>{{ item.tipo | uppercase }}</span>

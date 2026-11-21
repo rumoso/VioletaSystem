@@ -1,6 +1,6 @@
-import { Component, Inject, OnInit } from '@angular/core';
+import { Component, Inject, OnDestroy, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { Subject, debounceTime } from 'rxjs';
+import { Subject, Subscription, catchError, debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
 import { SalesService } from 'src/app/protected/services/sales.service';
 import { UsersService } from 'src/app/protected/services/users.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
@@ -25,7 +25,7 @@ interface Responsable {
   templateUrl: './taller-responsables-devolucion-modal.component.html',
   styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './taller-responsables-devolucion-modal.component.css']
 })
-export class TallerResponsablesDevolucionModalComponent implements OnInit {
+export class TallerResponsablesDevolucionModalComponent implements OnInit, OnDestroy {
 
   responsables: Responsable[] = [];
   bLoading: boolean = false;
@@ -53,13 +53,23 @@ export class TallerResponsablesDevolucionModalComponent implements OnInit {
   ngOnInit(): void {
     this.fn_cargarLista();
 
-    this.newSearch$.pipe(debounceTime(300)).subscribe(search => {
-      if (search.length < 1) { this.newUserOptions = []; return; }
-      this.usersServ.CCbxGetAllUsersCombo(search).subscribe({
-        next: (r: any) => { this.newUserOptions = r.status === 0 ? r.data : []; },
-        error: () => {}
-      });
+    // Solo si el texto cambió, y switchMap descarta la respuesta de una
+    // búsqueda anterior que llegue tarde (analisis/047).
+    this.subNewSearch = this.newSearch$.pipe(
+      debounceTime(300),
+      distinctUntilChanged(),
+      switchMap(search => search.length < 1 ? of(null)
+        : this.usersServ.CCbxGetAllUsersCombo(search).pipe(catchError(() => of(null))))
+    ).subscribe({
+      next: (r: any) => { this.newUserOptions = r && r.status === 0 ? r.data : []; },
+      error: () => {}
     });
+  }
+
+  private subNewSearch?: Subscription;
+
+  ngOnDestroy(): void {
+    this.subNewSearch?.unsubscribe();
   }
 
   fn_cargarLista(): void {

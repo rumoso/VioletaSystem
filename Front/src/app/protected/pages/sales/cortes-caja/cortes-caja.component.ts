@@ -112,7 +112,7 @@ async ngOnInit() {
   this._adapter.setLocale(this._locale);
 
   this.fn_getCorteCajaListWithPage();
-  this.cajaImpServ.fn_cargar( this.idUserLogON );
+  this.cajaImpServ.fn_cargar( this.idUserLogON, true );
 
 }
 

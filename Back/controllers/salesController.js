@@ -180,6 +180,17 @@ const insertSale = async(req, res) => {
     }
 }
 
+// Listado de Ventas (analisis/047). Antes llamaba al SP
+// getVentasListWithPage, que para mostrar 10 notas sumaba TODOS los pagos y
+// TODOS los renglones de venta y metía toda la historia a una tabla
+// temporal sin índice (6-7 s con 59 mil ventas). Ahora:
+//   - primero se filtra y se elige la página; el total y lo abonado se
+//     suman solo para las notas de esa página;
+//   - "Pendientes" y "Pagadas" dependen del saldo, así que ahí sí se suma
+//     antes de paginar, pero solo para las notas que pasan los demás filtros;
+//   - la fecha se filtra como rango sobre la columna (usa su índice);
+//   - todo va como parámetro (antes la búsqueda se pegaba en el SQL).
+// Mismos filtros, columnas, orden y conteo que el SP.
 const getVentasListWithPage = async(req, res = response) => {
 
     var {
@@ -198,14 +209,15 @@ const getVentasListWithPage = async(req, res = response) => {
 
         , idUserLogON
         , idSucursalLogON
-       
+
     } = req.body;
 
-    ////console.log(req.body)
-
-    //const dbConnectionNEW = await createConexion();
-
     try{
+
+        const fn_bool = ( v ) => ( v === true || v === 'true' || v == 1 );
+        bCancel = fn_bool( bCancel );
+        bPending = fn_bool( bPending );
+        bPagada = fn_bool( bPagada );
 
         if (bPending && bPagada)
         {
@@ -213,28 +225,143 @@ const getVentasListWithPage = async(req, res = response) => {
             bPagada = false;
         }
 
-        //////console.log( bPending )
-        //////console.log( bPagada )
+        const sDesde = String( createDateStart || '' ).substring(0, 10);
+        const sHasta = String( createDateEnd || '' ).substring(0, 10);
+        const sSearch = String( search || '' );
 
-        var OSQL = await dbConnection.query(`call getVentasListWithPage(
-            ${idUserLogON}
-            , '${createDateStart.substring(0, 10)}'
-            , '${createDateEnd.substring(0, 10)}'
-            , ${idCustomer}
-            , ${idSaleType}
+        // Canceladas: notas, renglones y pagos inactivos; si no, los activos.
+        const replacements = {
+            idUser: Number( idUserLogON ) || 0,
+            activo: bCancel ? 0 : 1,
+            idSucursal: Number( idSucursalLogON ) || 0,
+            idCustomer: Number( idCustomer ) || 0,
+            idSaleType: Number( idSaleType ) || 0,
+            search: `%${ sSearch }%`,
+            desde: sDesde,
+            hasta: sHasta,
+            start: Math.max( 0, parseInt( start, 10 ) || 0 ),
+            limiter: Math.min( 200, Math.max( 1, parseInt( limiter, 10 ) || 10 ) )
+        };
 
-            , ${bCancel}
-            , ${bPending}
-            , ${bPagada}
+        // Total y abonado de UNA nota (por índice de idSale / idRelation).
+        const sTotal = `ROUND( IFNULL( ( SELECT ROUND( SUM( SD.importe ), 2)
+                                         FROM salesdetail AS SD
+                                         WHERE SD.idSale = S.idSale AND SD.active = :activo ), 0), 2)`;
+        const sAbonado = `ROUND( IFNULL( ( SELECT ROUND( SUM( PP.pago ), 2)
+                                           FROM payments AS PP
+                                           WHERE PP.idRelation = S.idSale
+                                             AND PP.relationType IN ('V','A')
+                                             AND PP.active = :activo ), 0), 2)`;
 
-            , '${ search }'
-            , ${ start }
-            , ${ limiter }
+        const aWhere = [
+            'SC.idUser = :idUser',
+            // Talleres: aquí solo los ANTERIORES al módulo nuevo, los que NO
+            // tienen renglón en taller (analisis/024).
+            'NOT EXISTS ( SELECT 1 FROM taller AS TT WHERE TT.idSale = S.idSale )',
+            'S.active = :activo'
+        ];
+        if( replacements.idSucursal > 0 ) aWhere.push( 'S.idSucursal = :idSucursal' );
+        if( sSearch !== '' )              aWhere.push( 'S.idSale LIKE :search' );
+        // Mismo rango que antes (los dos días completos), sin envolver la
+        // columna en una función.
+        if( sDesde !== '' )               aWhere.push( 'S.createDate >= CAST( :desde AS DATE ) AND S.createDate < DATE_ADD( CAST( :hasta AS DATE ), INTERVAL 1 DAY )' );
+        if( replacements.idCustomer > 0 ) aWhere.push( 'S.idCustomer = :idCustomer' );
+        if( replacements.idSaleType > 0 ) aWhere.push( 'S.idSaleType = :idSaleType' );
+        if( bPending )                    aWhere.push( `( ROUND( ${ sTotal } - ${ sAbonado }, 2) > 0 AND S.idSaleType <> 6 )` );
+        if( bPagada )                     aWhere.push( `ROUND( ${ sTotal } - ${ sAbonado }, 2) = 0` );
 
-            , ${ idSucursalLogON }
-            )`)
+        const sFiltro = `
+            FROM sales AS S
+            INNER JOIN sucursalesconfig AS SC ON S.idSucursal = SC.idSucursal`;
+        const sWhere = 'WHERE ' + aWhere.join( ' AND ' );
 
-        //////console.log(OSQL)
+        const [ oCuenta ] = await dbConnection.query(
+            `SELECT COUNT(*) AS iRows ${ sFiltro } ${ sWhere }`,
+            { replacements, type: dbConnection.QueryTypes.SELECT }
+        );
+        const iRows = Number( oCuenta?.iRows ) || 0;
+
+        const OSQL = iRows === 0 ? [] : await dbConnection.query(`
+            SELECT
+                Q.*
+                , CASE WHEN Q.idSaleType = 6 THEN 0
+                       ELSE ROUND( Q.total - Q.abonado, 2) END AS pendingAmount
+            FROM (
+                SELECT
+                    :iRows AS iRows
+                    , S.keyx AS _keyx
+                    , S.idSale
+                    , S.createDate
+                    , DATE_FORMAT( S.createDate, '%d-%m-%Y') AS createDateDate
+                    , DATE_FORMAT( S.createDate, '%h:%i:%s %p') AS createDateHours
+
+                    , S.idSucursal
+                    , SS.name AS sucursalDesc
+
+                    , S.idSeller_idUser
+                    , U.name AS sellerName
+
+                    , S.idCustomer
+                    , CONCAT( C.lastName, ' ', C.name ) AS customerName
+
+                    , S.idSaleType
+                    , CASE
+                        WHEN S.idSaleType = 5 AND STS.fechaEntrega IS NULL THEN CONCAT( ST.name, ' (', SSC.nombre, ')' )
+                        WHEN S.idSaleType = 5 AND STS.fechaEntrega IS NOT NULL THEN CONCAT( ST.name, ' (', SSC.nombre, ')' , ' FE: ' , DATE_FORMAT( STS.fechaEntrega, '%d-%m-%Y') )
+                        WHEN S.idSaleType = 3 AND S.fechaEntrega IS NOT NULL THEN CONCAT( ST.name, ' - Entregado ', DATE_FORMAT( S.fechaEntrega, '%d-%m-%Y') )
+                        ELSE ST.name END AS saleTypeDesc
+
+                    , ${ sTotal } AS total
+                    , ${ sAbonado } AS abonado
+
+                    , IFNULL(
+                    (
+                        SELECT
+                        CASE WHEN S.idSaleType <> 5 THEN GROUP_CONCAT( P.name )
+                                ELSE SD.descriptionTaller END
+                        FROM salesdetail AS SD
+                        INNER JOIN products AS P ON SD.idProduct = P.idProduct
+                        WHERE SD.idSale = S.idSale
+                        AND SD.active = :activo
+                        GROUP BY SD.idSale, S.idSaleType, SD.descriptionTaller
+                        LIMIT 1
+                    ), 0) AS ventaDesc
+
+                    , IFNULL(
+                    (
+                        SELECT
+                        ROUND( SUM( PP.pago ) ,2)
+                        FROM payments AS PP
+                        INNER JOIN corte_caja_ingresos AS CCI ON PP.idPayment = CCI.idPayment
+                        WHERE
+                            PP.active = 1
+                            AND PP.relationType IN('V','A')
+                            AND PP.idRelation = S.idSale
+                            AND PP.idFormaPago <> 5
+                        GROUP BY PP.idRelation
+                    )
+                    ,0) AS pagosYaEnCorte
+
+                    , S.active
+                    , S.fechaEntrega
+                    , S.idUserEntrega
+                    , UE.name AS userEntregaName
+
+                ${ sFiltro }
+                INNER JOIN sucursales AS SS ON S.idSucursal = SS.idSucursal
+                INNER JOIN users AS U ON S.idSeller_idUser = U.idUser
+                LEFT JOIN users AS UE ON S.idUserEntrega = UE.idUser
+                INNER JOIN customers AS C ON S.idCustomer = C.idCustomer
+                INNER JOIN sales_type AS ST ON S.idSaleType = ST.idSaleType
+                LEFT JOIN sobre_taller_status AS STS ON S.idSale = STS.idSale AND S.idSucursal = STS.idSucursal
+                LEFT JOIN sobre_status_cat AS SSC ON STS.idStatusSobre = SSC.idStatusSobre
+                ${ sWhere }
+                ORDER BY S.keyx DESC
+                LIMIT :start, :limiter
+            ) AS Q
+            ORDER BY Q._keyx DESC`,
+            { replacements: { ...replacements, iRows }, type: dbConnection.QueryTypes.SELECT }
+        );
 
         if(OSQL.length == 0){
 
@@ -250,8 +377,8 @@ const getVentasListWithPage = async(req, res = response) => {
         }
         else{
 
-            const iRows = ( OSQL.length > 0 ? OSQL[0].iRows: 0 );
-            
+            OSQL.forEach( ( o ) => { delete o._keyx; } );
+
             res.json({
                 status: 0,
                 message: "Ejecutado correctamente.",
@@ -260,15 +387,11 @@ const getVentasListWithPage = async(req, res = response) => {
                 rows: OSQL
                 }
             });
-            
+
         }
 
-        //await dbConnection.close();
-        
     }catch(error){
 
-        //await dbConnection.close();
-      
         res.json({
             status: 2,
             message: "Sucedió un error inesperado",
@@ -2515,8 +2638,14 @@ const getRepPagosCanceladosWithPage = async(req, res = response) => {
 
 };
 
+// Reporte de pagos (analisis/047). Antes llamaba a los SP getRepPagosSUM y
+// getRepPagosWithPage. El segundo metía TODOS los pagos visibles a una
+// tabla temporal sin índice y la unía contra payments (2-3 s sin fechas).
+// Ahora son consultas directas con los mismos filtros: el total, el conteo
+// y después solo los pagos de la página. La fecha va como rango sobre la
+// columna y todo va como parámetro (antes se pegaba en el SQL).
 const getRepPagosWithPage = async(req, res = response) => {
-    
+
     var {
         createDateStart = ''
         , createDateEnd = ''
@@ -2532,76 +2661,87 @@ const getRepPagosWithPage = async(req, res = response) => {
 
         , idUserLogON
         , idSucursalLogON
-       
+
     } = req.body;
-
-    //console.log(req.body)
-
-    //const dbConnectionNEW = await createConexion();
 
     try{
 
-        // Vendedor de la venta: entra a la consulta como número, nunca como
-        // texto, para que no se pueda colar nada en el CALL.
-        const idSellerFiltro = Number( idSeller ) > 0 ? Number( idSeller ) : 0;
+        const replacements = {
+            idUser: Number( idUserLogON ) || 0,
+            idSucursal: Number( idSucursalLogON ) || 0,
+            desde: String( createDateStart || '' ).substring(0, 10),
+            hasta: String( createDateEnd || '' ).substring(0, 10),
+            idCustomer: Number( idCustomer ) || 0,
+            idSale: String( idSale || '' ),
+            idPayment: String( idPayment || '' ),
+            idCorteCaja: String( idCorteCaja || '' ),
+            idSeller: Number( idSeller ) > 0 ? Number( idSeller ) : 0,
+            start: Math.max( 0, parseInt( start, 10 ) || 0 ),
+            limiter: Math.min( 200, Math.max( 1, parseInt( limiter, 10 ) || 10 ) )
+        };
 
-        // var OSQL_Sum = await dbConnection.query(`call getRepVentasSumByIdSaleType(
-        //     ${idUserLogON}
-        //     , '${createDateStart.substring(0, 10)}'
-        //     , '${createDateEnd.substring(0, 10)}'
-        //     , ${idCustomer}
-        //     , ${idSaleType}
+        const aWhere = [ 'SC.idUser = :idUser' ];
+        if( replacements.idSucursal > 0 )   aWhere.push( 'S.idSucursal = :idSucursal' );
+        if( replacements.desde !== '' )     aWhere.push( 'P.createDate >= CAST( :desde AS DATE ) AND P.createDate < CAST( :hasta AS DATE ) + INTERVAL 1 DAY' );
+        if( replacements.idCustomer > 0 )   aWhere.push( 'S.idCustomer = :idCustomer' );
+        if( replacements.idSale !== '' )    aWhere.push( 'S.idSale = :idSale' );
+        if( replacements.idPayment !== '' ) aWhere.push( 'P.idPayment = :idPayment' );
+        if( replacements.idCorteCaja !== '' ) aWhere.push( 'EXISTS ( SELECT 1 FROM corte_caja_ingresos AS CCF WHERE CCF.idPayment = P.idPayment AND CCF.idCorteCaja = :idCorteCaja )' );
+        if( replacements.idSeller > 0 )     aWhere.push( 'S.idSeller_idUser = :idSeller' );
 
-        //     , ${bCancel}
-        //     , ${bPending}
-        //     , ${bPagada}
+        const sDesde = `
+            FROM payments AS P
+            INNER JOIN sales AS S ON P.idRelation = S.idSale
+            INNER JOIN sucursalesconfig AS SC ON S.idSucursal = SC.idSucursal
+            WHERE ${ aWhere.join( ' AND ' ) }`;
 
-        //     , '${ search }'
-        //     , ${ start }
-        //     , ${ limiter }
+        const [ OSQL_Sum, [ oCuenta ] ] = await Promise.all([
+            dbConnection.query( `SELECT ROUND( SUM( P.pago ), 2) AS sumPagos ${ sDesde }`,
+                { replacements, type: dbConnection.QueryTypes.SELECT } ),
+            dbConnection.query( `SELECT COUNT(*) AS iRows ${ sDesde }`,
+                { replacements, type: dbConnection.QueryTypes.SELECT } )
+        ]);
+        const iRows = Number( oCuenta?.iRows ) || 0;
 
-        //     , ${ idSucursalLogON }
-        //     )`)
+        const OSQL = iRows === 0 ? [] : await dbConnection.query(`
+            SELECT
+                :iRows AS iRows
 
-        //console.log( OSQL_Sum )
+                , P.idPayment
 
-        var OSQL_Sum = await dbConnection.query(`call getRepPagosSUM(
-            ${idUserLogON}
-            , '${ createDateStart.substring(0, 10) }'
-            , '${ createDateEnd.substring(0, 10) }'
-            , ${ idCustomer }
-            , '${ idSale }'
-            , '${ idPayment }'
-            , '${ idCorteCaja }'
-            , ${ idSellerFiltro }
+                , S.idSale
+                , P.createDate
+                , DATE_FORMAT( P.createDate, '%d-%m-%Y') AS createDateDate
+                , DATE_FORMAT( P.createDate, '%h:%i:%s %p') AS createDateHours
 
-            , '${ search }'
-            , ${ start }
-            , ${ limiter }
+                , S.idSucursal
+                , SS.name AS sucursalDesc
 
-            , ${ idSucursalLogON }
-            )`)
+                , S.idSeller_idUser
+                , U.name AS sellerName
 
-        //console.log( OSQL_Sum[0] )
+                , S.idCustomer
+                , CONCAT( C.lastName, ' ',C.name ) AS customerName
 
-        var OSQL = await dbConnection.query(`call getRepPagosWithPage(
-            ${idUserLogON}
-            , '${ createDateStart.substring(0, 10) }'
-            , '${ createDateEnd.substring(0, 10) }'
-            , ${ idCustomer }
-            , '${ idSale }'
-            , '${ idPayment }'
-            , '${ idCorteCaja }'
-            , ${ idSellerFiltro }
+                , ROUND( IFNULL( P.pago ,0) ,2) AS totalPago
 
-            , '${ search }'
-            , ${ start }
-            , ${ limiter }
+                , IFNULL( CCI.idCorteCaja ,'') AS idCorteCaja
 
-            , ${ idSucursalLogON }
-            )`)
-
-        //console.log(OSQL)
+            FROM (
+                SELECT P.idPayment, P.keyx
+                ${ sDesde }
+                ORDER BY P.keyx DESC
+                LIMIT :start, :limiter
+            ) AS PAG
+            INNER JOIN payments AS P ON P.idPayment = PAG.idPayment
+            INNER JOIN sales AS S ON P.idRelation = S.idSale
+            INNER JOIN sucursales AS SS ON S.idSucursal = SS.idSucursal
+            INNER JOIN users AS U ON S.idSeller_idUser = U.idUser
+            INNER JOIN customers AS C ON S.idCustomer = C.idCustomer
+            LEFT JOIN corte_caja_ingresos AS CCI ON CCI.idPayment = P.idPayment
+            ORDER BY PAG.keyx DESC`,
+            { replacements: { ...replacements, iRows }, type: dbConnection.QueryTypes.SELECT }
+        );
 
         if(OSQL.length == 0){
 
@@ -2617,8 +2757,6 @@ const getRepPagosWithPage = async(req, res = response) => {
         }
         else{
 
-            const iRows = ( OSQL.length > 0 ? OSQL[0].iRows: 0 );
-            
             res.json({
                 status: 0,
                 message: "Ejecutado correctamente.",
@@ -2626,18 +2764,13 @@ const getRepPagosWithPage = async(req, res = response) => {
                     count: iRows,
                     rows: OSQL,
                     OSQL_Sum: OSQL_Sum
-                    //repVentasSumByIdSaleType: OSQL_Sum
                 }
             });
-            
+
         }
 
-        // await dbConnectionNEW.close();
-        
     }catch(error){
 
-        // await dbConnectionNEW.close();
-      
         res.json({
             status: 2,
             message: "Sucedió un error inesperado",
@@ -3875,16 +4008,19 @@ const getTallerPaginado = async(req, res = response) => {
         const dateEnd         = createDateEnd   ? createDateEnd.substring(0, 10)   : '';
         const idSaleSearch    = idSale ? `%${idSale}%` : null;
 
-        // ── Subquery compartido de abonos ────────────────────────────────────────
-        const abonadoJoin = `
-            LEFT JOIN (
-                SELECT PP.idRelation, ROUND( SUM(PP.pago), 2) AS abonado
+        // ── Abonado de UN folio ──────────────────────────────────────────────────
+        // Antes era un LEFT JOIN que sumaba TODOS los pagos del sistema, dos
+        // veces por petición (conteo y página). Ahora se suma por folio, con
+        // el índice de idRelation: solo para los folios de la página, o para
+        // los que pasan los demás filtros cuando se pide Pendientes/Pagadas
+        // (analisis/047).
+        const sqlAbonado = `(
+                SELECT ROUND( SUM(PP.pago), 2)
                 FROM payments AS PP
                 WHERE PP.relationType IN ('V','A')
                   AND PP.active = :payActive
-                GROUP BY PP.idRelation
-            ) AS AAA ON AAA.idRelation = T.idSale
-        `;
+                  AND PP.idRelation = T.idSale
+            )`;
 
         // Fecha prometida vencida: el trabajo sigue en el taller (Cotización,
         // Pedido o Asignado) y la fecha prometida al cliente ya pasó. Desde
@@ -3904,16 +4040,16 @@ const getTallerPaginado = async(req, res = response) => {
         // ── Cláusulas WHERE compartidas ──────────────────────────────────────────
         const whereBase = `
             INNER JOIN sucursalesconfig AS SC ON T.idSucursal = SC.idSucursal
-            ${abonadoJoin}
             WHERE SC.idUser    = :idUserLogON
               -- Los borradores internos no existen para el negocio (analisis/041).
               AND T.bInterno = 0
               AND ( :idTallerStatus = 7 OR T.active = :activeFilter )
               AND ( :idSaleSearch IS NULL OR T.idSale LIKE :idSaleSearch )
-              AND ( :dateStart = '' OR CAST(T.createDate AS DATE) BETWEEN CAST(:dateStart AS DATE) AND CAST(:dateEnd AS DATE) )
+              ${ dateStart === '' ? '' : `-- Mismo rango (los dos días completos), sin función sobre la columna.
+              AND T.createDate >= CAST(:dateStart AS DATE) AND T.createDate < DATE_ADD( CAST(:dateEnd AS DATE), INTERVAL 1 DAY )` }
               AND ( :idCustomer = 0  OR T.idCustomer = :idCustomer )
-              AND ( :bPending        = 0  OR ( ROUND( IFNULL(T.precioTotal, 0), 2) - IFNULL(AAA.abonado, 0) ) > 0 )
-              AND ( :bPagada         = 0  OR ( ROUND( IFNULL(T.precioTotal, 0), 2) - IFNULL(AAA.abonado, 0) ) = 0 )
+              ${ bPending ? `AND ( ROUND( IFNULL(T.precioTotal, 0), 2) - IFNULL(${sqlAbonado}, 0) ) > 0` : '' }
+              ${ bPagada  ? `AND ( ROUND( IFNULL(T.precioTotal, 0), 2) - IFNULL(${sqlAbonado}, 0) ) = 0` : '' }
               AND ( :idTallerStatus  = 0  OR T.idTallerStatus = :idTallerStatus )
               AND ( :bVencidos       = 0  OR ( ${sqlDiasVencido} ) > 0 )
               AND ( :idTecnico       = 0  OR EXISTS (
@@ -3932,12 +4068,10 @@ const getTallerPaginado = async(req, res = response) => {
             idCustomer: idCustomer || 0,
             idTallerStatus: idTallerStatus || 0,
             idTecnico: idTecnico || 0,
-            bPending,
-            bPagada,
             bVencidos,
             hoy:     moment().format('YYYY-MM-DD'),
-            start:   Number(start)   || 0,
-            limiter: Number(limiter) || 10
+            start:   Math.max( 0, parseInt( start, 10 ) || 0 ),
+            limiter: Math.min( 200, Math.max( 1, parseInt( limiter, 10 ) || 10 ) )
         };
 
         // ── COUNT ────────────────────────────────────────────────────────────────
@@ -3989,8 +4123,8 @@ const getTallerPaginado = async(req, res = response) => {
                        THEN 1 ELSE 0
                   END                                        AS bVenceHoy
                 , ROUND(IFNULL(T.precioTotal, 0), 2)         AS total
-                , ROUND(IFNULL(AAA.abonado, 0), 2)           AS abonado
-                , ROUND(IFNULL(T.precioTotal, 0) - IFNULL(AAA.abonado, 0), 2) AS pendingAmount
+                , ROUND(IFNULL(${sqlAbonado}, 0), 2)        AS abonado
+                , ROUND(IFNULL(T.precioTotal, 0) - IFNULL(${sqlAbonado}, 0), 2) AS pendingAmount
                 , IFNULL((
                     SELECT ROUND(SUM(PP2.pago), 2)
                     FROM payments AS PP2

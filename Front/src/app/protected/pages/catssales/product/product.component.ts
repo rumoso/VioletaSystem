@@ -24,6 +24,7 @@ import { PrintTicketService } from 'src/app/protected/services/print-ticket.serv
 import { PrintersService } from 'src/app/protected/services/printers.service';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { CajaImpresoraService } from 'src/app/protected/services/caja-impresora.service';
 
 @Component({
   selector: 'app-product',
@@ -31,6 +32,10 @@ import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
   styleUrls: ['./product.component.css']
 })
 export class ProductComponent implements OnInit {
+
+  // true si el modal guardó algo; el listado que lo abrió solo recarga
+  // en ese caso (analisis/047).
+  bGuardado: boolean = false;
 
   private _appMain: string = environment.appMain;
 
@@ -85,6 +90,7 @@ export class ProductComponent implements OnInit {
     ////************************************************ */
 
   constructor(
+    private cajaImpServ: CajaImpresoraService,
     @Optional() private dialogRef: MatDialogRef<ProductComponent>
     ,@Optional() @Inject(MAT_DIALOG_DATA) public OParamsData: any
 
@@ -142,7 +148,7 @@ export class ProductComponent implements OnInit {
       this.authServ.checkSession();
       this.idUserLogON = await this.authServ.getIdUserSession();
 
-      var oActions = await this.authServ.CGetActionsPermissionPromise( this.idUserLogON );
+      var oActions = await this.authServ.fn_getActionsSesion( this.idUserLogON ); // de la sesión (analisis/047)
       this.prod_EditGrupos = oActions.some( ( action: any ) => action.name === 'prod_EditGrupos');
       this.prod_EditFamilias = oActions.some( ( action: any ) => action.name === 'prod_EditFamilias');
       this.prod_ModAutorizado = oActions.some( ( action: any ) => action.name === 'prod_ModAutorizado');
@@ -328,6 +334,7 @@ export class ProductComponent implements OnInit {
               this.productsServ.updateProductPrice( oParams )
                 .subscribe({
                   next: (resp: ResponseDB_CRUD) => {
+                    this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
                     if( resp.status === 0 ){
                       this.servicesGServ.showAlert('S', 'OK!', resp.message, true);
                     }
@@ -359,6 +366,7 @@ export class ProductComponent implements OnInit {
         this.productsServ.CUpdateProduct( this.productForm )
           .subscribe({
             next: (resp: ResponseDB_CRUD) => {
+              this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
 
               if( resp.status === 0 ){
                 this.servicesGServ.showAlert('S', 'OK!', resp.message, true);
@@ -380,6 +388,7 @@ export class ProductComponent implements OnInit {
       this.productsServ.CInsertProduct( this.productForm )
         .subscribe({
           next: (resp: ResponseDB_CRUD) => {
+            this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
 
             if( resp.status === 0 ){
               this.idProduct = resp.insertID;
@@ -437,7 +446,7 @@ export class ProductComponent implements OnInit {
 
     if( this.productForm.idProduct == 0 && this.productForm.barCode.length > 0){
 
-      this.bShowSpinner = true;
+      // Validar el código es una lectura: no oscurece la pantalla (analisis/047).
 
       this.productsServ.CGetProductByBarCode( this.productForm.barCode, this.idUserLogON )
         .subscribe({
@@ -449,13 +458,11 @@ export class ProductComponent implements OnInit {
 
             }
 
-            this.bShowSpinner = false;
 
           },
           error: (ex) => {
 
             this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-            this.bShowSpinner = false;
 
           }
         })
@@ -464,35 +471,14 @@ export class ProductComponent implements OnInit {
   }
 
   fn_getSelectPrintByIdUser( idUser: number ) {
-
-    this.printersServ.CGetSelectPrinterByIdUser( idUser )
-    .subscribe({
-
-      next: ( resp: ResponseGet ) => {
-
-        if( resp.status == 0 ){
-
-          this.selectPrinter.idSucursal = resp.data.idSucursal;
-          this.selectPrinter.idPrinter = resp.data.idPrinter;
-          this.selectPrinter.printerName = resp.data.printerName;
-
-        }
-        else{
-
-          this.selectPrinter.idSucursal = 0;
-          this.selectPrinter.idPrinter = 0;
-          this.selectPrinter.printerName = '';
-
-        }
-
-        console.log( resp );
-      },
-      error: (ex: HttpErrorResponse) => {
-        this.servicesGServ.showSnakbar( ex.error.data );
-      }
-
-    })
-
+    // La impresora del usuario sale de CajaImpresoraService, que la pide
+    // una vez por sesión (analisis/047). Con caja abierta y sin impresora
+    // elegida, queda la de la caja (misma regla que Ventas y Taller).
+    this.cajaImpServ.fn_cargar( idUser ).then( () => {
+      this.selectPrinter.idSucursal = this.cajaImpServ.selectPrinter.idSucursal;
+      this.selectPrinter.idPrinter = this.cajaImpServ.selectPrinter.idPrinter;
+      this.selectPrinter.printerName = this.cajaImpServ.selectPrinter.printerName;
+    });
   }
 
 
@@ -835,9 +821,12 @@ export class ProductComponent implements OnInit {
       idProduct: this.idProduct
     }
 
-    this.servicesGServ.showModalWithParams( InventarylogComponent, paramsMDL, '620px')
-    .afterClosed().subscribe({
+    const oRefInv = this.servicesGServ.showModalWithParams( InventarylogComponent, paramsMDL, '620px');
+    oRefInv.afterClosed().subscribe({
       next: ( resp ) =>{
+
+        // Cambió la existencia: el listado de productos debe recargar (analisis/047).
+        if( ( oRefInv.componentInstance as any )?.bGuardado ) this.bGuardado = true;
 
         this.fn_getInventarylogByIdProductWithPage();
 

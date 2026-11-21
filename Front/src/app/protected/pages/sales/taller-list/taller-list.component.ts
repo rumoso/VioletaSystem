@@ -26,6 +26,7 @@ import { PageTitleService } from 'src/app/protected/services/page-title.service'
 import { TallerCancelacionService } from 'src/app/protected/services/taller-cancelacion.service';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_trackIndice, fn_trackPor } from 'src/app/protected/utils/track-by';
 
 @Component({
   selector: 'app-taller-list',
@@ -33,6 +34,9 @@ import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
   styleUrls: ['../../estilos/vio-lista.css', './taller-list.component.css']
 })
 export class TallerListComponent implements OnInit, OnDestroy {
+
+  // trackBy de las tablas (analisis/047).
+  readonly trackTaller = fn_trackPor('idTaller', 'idSale');
 //////////////////////////////////////////////////////////////////////////////////////////////////
 // SECCIÓN DE VARIABLES
 //////////////////////////////////////////////////////////////////////////////////////////////////

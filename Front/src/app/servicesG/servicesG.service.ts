@@ -7,8 +7,10 @@ import { ConfirmComponent } from '../components/confirm/confirm.component';
 import { AlertComponent } from '../components/alert/alert.component';
 import { Overlay } from '@angular/cdk/overlay';
 
-import * as XLSX from 'xlsx';
-import { saveAs } from 'file-saver';
+// Solo tipos: xlsx y file-saver pesan cientos de KB y este servicio lo carga todo
+// el sistema (incluido el login). Las librerías reales se traen con import()
+// dinámico dentro de exportToExcel, así solo se descargan al exportar.
+import type * as XLSX from 'xlsx';
 import { ColumnFormat } from '../protected/interfaces/global.interfaces';
 
 @Injectable({
@@ -40,46 +42,63 @@ import { ColumnFormat } from '../protected/interfaces/global.interfaces';
     //   saveAs(blob, filename);
     // }
 
-    exportToExcel(data: any[], filename: string, columnFormats?: ColumnFormat[]): void {
-      const ws: XLSX.WorkSheet = XLSX.utils.json_to_sheet(data);
+    // Async porque xlsx y file-saver se cargan bajo demanda (chunk aparte, una sola
+    // descarga por sesión: el navegador cachea el módulo tras el primer import()).
+    // Los llamadores existentes lo usan como "dispara y olvida", y siguen funcionando.
+    async exportToExcel(data: any[], filename: string, columnFormats?: ColumnFormat[]): Promise<void> {
+      try {
+        const [XLSXLib, fileSaver] = await Promise.all([import('xlsx'), import('file-saver')]);
+        // file-saver es CommonJS: según cómo lo envuelva el bundler, saveAs puede venir
+        // como export con nombre o dentro de default.
+        const saveAs: (data: Blob, filename?: string) => void =
+          (fileSaver as any).saveAs ?? (fileSaver as any).default?.saveAs ?? (fileSaver as any).default;
 
-      // Aplicar formatos a columnas completas si se proporcionan
-      if (columnFormats) {
-        this.applyColumnFormats(ws, columnFormats);
+        const ws: XLSX.WorkSheet = XLSXLib.utils.json_to_sheet(data);
+
+        // Aplicar formatos a columnas completas si se proporcionan
+        if (columnFormats) {
+          this.applyColumnFormats(XLSXLib, ws, columnFormats);
+        }
+
+        const columnWidths = this.calculateColumnWidths(data);
+        ws['!cols'] = columnWidths;
+
+        // Configurar protección de la hoja directamente en la hoja de trabajo
+        ws['!protect'] = {
+          password: 'Violeta2024', // Define una contraseña si es necesario
+          formatCells: false,
+          formatColumns: false,
+          formatRows: false,
+          insertColumns: false,
+          insertRows: false,
+          insertHyperlinks: false,
+          deleteColumns: false,
+          deleteRows: false,
+        };
+
+        const wb: XLSX.WorkBook = XLSXLib.utils.book_new();
+        XLSXLib.utils.book_append_sheet(wb, ws, 'Sheet1');
+
+        const excelBuffer: any = XLSXLib.write(wb, { bookType: 'xlsx', type: 'array' });
+        const blob: Blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        saveAs(blob, filename);
+      } catch (error) {
+        // Si falla la descarga del chunk (red caída) o la generación, avisamos en vez de
+        // fallar en silencio, porque los llamadores no esperan la promesa.
+        console.error('exportToExcel:', error);
+        this.showSnakbar('No se pudo generar el archivo de Excel');
       }
-
-      const columnWidths = this.calculateColumnWidths(data);
-      ws['!cols'] = columnWidths;
-
-      // Configurar protección de la hoja directamente en la hoja de trabajo
-      ws['!protect'] = {
-        password: 'Violeta2024', // Define una contraseña si es necesario
-        formatCells: false,
-        formatColumns: false,
-        formatRows: false,
-        insertColumns: false,
-        insertRows: false,
-        insertHyperlinks: false,
-        deleteColumns: false,
-        deleteRows: false,
-      };
-
-      const wb: XLSX.WorkBook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-
-      const excelBuffer: any = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-      const blob: Blob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      saveAs(blob, filename);
     }
 
-    private applyColumnFormats(ws: XLSX.WorkSheet, columnFormats: ColumnFormat[]): void {
+    // Recibe la librería ya cargada porque aquí solo tenemos los tipos estáticos.
+    private applyColumnFormats(XLSXLib: typeof XLSX, ws: XLSX.WorkSheet, columnFormats: ColumnFormat[]): void {
       columnFormats.forEach((format) => {
         const { col, numberFormat, currencyFormat, textAlignment } = format;
 
         // Aplicar formato a todas las celdas de la columna
-        for (let row = 1; row <= XLSX.utils.decode_range(ws['!ref']!).e.r; ++row) {
+        for (let row = 1; row <= XLSXLib.utils.decode_range(ws['!ref']!).e.r; ++row) {
           const cellAddress = { r: row, c: col };
-          const cell = ws[XLSX.utils.encode_cell(cellAddress)];
+          const cell = ws[XLSXLib.utils.encode_cell(cellAddress)];
 
           // Aplicar formato según las opciones proporcionadas para la columna específica
           if (numberFormat) {

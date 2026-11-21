@@ -493,13 +493,39 @@ const fn_getResumenSemanal = async(fechaInicio, fechaFin, idEmpleado, transactio
         { replacements: { idEmpleado, fechaInicio, fechaFin }, type: dbConnection.QueryTypes.SELECT, transaction }
     );
 
+    // Las tres lecturas de cada empleado no dependen entre sí ni de los
+    // demás empleados: sin transacción se piden todas en paralelo
+    // (analisis/047; antes eran 3 por empleado, una tras otra). Dentro de
+    // una transacción van en orden, como siempre.
+    const fn_datosEmpleado = async (emp) => {
+        if (transaction) {
+            const resumen = await fn_getResumenPeriodo(emp.idEmpleado, fechaInicio, fechaFin, transaction);
+            const bConHorario = await fn_tieneHorarioConfigurado(emp.idEmpleado, transaction);
+            const estadoPago = await fn_getEstadoPagoSemana(emp.idEmpleado, fechaInicio, fechaFin, transaction);
+            return { resumen, bConHorario, estadoPago };
+        }
+        const [ resumen, bConHorario, estadoPago ] = await Promise.all([
+            fn_getResumenPeriodo(emp.idEmpleado, fechaInicio, fechaFin),
+            fn_tieneHorarioConfigurado(emp.idEmpleado),
+            fn_getEstadoPagoSemana(emp.idEmpleado, fechaInicio, fechaFin)
+        ]);
+        return { resumen, bConHorario, estadoPago };
+    };
+
+    const aDatos = [];
+    if (transaction) {
+        for (const emp of empleados) aDatos.push(await fn_datosEmpleado(emp));
+    } else {
+        aDatos.push(...await Promise.all(empleados.map(fn_datosEmpleado)));
+    }
+
     const resultado = [];
 
-    for (const emp of empleados) {
+    for (let i = 0; i < empleados.length; i++) {
 
-        const resumen = await fn_getResumenPeriodo(emp.idEmpleado, fechaInicio, fechaFin, transaction);
-        const bSinHorario = !(await fn_tieneHorarioConfigurado(emp.idEmpleado, transaction));
-        const estadoPago = await fn_getEstadoPagoSemana(emp.idEmpleado, fechaInicio, fechaFin, transaction);
+        const emp = empleados[i];
+        const { resumen, estadoPago } = aDatos[i];
+        const bSinHorario = !aDatos[i].bConHorario;
 
         resultado.push({
             idEmpleado: emp.idEmpleado,

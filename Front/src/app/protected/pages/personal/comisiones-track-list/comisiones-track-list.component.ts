@@ -107,15 +107,15 @@ export class ComisionesTrackListComponent implements OnInit, OnDestroy {
 
   fn_abrirTracking( item: any ) {
 
-    this.servicesGServ.showModalWithParams(ComisionesTrackDetalleComponent, {
+    const oRefMdl = this.servicesGServ.showModalWithParams(ComisionesTrackDetalleComponent, {
       idUser: item ? item.idUser : 0,
       nombreEmpleado: item ? item.nombreEmpleado : '',
       startDate: this.startDateControl.value || '',
       endDate: this.endDateControl.value || ''
-    }, '950px')
-    .afterClosed().subscribe({
+    }, '950px');
+    oRefMdl.afterClosed().subscribe({
       next: () => {
-        this.fn_getList();
+        if( ( oRefMdl.componentInstance as any )?.huboCambios ){ this.fn_getList(); } // solo si guardó (analisis/047)
       }
     });
   }

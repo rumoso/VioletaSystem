@@ -20,7 +20,7 @@
         Actualizado {{ sDesdeActualizacion }}
       </span>
 
-      <button mat-stroked-button class="dbp-btn-refrescar" (click)="fn_cargarTodo()">
+      <button mat-stroked-button class="dbp-btn-refrescar" (click)="fn_cargarTodo(true)">
         <mat-icon>refresh</mat-icon> Actualizar
       </button>
 
@@ -357,6 +357,8 @@
     <!-- ─────────── 2. CARTERA ─────────── -->
     <div class="dbp-group-label">
       <span>EL DINERO QUE ESTÁ AFUERA</span>
+      <span class="dbp-calculado" *ngIf="cartera.data?.calculadoEn"
+            title="Se recalcula cada 10 min o con Actualizar">calculado {{ fn_horaCalculo( cartera.data.calculadoEn ) }}</span>
     </div>
 
     <div class="dbp-grid dbp-grid--cartera">
@@ -504,6 +506,8 @@
     <!-- ─────────── 3. CAPITAL DORMIDO ─────────── -->
     <div class="dbp-group-label">
       <span>CAPITAL DORMIDO</span>
+      <span class="dbp-calculado" *ngIf="inventario.data?.calculadoEn"
+            title="Se recalcula cada 10 min o con Actualizar">calculado {{ fn_horaCalculo( inventario.data.calculadoEn ) }}</span>
     </div>
 
     <div class="dbp-card dbp-card--suelta">

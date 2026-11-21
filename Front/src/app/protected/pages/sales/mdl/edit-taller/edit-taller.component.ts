@@ -12,6 +12,7 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ActionAuthorizationComponent } from '../../../security/users/mdl/action-authorization/action-authorization.component';
 import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { CajaImpresoraService } from 'src/app/protected/services/caja-impresora.service';
 
 @Component({
   selector: 'app-edit-taller',
@@ -19,6 +20,10 @@ import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
   styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './edit-taller.component.css']
 })
 export class EditTallerComponent {
+
+  // true si el modal guardó algo; el listado que lo abrió solo recarga
+  // en ese caso (analisis/047).
+  bGuardado: boolean = false;
 
 
   //#region VARIABLES
@@ -43,6 +48,7 @@ export class EditTallerComponent {
   }
 
   constructor(
+    private cajaImpServ: CajaImpresoraService,
     private dialogRef: MatDialogRef<EditTallerComponent>
     ,@Inject(MAT_DIALOG_DATA) public ODataP: any
 
@@ -155,6 +161,7 @@ export class EditTallerComponent {
                   this.salesServ.CEditSobreTaller( oParams )
                   .subscribe({
                     next: (resp: any) => {
+                      this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
 
                       if( resp.status === 0 ){
 
@@ -197,35 +204,14 @@ export class EditTallerComponent {
   }
 
   fn_getSelectPrintByIdUser( idUser: number ) {
-
-    this.printersServ.CGetSelectPrinterByIdUser( idUser )
-    .subscribe({
-
-      next: ( resp: ResponseGet ) => {
-
-        if( resp.status == 0 ){
-
-          this.selectPrinter.idSucursal = resp.data.idSucursal;
-          this.selectPrinter.idPrinter = resp.data.idPrinter;
-          this.selectPrinter.printerName = resp.data.printerName;
-
-        }
-        else{
-
-          this.selectPrinter.idSucursal = 0;
-          this.selectPrinter.idPrinter = 0;
-          this.selectPrinter.printerName = '';
-
-        }
-
-        console.log( resp );
-      },
-      error: (ex: HttpErrorResponse) => {
-        this.servicesGServ.showSnakbar( ex.error.data );
-      }
-
-    })
-
+    // La impresora del usuario sale de CajaImpresoraService, que la pide
+    // una vez por sesión (analisis/047). Con caja abierta y sin impresora
+    // elegida, queda la de la caja (misma regla que Ventas y Taller).
+    this.cajaImpServ.fn_cargar( idUser ).then( () => {
+      this.selectPrinter.idSucursal = this.cajaImpServ.selectPrinter.idSucursal;
+      this.selectPrinter.idPrinter = this.cajaImpServ.selectPrinter.idPrinter;
+      this.selectPrinter.printerName = this.cajaImpServ.selectPrinter.printerName;
+    });
   }
 
   //#endregion

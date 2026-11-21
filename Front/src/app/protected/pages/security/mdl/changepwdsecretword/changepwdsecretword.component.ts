@@ -76,7 +76,7 @@ export class ChangepwdsecretwordComponent {
     this.authServ.checkSession();
     this.idUserLogON = await this.authServ.getIdUserSession();
 
-    this.cajaImpServ.fn_cargar( this.idUserLogON );
+    this.cajaImpServ.fn_cargar( this.idUserLogON, true );
 
     await this.menuPrefServ.fn_cargar( this.idUserLogON );
     this.bPrefCargada = true;
@@ -130,14 +130,14 @@ export class ChangepwdsecretwordComponent {
   fn_abrirCaja(): void {
     this.servicesGServ.showModalWithParams( SelectCajaComponent, { idUser: this.idUserLogON }, '2000px' )
     .afterClosed().subscribe({
-      next: () => this.cajaImpServ.fn_cargar( this.idUserLogON )
+      next: () => this.cajaImpServ.fn_cargar( this.idUserLogON, true )
     });
   }
 
   fn_elegirImpresora(): void {
     this.servicesGServ.showModalWithParams( SelectPrintComponent, { idUser: this.idUserLogON }, '2000px' )
     .afterClosed().subscribe({
-      next: () => this.cajaImpServ.fn_cargar( this.idUserLogON )
+      next: () => this.cajaImpServ.fn_cargar( this.idUserLogON, true )
     });
   }
 

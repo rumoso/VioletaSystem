@@ -248,7 +248,10 @@ const generarAllComisiones = async(req, res) => {
         message: ""
     };
 
-    var dbConnectionNEW = await createConexion();
+    // Conexión compartida (analisis/047): antes se creaba un pool nuevo aquí y
+    // otro por cada vendedor, y no siempre se cerraban.
+    var dbConnectionNEW = dbConnection;
+    var tran = null;
 
     var bOK = false;
     var idSale = '';
@@ -309,9 +312,7 @@ const generarAllComisiones = async(req, res) => {
 
             for( var pp = 0; pp < oSellers.length; pp++ )
             {
-                dbConnectionNEW = await createConexion();
-
-                var tran = await dbConnectionNEW.transaction();
+                tran = await dbConnectionNEW.transaction();
 
                 var idSeller_idUser = oSellers[pp];
 
@@ -590,7 +591,6 @@ const generarAllComisiones = async(req, res) => {
         
                 }
 
-                await dbConnectionNEW.close();
             }
 
         }
@@ -598,8 +598,11 @@ const generarAllComisiones = async(req, res) => {
     }catch(error){
 
         //console.log( error )
-        
-        await dbConnectionNEW.close();
+
+        // Si truena a medio vendedor, su transacción no se queda abierta.
+        if( tran && !tran.finished ){
+            await tran.rollback();
+        }
 
 
         //console.log( error.message )
@@ -635,7 +638,7 @@ const getComisionesListWithPage = async(req, res = response) => {
 
     //console.log(req.body)
 
-    const dbConnectionNEW = await createConexion();
+    const dbConnectionNEW = dbConnection;
 
     try{
 
@@ -697,11 +700,9 @@ const getComisionesListWithPage = async(req, res = response) => {
             
         }
 
-        await dbConnectionNEW.close();
         
     }catch(error){
 
-        await dbConnectionNEW.close();
       
         res.json({
             status: 2,
@@ -724,7 +725,7 @@ const getComisionDetail = async(req, res = response) => {
 
     //console.log(req.body)
 
-    const dbConnectionNEW = await createConexion();
+    const dbConnectionNEW = dbConnection;
 
     try{
 
@@ -759,11 +760,9 @@ const getComisionDetail = async(req, res = response) => {
             
         }
 
-        await dbConnectionNEW.close();
         
     }catch(error){
 
-        await dbConnectionNEW.close();
       
         res.json({
             status: 2,
@@ -790,7 +789,7 @@ const getComisionesPagosDetailListWithPage = async(req, res = response) => {
 
     //console.log(req.body)
 
-    const dbConnectionNEW = await createConexion();
+    const dbConnectionNEW = dbConnection;
 
     try{
 
@@ -825,11 +824,9 @@ const getComisionesPagosDetailListWithPage = async(req, res = response) => {
             
         }
 
-        await dbConnectionNEW.close();
         
     }catch(error){
 
-        await dbConnectionNEW.close();
       
         res.json({
             status: 2,

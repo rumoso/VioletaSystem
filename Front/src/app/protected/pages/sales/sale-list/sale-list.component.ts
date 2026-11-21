@@ -35,6 +35,7 @@ import {
 import { DashboardService } from 'src/app/protected/services/dashboard.service';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_trackIndice, fn_trackPor } from 'src/app/protected/utils/track-by';
 
 // Tipos de venta que nacen en taller (rápidas y garantía): no se filtran
 // desde la consulta de ventas (analisis/024).
@@ -46,6 +47,9 @@ const SALESTYPE_TALLER = [7, 8];
   styleUrls: ['../../estilos/vio-lista.css', './sale-list.component.css']
 })
 export class SaleListComponent implements OnInit, OnDestroy {
+
+  // trackBy de las tablas (analisis/047).
+  readonly trackVenta = fn_trackPor('idSale');
 //////////////////////////////////////////////////////////////////////////////////////////////////
 // SECCIÓN DE VARIABLES
 //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -375,10 +379,10 @@ constructor(
         idSale: idSale
       }
 
-        this.servicesGServ.showModalWithParams( EditTallerComponent, OParams, '1500px')
-        .afterClosed().subscribe({
+        const oRefMdl = this.servicesGServ.showModalWithParams( EditTallerComponent, OParams, '1500px');
+        oRefMdl.afterClosed().subscribe({
           next: ( resp ) =>{
-            this.fn_getVentasListWithPage();
+            if( ( oRefMdl.componentInstance as any )?.bGuardado ){ this.fn_getVentasListWithPage(); } // solo si guardó (analisis/047)
           }
       });
 
@@ -575,11 +579,11 @@ fn_ShowEgresos(){
     idCaja: this.selectCajas.idCaja
   }
 
-  this.servicesGServ.showModalWithParams( EgresosComponent, paramsMDL, '2000px')
-  .afterClosed().subscribe({
+  const oRefMdl = this.servicesGServ.showModalWithParams( EgresosComponent, paramsMDL, '2000px');
+  oRefMdl.afterClosed().subscribe({
     next: ( resp ) =>{
 
-      this.fn_getVentasListWithPage();
+      if( ( oRefMdl.componentInstance as any )?.bGuardado ){ this.fn_getVentasListWithPage(); } // solo si guardó (analisis/047)
     }
   });
 
@@ -591,11 +595,11 @@ fn_ShowIngresos(){
     idCaja: this.selectCajas.idCaja
   }
 
-  this.servicesGServ.showModalWithParams( IngresosComponent, paramsMDL, '2000px')
-  .afterClosed().subscribe({
+  const oRefMdl = this.servicesGServ.showModalWithParams( IngresosComponent, paramsMDL, '2000px');
+  oRefMdl.afterClosed().subscribe({
     next: ( resp ) =>{
 
-      this.fn_getVentasListWithPage();
+      if( ( oRefMdl.componentInstance as any )?.bGuardado ){ this.fn_getVentasListWithPage(); } // solo si guardó (analisis/047)
     }
   });
 

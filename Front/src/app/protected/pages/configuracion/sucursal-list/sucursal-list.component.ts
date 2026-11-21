@@ -9,6 +9,7 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { environment } from 'src/environments/environment';
 import { SucursalComponent } from '../mdl/sucursal/sucursal.component';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { BusquedaListado } from 'src/app/protected/utils/busqueda-listado';
 
 // Catálogo de sucursales (analisis/021-catalogo-sucursales.md).
 //
@@ -70,17 +71,25 @@ export class SucursalListComponent implements OnInit, OnDestroy {
     this.subBusqueda?.unsubscribe();
   }
 
+  // Búsqueda: solo si el texto cambió, sin pantalla de carga y
+  // descartando respuestas viejas (analisis/047).
+  private oBusqueda = new BusquedaListado();
+
   ev_fn_busqueda(): void {
-    this.timeBusqueda.next( this.sBusqueda );
+    if( this.oBusqueda.fn_cambio( this.sBusqueda ) ){
+      this.timeBusqueda.next( this.sBusqueda );
+    }
   }
 
   fn_cargar(): void {
 
-    this.bShowSpinner = true;
+    const iPet = this.oBusqueda.fn_nueva();
+    this.bShowSpinner = this.oBusqueda.fn_bSpinner();
 
     this.sucursalesServ.CGetSucursalesList( this.sBusqueda, this.bIncluirInactivas )
       .subscribe({
         next: ( resp: ResponseGet ) => {
+          if( !this.oBusqueda.fn_vigente( iPet ) ) return;
           this.bShowSpinner = false;
           if( resp.status === 0 ){
             this.sucursales = resp.data.rows || [];

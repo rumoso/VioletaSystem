@@ -1,5 +1,7 @@
 const express = require('express');
 const cors = require('cors');
+const compression = require('compression');
+const { limiteListados } = require('../middlewares/limite-listados');
 const path = require('path');
 const { dbConnection } = require('../database/config');
 
@@ -83,12 +85,19 @@ class Server{
         //CORS
         this.app.use( cors() );
 
+        // Respuestas comprimidas (analisis/047): los listados JSON viajan
+        // varias veces más chicos. No hay SSE ni streams que excluir.
+        this.app.use( compression() );
+
         //Lectura y parse del body
         // Foto de perfil (analisis/042): solo esta ruta acepta hasta 1 MB.
         // Ya parseado aquí, el express.json global la deja pasar; el
         // límite global sigue en 100 KB.
         this.app.use( `${ this.paths.faceRecognition }/saveUserFoto`, express.json({ limit: '1mb' }) );
         this.app.use( express.json() );
+
+        // start/limiter como enteros y tope de 200 en los listados (analisis/047).
+        this.app.use( limiteListados );
 
         //Directorio público
         this.app.use(express.static('public'));

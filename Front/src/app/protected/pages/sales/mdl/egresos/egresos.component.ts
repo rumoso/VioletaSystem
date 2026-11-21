@@ -10,6 +10,7 @@ import { PrintTicketService } from 'src/app/protected/services/print-ticket.serv
 import { PrintersService } from 'src/app/protected/services/printers.service';
 import { SalesService } from 'src/app/protected/services/sales.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
+import { CajaImpresoraService } from 'src/app/protected/services/caja-impresora.service';
 
 @Component({
   selector: 'app-egresos',
@@ -17,6 +18,10 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
   styleUrls: ['../../../estilos/vio-lista.css', '../../../estilos/vio-modal.css', './egresos.component.css']
 })
 export class EgresosComponent {
+
+  // true si el modal guardó algo; el listado que lo abrió solo recarga
+  // en ese caso (analisis/047).
+  bGuardado: boolean = false;
 
   //////////////////////////////////////////////////////////////////////////////////////////////////
   // SECCIÓN DE VARIABLES
@@ -49,6 +54,7 @@ export class EgresosComponent {
   //////////////////////////////////////////////////////////////////////////////////////////////////
 
   constructor(
+    private cajaImpServ: CajaImpresoraService,
     private dialogRef: MatDialogRef<EgresosComponent>
     ,@Inject(MAT_DIALOG_DATA) public ODataP: any
 
@@ -133,6 +139,7 @@ export class EgresosComponent {
           this.salesServ.CInsertEgresos( this.egresoForm )
             .subscribe({
               next: (resp: ResponseDB_CRUD) => {
+                this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
 
                 if( resp.status === 0 ){
                   //this.idSale = resp.insertID;
@@ -183,6 +190,7 @@ export class EgresosComponent {
           this.salesServ.CDisabledEgresos( idEgreso )
           .subscribe({
             next: (resp: ResponseDB_CRUD) => {
+              this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
               this.fn_getPreEgresosCorteCaja(this.ODataP.idCaja);
               this.servicesGServ.showAlertIA( resp );
               this.bShowSpinner = false;
@@ -200,35 +208,14 @@ export class EgresosComponent {
   }
 
   fn_getSelectPrintByIdUser( idUser: number ) {
-
-    this.printersServ.CGetSelectPrinterByIdUser( idUser )
-    .subscribe({
-
-      next: ( resp: ResponseGet ) => {
-
-        if( resp.status == 0 ){
-
-          this.selectPrinter.idSucursal = resp.data.idSucursal;
-          this.selectPrinter.idPrinter = resp.data.idPrinter;
-          this.selectPrinter.printerName = resp.data.printerName;
-
-        }
-        else{
-
-          this.selectPrinter.idSucursal = 0;
-          this.selectPrinter.idPrinter = 0;
-          this.selectPrinter.printerName = '';
-
-        }
-
-        console.log( resp );
-      },
-      error: (ex: HttpErrorResponse) => {
-        this.servicesGServ.showSnakbar( ex.error.data );
-      }
-
-    })
-
+    // La impresora del usuario sale de CajaImpresoraService, que la pide
+    // una vez por sesión (analisis/047). Con caja abierta y sin impresora
+    // elegida, queda la de la caja (misma regla que Ventas y Taller).
+    this.cajaImpServ.fn_cargar( idUser ).then( () => {
+      this.selectPrinter.idSucursal = this.cajaImpServ.selectPrinter.idSucursal;
+      this.selectPrinter.idPrinter = this.cajaImpServ.selectPrinter.idPrinter;
+      this.selectPrinter.printerName = this.cajaImpServ.selectPrinter.printerName;
+    });
   }
 
   //////////////////////////////////////////////////////////////////////////////////////////////////

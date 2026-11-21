@@ -1,11 +1,22 @@
 const { Sequelize } = require('sequelize');
 const mysql = require('mysql2/promise');
 
+// Log de consultas (analisis/047): Sequelize escribía CADA consulta a la
+// consola. Ahora solo con SQL_LOG=1 en el .env (para diagnosticar).
+const fn_logging = process.env.SQL_LOG === '1' ? console.log : false;
+
+// Conexiones de la conexión compartida. El tope por defecto de Sequelize es
+// 5 y el panel del director lanza unas 20 consultas en paralelo: se
+// formaban en fila.
+const oPool = { max: 20, min: 2, idle: 10000, acquire: 30000 };
+
 const dbConnection = new Sequelize(process.env.DATABASE, process.env.USERDB, process.env.PASSWORD, {
   host: process.env.SERVER,
   dialect: process.env.DATABASE_TYPE,
   define: { freezeTableName: true },
-  port: process.env.PORT_SQL
+  port: process.env.PORT_SQL,
+  logging: fn_logging,
+  pool: oPool
 });
 
 const createConexion = async() => {
@@ -14,7 +25,8 @@ const createConexion = async() => {
     host: process.env.SERVER,
     dialect: process.env.DATABASE_TYPE,
     define: { freezeTableName: true },
-    port: process.env.PORT_SQL
+    port: process.env.PORT_SQL,
+    logging: fn_logging
   });
 
   return dbConnection;
@@ -24,7 +36,8 @@ const dbConnectionLog = new Sequelize(process.env.DATABASE_LOG, process.env.USER
   host: process.env.SERVER,
   dialect: process.env.DATABASE_TYPE,
   define: { freezeTableName: true },
-  port: process.env.PORT_SQL
+  port: process.env.PORT_SQL,
+  logging: fn_logging
 });
 
 const createConexionLog = async() => {
@@ -33,7 +46,8 @@ const createConexionLog = async() => {
     host: process.env.SERVER,
     dialect: process.env.DATABASE_TYPE,
     define: { freezeTableName: true },
-    port: process.env.PORT_SQL
+    port: process.env.PORT_SQL,
+    logging: fn_logging
   });
 
   return dbConnectionLog;

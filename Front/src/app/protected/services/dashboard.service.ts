@@ -33,16 +33,18 @@ export class DashboardService {
     };
   }
 
-  CGetCartera( fecha: string ): Observable<ResponseGet> {
-    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getCartera`, this.fn_body(fecha) );
+  // Cartera, su top e inventario el Back los guarda 10 min (analisis/047);
+  // bForzar = true (botón Actualizar) pide recalcularlos.
+  CGetCartera( fecha: string, bForzar: boolean = false ): Observable<ResponseGet> {
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getCartera`, this.fn_body(fecha, { forzar: bForzar ? 1 : 0 }) );
   }
 
-  CGetCarteraTop( fecha: string, iTop: number = 10 ): Observable<ResponseGet> {
-    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getCarteraTop`, this.fn_body(fecha, { iTop }) );
+  CGetCarteraTop( fecha: string, iTop: number = 10, bForzar: boolean = false ): Observable<ResponseGet> {
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getCarteraTop`, this.fn_body(fecha, { iTop, forzar: bForzar ? 1 : 0 }) );
   }
 
-  CGetInventario( fecha: string ): Observable<ResponseGet> {
-    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getInventario`, this.fn_body(fecha) );
+  CGetInventario( fecha: string, bForzar: boolean = false ): Observable<ResponseGet> {
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getInventario`, this.fn_body(fecha, { forzar: bForzar ? 1 : 0 }) );
   }
 
   CGetResumenDia( fecha: string ): Observable<ResponseGet> {
