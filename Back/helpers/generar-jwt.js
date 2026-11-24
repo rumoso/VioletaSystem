@@ -8,7 +8,7 @@ const generarJWT = ( uid = '') =>{
             const payload = { uid };
 
             jwt.sign( payload, process.env.SECRETPRIVATEKEY, {
-                expiresIn: '12h'
+                expiresIn: '3d' // 3 días: evita que la sesión venza a media jornada
             }, ( err, token ) => {
                 if(err){
                     console.log(err);

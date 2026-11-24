@@ -114,6 +114,38 @@ export class AuthService {
     if( idUser == 0 ){
       this.logout(false);
       this.servicesGServ.changeRoute( '/' );
+      return;
+    }
+
+    // Token ya vencido al entrar (por ejemplo, la pestaña quedó abierta días).
+    if( this.fn_tokenVencido() ){
+      this.fn_cerrarPorSesionVencida();
+    }
+  }
+
+  // Cierra la sesión del navegador y manda al login con aviso. La usan
+  // checkSession y el interceptor de sesión vencida.
+  fn_cerrarPorSesionVencida(): void {
+    this.logout(false);
+    this.servicesGServ.changeRoute( '/auth/login' );
+    // Con un poco de espera: la pantalla que se estaba abriendo puede mostrar
+    // su propio aviso de error, y este debe quedar encima.
+    setTimeout( () => this.servicesGServ.showSnakbar( 'Tu sesión venció. Vuelve a iniciar sesión.' ), 800 );
+  }
+
+  // true si el token guardado ya expiró. Solo lee la fecha de vencimiento
+  // del token (exp); la firma la valida el Back.
+  fn_tokenVencido(): boolean {
+    try {
+      const sToken = JSON.parse( localStorage.getItem('token') || 'null' );
+      if( !sToken ) return false;
+      const sPayload = String( sToken ).split('.')[1];
+      if( !sPayload ) return false;
+      const oPayload = JSON.parse( atob( sPayload.replace(/-/g, '+').replace(/_/g, '/') ) );
+      if( !oPayload?.exp ) return false;
+      return Date.now() >= Number( oPayload.exp ) * 1000;
+    } catch {
+      return false;
     }
   }
 
