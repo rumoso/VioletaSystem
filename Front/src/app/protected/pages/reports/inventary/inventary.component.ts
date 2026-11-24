@@ -14,7 +14,7 @@ import { QualityService } from 'src/app/protected/services/quality.service';
 import { SucursalesService } from 'src/app/protected/services/sucursales.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { PageTitleService } from 'src/app/protected/services/page-title.service';
-import { environment } from 'src/environments/environment';
+import { environment } from 'src/environments/environment';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
@@ -127,8 +127,18 @@ export class InventaryComponent implements OnInit, OnDestroy {
     qualityDesc: [''],
     idOrigin: 0,
     originDesc: [''],
-    iConInventario: true
+    iConInventario: true,
+    iInventarioNegativo: false
   });
+
+  // "Con existencias" (> 0) e "Inventario negativo" se excluyen: marcar uno
+  // desmarca el otro para no dejar la búsqueda siempre vacía.
+  fn_toggleExistencias( sMarcado: 'iConInventario' | 'iInventarioNegativo' ) {
+    if( this.parametersForm.get( sMarcado )?.value ){
+      const sOtro = sMarcado === 'iConInventario' ? 'iInventarioNegativo' : 'iConInventario';
+      this.parametersForm.get( sOtro )?.setValue( false );
+    }
+  }
 
   // fn_gerReport()
   // {
@@ -318,6 +328,7 @@ export class InventaryComponent implements OnInit, OnDestroy {
     this.parametersForm.get('idSucursal')?.setValue( 0 );
     this.parametersForm.get('sucursalDesc')?.setValue( '' );
     this.parametersForm.get('iConInventario')?.setValue( true );
+    this.parametersForm.get('iInventarioNegativo')?.setValue( false );
 
     this.fn_getInventaryListWithPage();
   }

@@ -201,7 +201,8 @@
       <div class="vl-field vl-field--auto">
         <label class="vl-label">Existencias</label>
         <div class="vl-checks">
-          <mat-checkbox formControlName="iConInventario">Con Existencias</mat-checkbox>
+          <mat-checkbox formControlName="iConInventario" (change)="fn_toggleExistencias('iConInventario')">Con Existencias</mat-checkbox>
+          <mat-checkbox formControlName="iInventarioNegativo" (change)="fn_toggleExistencias('iInventarioNegativo')">Inventario negativo</mat-checkbox>
         </div>
       </div>
 

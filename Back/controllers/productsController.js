@@ -453,6 +453,7 @@ const getInventaryListWithPage = async(req, res = response) => {
         , idQuality = 0
         , idOrigin = 0
         , iConInventario = 0
+        , iInventarioNegativo = 0
 
         , search = ''
         , limiter = 10
@@ -471,10 +472,10 @@ const getInventaryListWithPage = async(req, res = response) => {
             `call getInventaryListWithPage(
             :idUser, :idSucursal,
             :barCode, :name,
-            :idFamily, :idGroup, :idQuality, :idOrigin, :iConInventario,
+            :idFamily, :idGroup, :idQuality, :idOrigin, :iConInventario, :iInventarioNegativo,
             :search, :start, :limiter
             )`,
-            { replacements: { idUser, idSucursal, barCode, name, idFamily, idGroup, idQuality, idOrigin, iConInventario, search, start, limiter }, type: dbConnection.QueryTypes.RAW }
+            { replacements: { idUser, idSucursal, barCode, name, idFamily, idGroup, idQuality, idOrigin, iConInventario, iInventarioNegativo, search, start, limiter }, type: dbConnection.QueryTypes.RAW }
         )
 
         if(OSQL.length == 0){
@@ -530,6 +531,7 @@ const getInventaryBySucursal = async(req, res = response) => {
         , idQuality = 0
         , idOrigin = 0
         , iConInventario = 0
+        , iInventarioNegativo = 0
 
     } = req.body;
 
@@ -543,9 +545,9 @@ const getInventaryBySucursal = async(req, res = response) => {
             `call getInventaryBySucursal(
             :idUser, :idSucursal,
             :barCode, :name,
-            :idFamily, :idGroup, :idQuality, :idOrigin, :iConInventario
+            :idFamily, :idGroup, :idQuality, :idOrigin, :iConInventario, :iInventarioNegativo
             )`,
-            { replacements: { idUser, idSucursal, barCode, name, idFamily, idGroup, idQuality, idOrigin, iConInventario }, type: dbConnection.QueryTypes.RAW }
+            { replacements: { idUser, idSucursal, barCode, name, idFamily, idGroup, idQuality, idOrigin, iConInventario, iInventarioNegativo }, type: dbConnection.QueryTypes.RAW }
         )
 
         if(OSQL.length == 0){
