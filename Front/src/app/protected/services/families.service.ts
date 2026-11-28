@@ -19,9 +19,14 @@ export class FamiliesService {
 
   // start/limit opcionales: el combo con scroll infinito pide por páginas;
   // sin ellos el Back regresa el mismo tope de antes (analisis/046).
-  CCbxGetFamiliesCombo( search: string, start?: number, limit?: number ): Observable<ResponseGet> {
+  // idGroup opcional (analisis/036): con grupo solo salen los
+  // relacionados a él; sin grupo (0), todos.
+  CCbxGetFamiliesCombo( search: string, start?: number, limit?: number, idGroup: number = 0 ): Observable<ResponseGet> {
     var data: any = {
       search: search
+    }
+    if( idGroup > 0 ){
+      data.idGroup = idGroup;
     }
     if( limit ){
       data.start = start || 0;

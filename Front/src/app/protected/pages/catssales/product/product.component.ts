@@ -207,6 +207,9 @@ export class ProductComponent implements OnInit {
                 bAutorizado: resp.data.bAutorizado
                };
 
+               // Al editar se muestran sus valores tal cual (analisis/036).
+               this._idGrupoAnterior = Number( resp.data.idGroup ) || 0;
+
 
                this.fn_getInventarylogByIdProductWithPage();
              }else{
@@ -249,6 +252,7 @@ export class ProductComponent implements OnInit {
       this.productForm.familyDesc = '';
       this.productForm.idGroup = 0;
       this.productForm.groupDesc = '';
+      this._idGrupoAnterior = 0;
       this.productForm.idQuality = 0;
       this.productForm.qualityDesc = '';
       this.productForm.idOrigin = 0;
@@ -488,7 +492,7 @@ export class ProductComponent implements OnInit {
   // Combo de familias con scroll infinito (de 10 en 10, tope de 100) y
   // pie con página y total (regla de combos, analisis/046).
   readonly oCbxFamilies = new ComboPaginado(
-    ( start, limit ) => this.familiesServ.CCbxGetFamiliesCombo( this.productForm.familyDesc, start, limit )
+    ( start, limit ) => this.familiesServ.CCbxGetFamiliesCombo( this.productForm.familyDesc, start, limit, Number( this.productForm.idGroup ) || 0 )
     , () => {}
     , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
   );
@@ -577,8 +581,14 @@ export class ProductComponent implements OnInit {
 
       const rol: any = event.option.value;
 
+      // analisis/036: otro grupo ⇒ Familia, Calidad y Origen se escogen de nuevo.
+      if( Number( rol.idGroup ) !== this._idGrupoAnterior ){
+        this.fn_limpiarDependientesDeGrupo();
+      }
+
       this.productForm.idGroup = rol.idGroup;
       this.productForm.groupDesc = rol.name;
+      this._idGrupoAnterior = Number( rol.idGroup ) || 0;
 
       this.ev_fn_nextInput_keyup_enter( 'cbxFamiliesM' );
 
@@ -586,9 +596,34 @@ export class ProductComponent implements OnInit {
 
   }
 
+  // Al enfocar el combo se vacía para buscar (comportamiento de siempre):
+  // se recuerda el grupo para no borrar Familia, Calidad y Origen si se
+  // vuelve a escoger el mismo.
   cbxGroups_Clear(){
+    if( Number( this.productForm.idGroup ) > 0 ){
+      this._idGrupoAnterior = Number( this.productForm.idGroup );
+    }
     this.productForm.idGroup = 0;
     this.productForm.groupDesc = '';
+  }
+
+  // Tache del combo de grupo: limpia el grupo y lo que depende de él.
+  cbxGroups_Limpiar(){
+    this.cbxGroups_Clear();
+    this._idGrupoAnterior = 0;
+    this.fn_limpiarDependientesDeGrupo();
+  }
+
+  // analisis/036: Familia, Calidad y Origen dependen del grupo.
+  private _idGrupoAnterior: number = 0;
+
+  private fn_limpiarDependientesDeGrupo(){
+    this.cbxFamilies_Clear();
+    this.cbxQuality_Clear();
+    this.cbxOrigin_Clear();
+    this.cbxFamiliesList = [];
+    this.cbxQualityList = [];
+    this.cbxOriginList = [];
   }
   //--------------------------------------------------------------------------
 
@@ -598,7 +633,7 @@ export class ProductComponent implements OnInit {
   // Combo de calidades con scroll infinito (de 10 en 10, tope de 100) y
   // pie con página y total (regla de combos, analisis/046).
   readonly oCbxQuality = new ComboPaginado(
-    ( start, limit ) => this.qualityServ.CCbxGetQualityCombo( this.productForm.qualityDesc, start, limit )
+    ( start, limit ) => this.qualityServ.CCbxGetQualityCombo( this.productForm.qualityDesc, start, limit, Number( this.productForm.idGroup ) || 0 )
     , () => {}
     , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
   );
@@ -653,7 +688,7 @@ export class ProductComponent implements OnInit {
   // Combo de orígenes con scroll infinito (de 10 en 10, tope de 100) y
   // pie con página y total (regla de combos, analisis/046).
   readonly oCbxOrigin = new ComboPaginado(
-    ( start, limit ) => this.originServ.CCbxGetOriginCombo( this.productForm.originDesc, start, limit )
+    ( start, limit ) => this.originServ.CCbxGetOriginCombo( this.productForm.originDesc, start, limit, Number( this.productForm.idGroup ) || 0 )
     , () => {}
     , () => this.servicesGServ.showSnakbar( "Problemas con el servicio" )
   );

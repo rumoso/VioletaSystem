@@ -7,6 +7,7 @@ import { Pagination, ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { ResponseDB_CRUD } from 'src/app/protected/interfaces/global.interfaces';
 import { ComisionesService } from 'src/app/protected/services/comisiones.service';
 import { ProductsService } from 'src/app/protected/services/products.service';
+import { GroupsService } from 'src/app/protected/services/groups.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { environment } from 'src/environments/environment';
 
@@ -38,11 +39,16 @@ export class CatComponent implements AfterViewInit {
     name: '',
     description: '',
     valor: 0,
-    active: true
+    active: true,
+    idGroups: []
 
   };
 
   oCatList: any[] = [];
+
+  // Grupos activos para relacionar familias, calidades y orígenes
+  // (analisis/036). Grupos no lleva esta selección.
+  aGrupos: any[] = [];
 
   //-------------------------------
   // VARIABLES PARA LA PAGINACIÓN
@@ -70,6 +76,7 @@ export class CatComponent implements AfterViewInit {
     , private authServ: AuthService
 
     , private productsServ: ProductsService
+    , private groupsServ: GroupsService
 
   ) { }
 
@@ -91,6 +98,10 @@ export class CatComponent implements AfterViewInit {
 
       this.fn_getCatListWithPage();
 
+      if( this.bConGrupos ){
+        this.fn_getGrupos();
+      }
+
     }
 
   }
@@ -104,6 +115,22 @@ export class CatComponent implements AfterViewInit {
   // Solo el catálogo de calidades maneja "valor" (kilataje/ley).
   get bConValor(): boolean {
     return this.ODataP?.sOption == 'Quality';
+  }
+
+  // Familias, calidades y orígenes pertenecen a uno o más grupos.
+  get bConGrupos(): boolean {
+    return [ 'Families', 'Quality', 'Origin' ].includes( this.ODataP?.sOption );
+  }
+
+  fn_grupoMarcado( idGroup: number ): boolean {
+    return ( this.oCatForm.idGroups || [] ).includes( idGroup );
+  }
+
+  fn_toggleGrupo( idGroup: number ){
+    const aIds: number[] = this.oCatForm.idGroups || [];
+    this.oCatForm.idGroups = aIds.includes( idGroup )
+      ? aIds.filter( id => id !== idGroup )
+      : [ ...aIds, idGroup ];
   }
 
   private fn_enfocarNombre(){
@@ -134,7 +161,8 @@ export class CatComponent implements AfterViewInit {
       name: item.name || '',
       description: item.description || '',
       valor: item.valor ?? 0,
-      active: Number(item.active) === 1
+      active: Number(item.active) === 1,
+      idGroups: ( item.idGroups || [] ).map( ( id: any ) => Number( id ) )
 
     };
     this.sNombreEditando = item.name || '';
@@ -148,7 +176,8 @@ export class CatComponent implements AfterViewInit {
       name: '',
       description: '',
       valor: 0,
-      active: true
+      active: true,
+      idGroups: []
 
     };
     this.sNombreEditando = '';
@@ -156,7 +185,8 @@ export class CatComponent implements AfterViewInit {
   }
 
   fn_validForm(){
-    return ( this.oCatForm.name || '' ).trim().length > 0;
+    return ( this.oCatForm.name || '' ).trim().length > 0
+      && ( !this.bConGrupos || ( this.oCatForm.idGroups || [] ).length > 0 );
   }
 
   fn_CerrarMDL( id: number ){
@@ -230,6 +260,20 @@ export class CatComponent implements AfterViewInit {
   
   }
   
+  fn_getGrupos() {
+    this.groupsServ.CCbxGetGroupsCombo( '', 0, 50 )
+    .subscribe({
+      next: ( resp: any ) => {
+        this.aGrupos = ( resp.status === 0 ? resp.data || [] : [] )
+          .map( ( g: any ) => ( { idGroup: Number( g.idGroup ), name: g.name } ) )
+          .sort( ( a: any, b: any ) => a.name.localeCompare( b.name ) );
+      },
+      error: () => {
+        this.servicesGServ.showSnakbar( 'No se pudieron cargar los grupos' );
+      }
+    });
+  }
+
   fn_getCatListWithPage() {
   
     this.bShowSpinner = true;

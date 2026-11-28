@@ -44,6 +44,22 @@
 
             </div>
 
+            <!-- Grupos (analisis/036): al menos uno -->
+            <div class="ctg-grupos" *ngIf="bConGrupos">
+                <label class="ctg-slim-label">Grupos *</label>
+                <div class="ctg-grupos-lista">
+                    <button type="button" class="ctg-grupo" *ngFor="let g of aGrupos"
+                        [class.ctg-grupo--on]="fn_grupoMarcado( g.idGroup )"
+                        (click)="fn_toggleGrupo( g.idGroup )">
+                        <mat-icon>{{ fn_grupoMarcado( g.idGroup ) ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                        {{ g.name }}
+                    </button>
+                </div>
+                <span class="ctg-grupos-aviso" *ngIf="( oCatForm.idGroups || [] ).length === 0">
+                    Selecciona al menos un grupo.
+                </span>
+            </div>
+
             <div class="ctg-form-pie">
                 <mat-checkbox color="primary" [(ngModel)]="oCatForm.active">Activo</mat-checkbox>
 
@@ -78,6 +94,7 @@
                             <th class="ctg-th ctg-th--left">Nombre</th>
                             <th class="ctg-th ctg-th--left">Descripción</th>
                             <th class="ctg-th ctg-th--right" *ngIf="bConValor">Valor</th>
+                            <th class="ctg-th ctg-th--left" *ngIf="bConGrupos">Grupos</th>
                             <th class="ctg-th ctg-th--center">Estatus</th>
                         </tr>
                     </thead>
@@ -94,6 +111,10 @@
                             <td class="ctg-td ctg-td--left ctg-td--nombre">{{ item.name }}</td>
                             <td class="ctg-td ctg-td--left ctg-td--desc">{{ item.description }}</td>
                             <td class="ctg-td ctg-td--right ctg-td--num" *ngIf="bConValor">{{ item.valor }}</td>
+                            <td class="ctg-td ctg-td--left ctg-td--grupos" *ngIf="bConGrupos">
+                                <span *ngIf="item.groupsDesc; else sinGrupo">{{ item.groupsDesc }}</span>
+                                <ng-template #sinGrupo><span class="ctg-sin-grupo">Sin grupo</span></ng-template>
+                            </td>
 
                             <td class="ctg-td ctg-td--center">
                                 <span class="ctg-status" [class.ctg-status--off]="!item.active">
@@ -103,7 +124,7 @@
 
                         </tr>
                         <tr *ngIf="!oCatList || oCatList.length === 0">
-                            <td [attr.colspan]="bConValor ? 5 : 4" class="ctg-empty">
+                            <td [attr.colspan]="4 + ( bConValor ? 1 : 0 ) + ( bConGrupos ? 1 : 0 )" class="ctg-empty">
                                 <mat-icon>inbox</mat-icon>
                                 <span>Sin registros</span>
                             </td>

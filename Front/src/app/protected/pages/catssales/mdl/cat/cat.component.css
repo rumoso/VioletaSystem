@@ -270,3 +270,62 @@
     .ctg-grid,
     .ctg-grid--valor { grid-template-columns: 1fr; }
 }
+
+/* Grupos (analisis/036) */
+.ctg-grupos {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 4px 0 12px;
+}
+
+.ctg-grupos-lista {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ctg-grupo {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px 4px 6px;
+    border: 1px solid #c5cae9;
+    border-radius: 16px;
+    background: #fff;
+    color: #555;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ctg-grupo mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    color: #9fa8da;
+}
+
+.ctg-grupo--on {
+    background: #e8eaf6;
+    border-color: #283593;
+    color: #283593;
+}
+
+.ctg-grupo--on mat-icon {
+    color: #283593;
+}
+
+.ctg-grupos-aviso {
+    font-size: 11px;
+    color: #c62828;
+}
+
+.ctg-td--grupos {
+    font-size: 12px;
+}
+
+.ctg-sin-grupo {
+    color: #c62828;
+    font-style: italic;
+}

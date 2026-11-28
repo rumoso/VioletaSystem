@@ -188,6 +188,12 @@ const insertProduct = async(req, res) => {
 
     try{
 
+        // analisis/036: familia, calidad y origen deben ser del grupo.
+        const sNoCorresponde = await _fn_validarGrupoProducto({ idGroup, idFamily, idQuality, idOrigin });
+        if( sNoCorresponde ){
+            return res.json({ status: 1, message: sNoCorresponde });
+        }
+
         var OSQL = await dbConnection.query(
             `call insertProduct(
             :idSucursal, :idFamily, :idGroup, :idQuality, :idOrigin, :idSupplier,
@@ -255,6 +261,12 @@ const updateProduct = async(req, res) => {
     //console.log(req.body)
 
     try{
+
+        // analisis/036: familia, calidad y origen deben ser del grupo.
+        const sNoCorresponde = await _fn_validarGrupoProducto({ idGroup, idFamily, idQuality, idOrigin });
+        if( sNoCorresponde ){
+            return res.json({ status: 1, message: sNoCorresponde });
+        }
 
         var OSQL = await dbConnection.query(
             `call updateProduct(
@@ -1273,6 +1285,52 @@ const deletePhysicalInventory = async(req, res = response) => {
     }
 }
 
+// analisis/036: catálogos que se relacionan a grupos (tabla relacionGrupo).
+const _OTIPO_RELACION_GRUPO = { Families: 'F', Quality: 'C', Origin: 'O' };
+
+// Ids de grupo válidos y sin repetir de lo que mande el Front.
+const _fn_idsGrupo = ( idGroups ) =>
+    [ ...new Set( ( Array.isArray( idGroups ) ? idGroups : [] ).map( Number ).filter( id => id > 0 ) ) ];
+
+// analisis/036: la familia, la calidad y el origen deben estar
+// relacionados con el grupo del producto. Devuelve el mensaje del primero
+// que no corresponda, o '' si todo está bien.
+const _fn_validarGrupoProducto = async ({ idGroup, idFamily, idQuality, idOrigin }) => {
+
+    const iGrupo = Number( idGroup ) || 0;
+    const aRevisar = [
+        { sTipo: 'F', id: Number( idFamily ) || 0, sTabla: 'families', sId: 'idFamily', sEtiqueta: 'La familia' },
+        { sTipo: 'C', id: Number( idQuality ) || 0, sTabla: 'quality', sId: 'idQuality', sEtiqueta: 'La calidad' },
+        { sTipo: 'O', id: Number( idOrigin ) || 0, sTabla: 'origin', sId: 'idOrigin', sEtiqueta: 'El origen' }
+    ];
+
+    const aFilas = await dbConnection.query(
+        aRevisar.map( (o, i) =>
+            `SELECT ${ i } AS iPos, T.name,
+                    EXISTS( SELECT 1 FROM relacionGrupo AS RG
+                            WHERE RG.relationType = '${ o.sTipo }' AND RG.idRelation = T.${ o.sId }
+                              AND RG.idGroup = :iGrupo ) AS bRelacion
+             FROM ${ o.sTabla } AS T WHERE T.${ o.sId } = :id${ i }`
+        ).join( ' UNION ALL ' )
+        + ` UNION ALL SELECT 9 AS iPos, G.name, 1 AS bRelacion FROM \`groups\` AS G WHERE G.idGroup = :iGrupo`,
+        {
+            replacements: { iGrupo, id0: aRevisar[0].id, id1: aRevisar[1].id, id2: aRevisar[2].id },
+            type: dbConnection.QueryTypes.SELECT
+        }
+    );
+
+    const oGrupo = aFilas.find( f => Number( f.iPos ) === 9 );
+    const sGrupo = oGrupo ? oGrupo.name : 'seleccionado';
+
+    for( let i = 0; i < aRevisar.length; i++ ){
+        const oFila = aFilas.find( f => Number( f.iPos ) === i );
+        if( oFila && Number( oFila.bRelacion ) !== 1 ){
+            return `${ aRevisar[i].sEtiqueta } ${ oFila.name } no pertenece al grupo ${ sGrupo }.`;
+        }
+    }
+    return '';
+};
+
 const getCatListWithPage = async(req, res = response) => {
 
     const {
@@ -1313,6 +1371,26 @@ const getCatListWithPage = async(req, res = response) => {
 
             const iRows = ( OSQL.length > 0 ? OSQL[0].iRows: 0 );
 
+            // Grupos de cada registro (analisis/036): una sola consulta
+            // para los ids de la página. Grupos no lleva relación.
+            const sTipo = _OTIPO_RELACION_GRUPO[ sOption ];
+            if( sTipo ){
+                const aIds = OSQL.map( r => Number( r.idRelation ) ).filter( id => id > 0 );
+                const aRel = aIds.length === 0 ? [] : await dbConnection.query(
+                    `SELECT RG.idRelation, G.idGroup, G.name
+                     FROM relacionGrupo AS RG
+                     INNER JOIN \`groups\` AS G ON G.idGroup = RG.idGroup
+                     WHERE RG.relationType = :sTipo AND RG.idRelation IN (:aIds)
+                     ORDER BY G.name`,
+                    { replacements: { sTipo, aIds }, type: dbConnection.QueryTypes.SELECT }
+                );
+                OSQL.forEach( r => {
+                    const aSuyos = aRel.filter( x => Number( x.idRelation ) === Number( r.idRelation ) );
+                    r.idGroups = aSuyos.map( x => x.idGroup );
+                    r.groupsDesc = aSuyos.map( x => x.name ).join( ', ' );
+                });
+            }
+
             res.json({
                 status: 0,
                 message: "Ejecutado correctamente.",
@@ -1321,7 +1399,7 @@ const getCatListWithPage = async(req, res = response) => {
                     rows: OSQL
                 }
             });
-            
+
         }
 
         //await dbConnectionNEW.close();
@@ -1357,9 +1435,23 @@ const insertUpdateCat = async(req, res) => {
 
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
 
+    // analisis/036: familias, calidades y orígenes llevan al menos un grupo.
+    const sTipo = _OTIPO_RELACION_GRUPO[ sOption ];
+    const aGrupos = _fn_idsGrupo( req.body.idGroups );
+
+    if( sTipo && aGrupos.length === 0 ){
+        return res.json({
+            status: 1,
+            message: 'Selecciona al menos un grupo.'
+        });
+    }
+
+    const tran = await dbConnection.transaction();
+
     try{
 
         var iActive = active ? 1 : 0;
+        const iRelation = Number(idRelation) || 0;
 
         // Parámetros enlazados: un nombre con apóstrofe (p. ej. "D'Angelo") ya
         // no rompe el guardado.
@@ -1367,32 +1459,79 @@ const insertUpdateCat = async(req, res) => {
             `call insertUpdateCat(:sOption, :oGetDateNow, :idRelation, :name, :description, :valor, :iActive)`,
             {
                 replacements: {
-                    sOption, oGetDateNow, idRelation: Number(idRelation) || 0
+                    sOption, oGetDateNow, idRelation: iRelation
                     , name: String(name || '').trim(), description: String(description || '').trim()
                     , valor: Number(valor) || 0, iActive
                 },
-                type: dbConnection.QueryTypes.RAW
+                type: dbConnection.QueryTypes.RAW,
+                transaction: tran
             }
         )
 
-        if(OSQL.length == 0){
+        if( OSQL.length == 0 || !( OSQL[0].out_id > 0 ) ){
 
-            res.json({
+            await tran.rollback();
+
+            return res.json({
                 status: 1,
-                message: "No se guardó."
+                message: OSQL.length == 0 ? "No se guardó." : OSQL[0].message
             });
 
         }
-        else{
 
-            res.json({
-                status: OSQL[0].out_id > 0 ? 0 : 1,
-                message: OSQL[0].message
-            });
+        if( sTipo ){
 
+            // El SP no regresa el id nuevo: en un alta se toma de la misma
+            // conexión (LAST_INSERT_ID sobrevive al CALL).
+            let iRegistro = iRelation;
+            if( !( iRegistro > 0 ) ){
+                const [ oId ] = await dbConnection.query(
+                    `SELECT LAST_INSERT_ID() AS idNuevo`,
+                    { type: dbConnection.QueryTypes.SELECT, transaction: tran }
+                );
+                iRegistro = Number( oId?.idNuevo ) || 0;
+            }
+
+            if( !( iRegistro > 0 ) ){
+                await tran.rollback();
+                return res.json({ status: 1, message: "No se guardaron los grupos." });
+            }
+
+            await dbConnection.query(
+                `DELETE FROM relacionGrupo WHERE relationType = :sTipo AND idRelation = :iRegistro`,
+                { replacements: { sTipo, iRegistro }, type: dbConnection.QueryTypes.DELETE, transaction: tran }
+            );
+
+            await dbConnection.query(
+                `INSERT INTO relacionGrupo ( relationType, idRelation, idGroup, createDate )
+                 SELECT :sTipo, :iRegistro, G.idGroup, :oGetDateNow
+                 FROM \`groups\` AS G
+                 WHERE G.idGroup IN (:aGrupos)`,
+                { replacements: { sTipo, iRegistro, aGrupos, oGetDateNow }, type: dbConnection.QueryTypes.INSERT, transaction: tran }
+            );
+
+            const [ oCuenta ] = await dbConnection.query(
+                `SELECT COUNT(*) AS iTotal FROM relacionGrupo WHERE relationType = :sTipo AND idRelation = :iRegistro`,
+                { replacements: { sTipo, iRegistro }, type: dbConnection.QueryTypes.SELECT, transaction: tran }
+            );
+
+            // Algún grupo que ya no existe: no se guarda nada.
+            if( Number( oCuenta?.iTotal ) !== aGrupos.length ){
+                await tran.rollback();
+                return res.json({ status: 1, message: "Alguno de los grupos ya no existe. Vuelve a escogerlos." });
+            }
         }
+
+        await tran.commit();
+
+        res.json({
+            status: 0,
+            message: OSQL[0].message
+        });
 
     }catch(error){
+
+        try { await tran.rollback(); } catch( e ) {}
 
         res.json({
             status: 2,
