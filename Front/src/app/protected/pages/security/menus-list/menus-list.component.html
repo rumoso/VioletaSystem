@@ -1,0 +1,92 @@
+<div class="ml-page">
+
+  <!-- ═══════════════ BARRA ═══════════════ -->
+  <div class="ml-card ml-barra">
+    <div class="ml-barra-texto">
+      Así se ve el menú en el dashboard. Los cambios los ve cada usuario al volver a cargar su menú.
+      Dar de alta una pantalla no se la da a nadie: se asigna en Puestos o Empleados.
+    </div>
+    <span class="ml-spacer"></span>
+    <button mat-stroked-button class="ml-btn-secondary" type="button" (click)="fn_abrirPantalla(null, null)" [disabled]="!bCargado || !!sAviso">
+      <mat-icon>add</mat-icon>
+      Nueva pantalla
+    </button>
+    <button mat-flat-button class="ml-btn-primary" type="button" (click)="fn_abrirSeccion(null)" [disabled]="!bCargado || !!sAviso">
+      <mat-icon>add</mat-icon>
+      Nueva sección
+    </button>
+  </div>
+
+  <div class="ml-card ml-aviso" *ngIf="sAviso">
+    <mat-icon>lock</mat-icon>
+    <span>{{ sAviso }}</span>
+  </div>
+
+  <!-- ═══════════════ SECCIONES ═══════════════ -->
+  <div class="ml-seccion" *ngFor="let sec of aSecciones; trackBy: fn_trackMenu"
+       [ngStyle]="sec.oEstilo"
+       [class.ml-seccion--inactiva]="sec.active !== 1">
+
+    <div class="ml-seccion-head">
+      <span class="ml-seccion-ico"><mat-icon>{{ sec.sIcono }}</mat-icon></span>
+      <div class="ml-seccion-tit">
+        <h2>{{ sec.name }}</h2>
+        <small>Orden {{ sec.lugar }} · {{ sec.sPantallas }}{{ sec.active !== 1 ? ' · Inactiva' : '' }}</small>
+      </div>
+      <span class="ml-spacer"></span>
+      <button mat-icon-button type="button" class="ml-head-btn" matTooltip="Nueva pantalla en esta sección"
+              *ngIf="sec.active === 1" (click)="fn_abrirPantalla(null, sec)">
+        <mat-icon>add_circle</mat-icon>
+      </button>
+      <button mat-icon-button type="button" class="ml-head-btn" matTooltip="Editar sección" (click)="fn_abrirSeccion(sec)">
+        <mat-icon>edit</mat-icon>
+      </button>
+      <button mat-icon-button type="button" class="ml-head-btn" *ngIf="!sec.bTieneMenus"
+              [matTooltip]="sec.active === 1 ? 'Desactivar sección' : 'Activar sección'"
+              (click)="fn_cambiarActivo(sec, true)">
+        <mat-icon>{{ sec.active === 1 ? 'toggle_on' : 'toggle_off' }}</mat-icon>
+      </button>
+    </div>
+
+    <div class="ml-grid">
+
+      <div class="ml-tile" *ngFor="let p of sec.pantallas; trackBy: fn_trackMenu"
+           [class.ml-tile--inactiva]="p.active !== 1">
+
+        <div class="ml-tile-ico"><mat-icon>{{ p.sIcono }}</mat-icon></div>
+
+        <div class="ml-tile-body">
+          <span class="ml-tile-name">{{ p.name }}</span>
+          <span class="ml-tile-desc" *ngIf="p.description">{{ p.description }}</span>
+          <span class="ml-tile-meta">
+            <code>{{ p.linkList || 'sin ruta' }}</code> · Orden {{ p.lugar }}
+            <span class="ml-estatus" *ngIf="p.active !== 1">Inactiva</span>
+          </span>
+        </div>
+
+        <div class="ml-tile-acciones">
+          <mat-icon class="ml-accion ml-accion--ver" matTooltip="Editar pantalla" (click)="fn_abrirPantalla(p, null)">edit</mat-icon>
+          <mat-icon class="ml-accion" *ngIf="p.linkList !== sLinkMenus"
+                    [class.ml-accion--baja]="p.active === 1"
+                    [class.ml-accion--alta]="p.active !== 1"
+                    [matTooltip]="p.active === 1 ? 'Desactivar pantalla' : 'Activar pantalla'"
+                    (click)="fn_cambiarActivo(p, false)">{{ p.active === 1 ? 'toggle_on' : 'toggle_off' }}</mat-icon>
+        </div>
+
+      </div>
+
+      <div class="ml-vacio" *ngIf="sec.pantallas.length === 0">
+        Sin pantallas. Una sección sin pantallas no aparece en el menú de nadie.
+      </div>
+
+    </div>
+
+  </div>
+
+  <div class="ml-card ml-vacio" *ngIf="bCargado && !sAviso && aSecciones.length === 0">
+    No hay secciones.
+  </div>
+
+</div>
+
+<app-spinner [hidden]="!bShowSpinner"></app-spinner>

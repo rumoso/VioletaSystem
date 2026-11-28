@@ -1,0 +1,93 @@
+<div class="mm-modal" [formGroup]="form">
+
+  <!-- HEADER -->
+  <div class="mm-header">
+    <div class="mm-header-tit">
+      <mat-icon class="mm-ico">{{ bEsNueva ? 'add_circle' : 'edit' }}</mat-icon>
+      <h2>{{ bEsNueva ? 'Nueva pantalla' : 'Editar pantalla' }}</h2>
+    </div>
+    <button mat-icon-button type="button" (click)="fn_cerrar()"><mat-icon>close</mat-icon></button>
+  </div>
+
+  <!-- VISTA PREVIA (color de la sección escogida) -->
+  <div class="mm-previa" [ngStyle]="oEstiloPrevia">
+    <div class="mm-previa-tile">
+      <div class="mm-previa-ico"><mat-icon>{{ sIconoPrevia }}</mat-icon></div>
+      <div class="mm-previa-body">
+        <span class="mm-previa-name">{{ form.value.name || 'Nombre de la pantalla' }}</span>
+        <span class="mm-previa-desc">{{ form.value.description || 'Descripción' }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="mm-field">
+    <label class="mm-label">Sección <span class="mm-req">*</span></label>
+    <div class="mm-wrap">
+      <select class="mm-select" formControlName="idMenuPadre">
+        <option [ngValue]="null" disabled>Escoge la sección</option>
+        <option *ngFor="let s of aSecciones" [ngValue]="s.idMenu">{{ s.sNombre }}</option>
+      </select>
+    </div>
+    <div class="mm-hint" *ngIf="bEsMenus">La pantalla Menús no se puede sacar de su sección.</div>
+  </div>
+
+  <div class="mm-field">
+    <label class="mm-label">Nombre <span class="mm-req">*</span></label>
+    <div class="mm-wrap">
+      <input type="text" class="mm-input" maxlength="150" formControlName="name" placeholder="Ej. Reporte de Ventas">
+    </div>
+  </div>
+
+  <div class="mm-field">
+    <label class="mm-label">Descripción</label>
+    <div class="mm-wrap">
+      <input type="text" class="mm-input" maxlength="1000" formControlName="description">
+    </div>
+  </div>
+
+  <div class="mm-field">
+    <label class="mm-label">Ícono</label>
+    <app-icon-picker formControlName="icon" [color]="sColorSeccion"></app-icon-picker>
+    <div class="mm-hint">Sin ícono, la pantalla usa el de su sección.</div>
+  </div>
+
+  <div class="mm-field">
+    <label class="mm-label">Ruta <span class="mm-req">*</span></label>
+    <div class="mm-wrap">
+      <input type="text" class="mm-input mm-input--mono" maxlength="1000" formControlName="linkList" placeholder="Ej. rep_sales">
+    </div>
+    <div class="mm-aviso" *ngIf="!bEsMenus">
+      <mat-icon>warning_amber</mat-icon>
+      <span>La ruta debe ser la de una pantalla <b>ya programada</b> en el sistema. Aquí solo se registra
+        en el menú: con una ruta que no existe, la tarjeta no abre nada.</span>
+    </div>
+    <div class="mm-hint" *ngIf="bEsMenus">La ruta de la pantalla Menús no se puede cambiar.</div>
+  </div>
+
+  <div class="mm-field mm-field--corto">
+    <label class="mm-label">Orden en la sección <span class="mm-req">*</span></label>
+    <div class="mm-wrap">
+      <input type="number" class="mm-input" min="0" max="9999" step="1" formControlName="lugar">
+    </div>
+  </div>
+
+  <div class="mm-hint" *ngIf="bEsNueva">
+    Al crearla nadie la ve: asígnala después en Puestos o Empleados (permisos de menú).
+  </div>
+
+  <!-- ERROR -->
+  <div class="mm-error" *ngIf="sError">
+    <mat-icon>error_outline</mat-icon>
+    <span>{{ sError }}</span>
+  </div>
+
+  <!-- ACCIONES -->
+  <div class="mm-acciones">
+    <button mat-button type="button" (click)="fn_cerrar()">Cancelar</button>
+    <button mat-flat-button class="mm-btn-primary" type="button" [disabled]="bGuardando" (click)="fn_guardar()">
+      <mat-icon>save</mat-icon>
+      {{ bGuardando ? 'Guardando...' : (bEsNueva ? 'Crear pantalla' : 'Actualizar') }}
+    </button>
+  </div>
+
+</div>

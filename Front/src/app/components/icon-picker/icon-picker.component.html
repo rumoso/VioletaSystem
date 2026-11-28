@@ -1,0 +1,43 @@
+<div class="ip-wrap">
+
+  <div class="ip-trigger" [class.ip-trigger--deshabilitado]="bDeshabilitado">
+    <button type="button" class="ip-trigger-btn" [disabled]="bDeshabilitado" (click)="fn_alternar()">
+      <span class="ip-preview" [style.background]="sFondo">
+        <mat-icon [style.color]="sColorIcono">{{ sValor || 'apps' }}</mat-icon>
+      </span>
+      <span class="ip-trigger-text">
+        <span class="ip-trigger-label">{{ sEtiqueta || (sValor ? sValor : 'Sin ícono (usa el genérico)') }}</span>
+        <code class="ip-trigger-name" *ngIf="sValor">{{ sValor }}</code>
+      </span>
+      <mat-icon class="ip-chevron">{{ bAbierto ? 'expand_less' : 'expand_more' }}</mat-icon>
+    </button>
+    <button type="button" class="ip-quitar" *ngIf="sValor && !bDeshabilitado" matTooltip="Quitar ícono" (click)="fn_quitar()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <div class="ip-panel" *ngIf="bAbierto">
+    <div class="ip-buscar">
+      <mat-icon class="ip-buscar-ico">search</mat-icon>
+      <input type="text" class="ip-buscar-input"
+             placeholder="Buscar en español o inglés: venta, cliente, reporte, sale…"
+             [(ngModel)]="sBusqueda"
+             (input)="fn_buscar()">
+    </div>
+    <div class="ip-grid">
+      <button type="button" class="ip-item"
+              *ngFor="let icono of aFiltrados; trackBy: fn_trackIcono"
+              [class.ip-item--activo]="icono.name === sValor"
+              [matTooltip]="icono.label + ' (' + icono.name + ')'"
+              matTooltipShowDelay="500"
+              (click)="fn_escoger(icono.name)">
+        <span class="ip-item-ico" [style.background]="sFondo">
+          <mat-icon [style.color]="sColorIcono">{{ icono.name }}</mat-icon>
+        </span>
+        <span class="ip-item-label">{{ icono.label }}</span>
+      </button>
+      <div class="ip-vacio" *ngIf="aFiltrados.length === 0">Sin resultados</div>
+    </div>
+  </div>
+
+</div>

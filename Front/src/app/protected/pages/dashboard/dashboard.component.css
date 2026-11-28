@@ -24,11 +24,11 @@
   margin-bottom: 14px;
 }
 
-.db-group-label span {
+.db-group-name {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: #94a3b8;
+  color: var(--sec-etiqueta, #94a3b8);
   white-space: nowrap;
 }
 
@@ -36,7 +36,27 @@
   content: '';
   flex: 1;
   height: 1px;
-  background: #e2e8f0;
+  background: var(--sec-suave, #e2e8f0);
+}
+
+/* Ícono de la sección sobre su color (analisis/048). Las variables
+   --sec-* las pone `oEstilo` (protected/utils/menu-estilo.util.ts). */
+.db-group-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: var(--sec-fondo-icono, #7B1FA2);
+  flex-shrink: 0;
+}
+
+.db-group-ico mat-icon {
+  font-size: 17px;
+  width: 17px;
+  height: 17px;
+  color: var(--sec-icono, #fff);
 }
 
 /* ===== TILES GRID ===== */
@@ -59,31 +79,28 @@
   transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.07);
   user-select: none;
-  border-left: 4px solid #3949ab;
+  border-left: 4px solid var(--sec-borde, #7B1FA2);
   overflow: hidden;
 }
 
 .db-tile:hover {
-  background: linear-gradient(135deg, #3949ab, #5c6bc0);
+  background: var(--sec-encabezado, linear-gradient(135deg, #4A148C, #7B1FA2));
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(57, 73, 171, 0.22);
-}
-
-.db-tile:hover .db-tile-img {
-  filter: brightness(0) invert(1);
+  box-shadow: 0 8px 20px var(--sec-sombra, rgba(123, 31, 162, 0.22));
 }
 
 .db-tile:hover .db-tile-name {
-  color: #fff;
+  color: var(--sec-icono, #fff);
 }
 
 .db-tile:hover .db-tile-desc {
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--sec-icono, #fff);
+  opacity: 0.78;
 }
 
 .db-tile:active {
   transform: translateY(0);
-  box-shadow: 0 2px 8px rgba(57, 73, 171, 0.18);
+  box-shadow: 0 2px 8px var(--sec-sombra, rgba(123, 31, 162, 0.18));
 }
 
 /* ===== ICONO DEL TILE ===== */
@@ -94,8 +111,8 @@
   width: 48px;
   height: 48px;
   border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(15, 23, 42, 0.04);
+  background: var(--sec-fondo-icono, #7B1FA2);
+  box-shadow: 0 2px 6px var(--sec-sombra, rgba(123, 31, 162, 0.22));
   flex-shrink: 0;
   margin-left: 16px;
   transition: background 0.15s, box-shadow 0.15s;
@@ -106,11 +123,12 @@
   box-shadow: none;
 }
 
-.db-tile-img {
-  max-width: 28px;
-  max-height: 28px;
-  object-fit: contain;
-  transition: filter 0.15s;
+/* Ícono de la pantalla: claro u oscuro según el color de la sección */
+.db-tile-mat {
+  font-size: 26px;
+  width: 26px;
+  height: 26px;
+  color: var(--sec-icono, #fff);
 }
 
 /* ===== BODY DEL TILE ===== */
@@ -145,20 +163,14 @@
 }
 
 /* ===== MOSAICO DE SECCIÓN ===== */
-.db-sec-icon {
-  color: #3949ab;
-  transition: color 0.15s;
-}
-
 .db-sec-chevron {
   color: #94a3b8;
   flex-shrink: 0;
   transition: color 0.15s;
 }
 
-.db-sec-tile:hover .db-sec-icon,
 .db-sec-tile:hover .db-sec-chevron {
-  color: #fff;
+  color: var(--sec-icono, #fff);
 }
 
 /* ===== SECCIÓN ABIERTA ===== */
@@ -175,10 +187,13 @@
 }
 
 .db-sec-titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-  color: #1e293b;
+  color: var(--sec-etiqueta, #1e293b);
 }
 
 /* ===== RESPONSIVE ===== */

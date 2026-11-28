@@ -1,13 +1,16 @@
 <div class="db-page">
 
   <!-- ═══════════════ LAUNCHER ═══════════════ -->
+  <!-- Íconos y colores (analisis/048): `oEstilo` trae las variables CSS
+       del color de la sección; tarjetas e íconos las heredan. -->
   <div class="db-launcher" *ngIf="bPrefCargada && sModo === 'tradicional'">
 
-    <div *ngFor="let item of _menuList" class="db-group">
+    <div *ngFor="let item of _menuList" class="db-group" [ngStyle]="item.oEstilo">
 
       <!-- Etiqueta de sección -->
       <div class="db-group-label">
-        <span>{{ item.name | uppercase }}</span>
+        <span class="db-group-ico"><mat-icon>{{ item.sIcono }}</mat-icon></span>
+        <span class="db-group-name">{{ item.name | uppercase }}</span>
       </div>
 
       <!-- Tiles -->
@@ -17,10 +20,7 @@
              (click)="changeRoute(itemSub.linkList)">
 
           <div class="db-tile-icon">
-            <img class="db-tile-img"
-                 [ngStyle]="{'max-width.px': itemSub.imgDashSize}"
-                 [src]="itemSub.imgDash"
-                 alt=""/>
+            <mat-icon class="db-tile-mat">{{ itemSub.sIcono }}</mat-icon>
           </div>
 
           <div class="db-tile-body">
@@ -39,17 +39,11 @@
   <div class="db-tiles" *ngIf="bPrefCargada && sModo === 'secciones' && !oSeccionAbierta">
     <div *ngFor="let sec of aSecciones"
          class="db-tile db-sec-tile"
+         [ngStyle]="sec.oEstilo"
          (click)="fn_abrirSeccion(sec.idMenu)">
 
       <div class="db-tile-icon">
-        <img *ngIf="sec.imgDash; else secIcono"
-             class="db-tile-img"
-             [ngStyle]="{'max-width.px': sec.imgDashSize}"
-             [src]="sec.imgDash"
-             alt=""/>
-        <ng-template #secIcono>
-          <mat-icon class="db-sec-icon">apps</mat-icon>
-        </ng-template>
+        <mat-icon class="db-tile-mat">{{ sec.sIcono }}</mat-icon>
       </div>
 
       <div class="db-tile-body">
@@ -63,13 +57,16 @@
   </div>
 
   <!-- ═══════════════ POR SECCIONES: SECCIÓN ABIERTA ═══════════════ -->
-  <div *ngIf="bPrefCargada && sModo === 'secciones' && oSeccionAbierta">
+  <div *ngIf="bPrefCargada && sModo === 'secciones' && oSeccionAbierta" [ngStyle]="oSeccionAbierta.oEstilo">
 
     <div class="db-sec-head">
       <button mat-stroked-button type="button" class="db-sec-volver" (click)="fn_volverASecciones()">
         <mat-icon>arrow_back</mat-icon>Volver a secciones
       </button>
-      <h2 class="db-sec-titulo">{{ oSeccionAbierta.name }}</h2>
+      <h2 class="db-sec-titulo">
+        <span class="db-group-ico"><mat-icon>{{ oSeccionAbierta.sIcono }}</mat-icon></span>
+        {{ oSeccionAbierta.name }}
+      </h2>
     </div>
 
     <div class="db-tiles">
@@ -78,10 +75,7 @@
            (click)="changeRoute(itemSub.linkList)">
 
         <div class="db-tile-icon">
-          <img class="db-tile-img"
-               [ngStyle]="{'max-width.px': itemSub.imgDashSize}"
-               [src]="itemSub.imgDash"
-               alt=""/>
+          <mat-icon class="db-tile-mat">{{ itemSub.sIcono }}</mat-icon>
         </div>
 
         <div class="db-tile-body">

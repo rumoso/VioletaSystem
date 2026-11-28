@@ -234,6 +234,7 @@ const getMenuByPermissions = async(req, res = response)=>{
                     'lugar': oMenuFather.lugar,
                     'name': oMenuFather.name,
                     'icon': oMenuFather.icon,
+                    'color': oMenuFather.color,
                     'subMenus': []
                 }
 
@@ -370,6 +371,7 @@ const getMenuForPermissions = async(req, res = response)=>{
                     'lugar': oMenuFather.lugar,
                     'name': oMenuFather.name,
                     'icon': oMenuFather.icon,
+                    'color': oMenuFather.color,
                     'subMenus': []
                 }
 

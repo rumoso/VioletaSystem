@@ -63,7 +63,9 @@ const _fn_getAccesosRapidos = async (idUser) => {
     }
 
     return await dbConnection.query(
-        `SELECT M.idMenu, M.name, M.linkList, M.imgDash, V.visitas
+        `SELECT M.idMenu, M.name, M.linkList, M.imgDash, M.icon
+             , MPadre.icon AS iconSeccion, MPadre.color
+             , V.visitas
          FROM (
              SELECT idMenu
                  , CAST(SUM(visitas) AS UNSIGNED) AS visitas
@@ -73,6 +75,7 @@ const _fn_getAccesosRapidos = async (idUser) => {
              GROUP BY idMenu
          ) AS V
          INNER JOIN menus AS M ON M.idMenu = V.idMenu
+         LEFT JOIN menus AS MPadre ON MPadre.idMenu = M.idMenuPadre
          WHERE ${ _SQL_MENU_ES_PANTALLA }
            AND (${ _SQL_MENU_PERMITIDO })
          ORDER BY V.visitas DESC, V.ultimaVisita DESC, M.idMenu ASC
@@ -88,7 +91,9 @@ const _fn_getAccesosRapidos = async (idUser) => {
 // visita. Si la ruta no es de un menú (dashboard, pantallas de detalle) o
 // el usuario no la tiene permitida, no guarda nada y aun así regresa los
 // accesos: no es un error para quien navega.
-// data: [{ idMenu, name, linkList, imgDash, visitas }]
+// data: [{ idMenu, name, linkList, imgDash, icon, iconSeccion, color, visitas }]
+// (`icon` es el de la pantalla; `iconSeccion` y `color`, los de su
+// sección — analisis/048. `imgDash` se conserva por compatibilidad.)
 const registrarVisita = async (req, res = response) => {
 
     const idUser = req.idUserSesion;

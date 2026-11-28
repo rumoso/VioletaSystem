@@ -13,14 +13,21 @@
 
         </mat-toolbar>
 
-        <mat-expansion-panel [class.mat-elevation-z0]="true" *ngFor="let menuDad of _menuList">
+        <!-- Ícono y color de cada sección e ícono de cada pantalla
+             (analisis/048); `oEstilo` trae las variables CSS del color. -->
+        <mat-expansion-panel [class.mat-elevation-z0]="true" *ngFor="let menuDad of _menuList" [ngStyle]="menuDad.oEstilo">
             <mat-expansion-panel-header>
-                {{ menuDad.name }}
+                <span class="sn-seccion">
+                    <span class="sn-seccion-ico"><mat-icon>{{ menuDad.sIcono }}</mat-icon></span>
+                    <span class="sn-seccion-nombre">{{ menuDad.name }}</span>
+                </span>
             </mat-expansion-panel-header>
             <mat-nav-list *ngFor="let subMenu of menuDad.subMenus">
                 <a mat-list-item (click)="changeRoute(subMenu.linkList)">
-                    <mat-icon aria-hidden="false" aria-label="Example home icon" fontIcon="user"></mat-icon>
-<span>{{ subMenu.name }}</span>
+                    <span class="sn-pantalla">
+                        <mat-icon class="sn-pantalla-ico" aria-hidden="true">{{ subMenu.sIcono }}</mat-icon>
+                        <span>{{ subMenu.name }}</span>
+                    </span>
                 </a>
             </mat-nav-list>
         </mat-expansion-panel>
@@ -70,10 +77,9 @@
                     [matTooltip]="acceso.name"
                     matTooltipShowDelay="400"
                     (click)="fn_abrirAcceso(acceso)">
-                <img *ngIf="acceso.imgDash; else accesoIcono" class="topbar-acceso-img" [src]="acceso.imgDash" alt="">
-                <ng-template #accesoIcono>
-                    <mat-icon class="topbar-acceso-icon">apps</mat-icon>
-                </ng-template>
+                <span class="topbar-acceso-ico" [ngStyle]="acceso.oEstilo">
+                    <mat-icon class="topbar-acceso-icon">{{ acceso.sIcono }}</mat-icon>
+                </span>
                 <span class="topbar-acceso-label">{{ acceso.name }}</span>
             </button>
 

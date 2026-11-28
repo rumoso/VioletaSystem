@@ -12,7 +12,14 @@ export interface AccesoRapido {
   name: string;
   linkList: string;
   imgDash: string | null;
+  // Ícono de la pantalla, e ícono y color de su sección (analisis/048).
+  icon?: string | null;
+  iconSeccion?: string | null;
+  color?: string | null;
   visitas: number;
+  // Calculados en el Front al recibirlos (menu-estilo.util).
+  sIcono?: string;
+  oEstilo?: { [sVariable: string]: string };
 }
 
 @Injectable({

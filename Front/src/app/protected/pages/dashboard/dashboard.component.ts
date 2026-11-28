@@ -5,6 +5,7 @@ import { AuthService } from 'src/app/auth/services/auth.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { environment } from 'src/environments/environment';
 import { MenuPreferenciaService } from '../../services/menu-preferencia.service';
+import { fn_decorarMenu } from '../../utils/menu-estilo.util';
 import { AvisoMenuSeccionesComponent } from './mdl/aviso-menu-secciones/aviso-menu-secciones.component';
 
 @Component({
@@ -43,6 +44,10 @@ export class DashboardComponent implements OnDestroy {
     this.authServ.checkSession();
     this.idUserLogON = await this.authServ.getIdUserSession();
 
+    // Sin sesión (o vencida: checkSession ya la cerró y manda al login) no
+    // se carga nada ni se abre el aviso encima del login.
+    if( !this.idUserLogON ) return;
+
     this._subQuery = this.route.queryParamMap.subscribe( params => {
       this._sSeccionParam = params.get('seccion') || '';
       this.fn_resolverSeccion();
@@ -57,7 +62,8 @@ export class DashboardComponent implements OnDestroy {
     this.bPrefCargada = true;
     this.fn_resolverSeccion();
 
-    if( !this.menuPrefServ.bAvisoVisto ){
+    // La sesión pudo cerrarse mientras cargaba (interceptor de sesión vencida).
+    if( !this.menuPrefServ.bAvisoVisto && this.authServ.getIdUserSession() ){
       this.fn_mostrarAviso();
     }
 
@@ -78,7 +84,8 @@ export class DashboardComponent implements OnDestroy {
     .subscribe( data =>{
       //console.log(data);
       if(data.status == 0){
-        this._menuList = data.data;
+        // Íconos y colores (analisis/048): se arman aquí, una sola vez.
+        this._menuList = fn_decorarMenu( data.data );
         this.aSecciones = this.fn_armarSecciones( this._menuList );
         this.fn_resolverSeccion();
       }
@@ -114,18 +121,18 @@ export class DashboardComponent implements OnDestroy {
     });
   }
 
-  // Conteo e imagen se calculan aquí, no en el template: la imagen de
-  // la sección es la de su primera pantalla que tenga una.
+  // Conteo, ícono y color se calculan aquí, no en el template. El
+  // mosaico lleva el ícono y el color de la sección (analisis/048; antes
+  // tomaba la imagen de su primera pantalla).
   private fn_armarSecciones( aMenus: any[] ): any[] {
     return ( aMenus || [] ).map( ( menu: any ) => {
       const aSub: any[] = menu.subMenus || [];
-      const oConImg = aSub.find( s => !!s.imgDash );
       return {
         idMenu: menu.idMenu
         , name: menu.name
         , sPantallas: aSub.length === 1 ? '1 pantalla' : `${ aSub.length } pantallas`
-        , imgDash: oConImg ? oConImg.imgDash : ''
-        , imgDashSize: oConImg ? oConImg.imgDashSize : null
+        , sIcono: menu.sIcono
+        , oEstilo: menu.oEstilo
       };
     });
   }

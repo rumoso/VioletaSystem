@@ -47,6 +47,7 @@ class Server{
             dashboard:'/api/dashboard',
             constantes:'/api/constantes',
             menusVisitas:'/api/menusVisitas',
+            menusAdmin:'/api/menusAdmin',
 
         }
 
@@ -163,6 +164,7 @@ class Server{
         this.app.use(this.paths.dashboard, require('../routes/dashboardRoute'));
         this.app.use(this.paths.constantes, require('../routes/constantesRoute'));
         this.app.use(this.paths.menusVisitas, require('../routes/menusVisitasRoute'));
+        this.app.use(this.paths.menusAdmin, require('../routes/menusAdminRoute'));
     }
 
     listen(){

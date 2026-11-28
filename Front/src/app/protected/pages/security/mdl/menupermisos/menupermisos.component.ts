@@ -6,6 +6,7 @@ import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { ResponseDB_CRUD } from 'src/app/protected/interfaces/global.interfaces';
 import { ActionsService } from 'src/app/protected/services/actions.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
+import { fn_decorarMenu } from 'src/app/protected/utils/menu-estilo.util';
 
 @Component({
   selector: 'app-menupermisos',
@@ -77,7 +78,8 @@ export class MenupermisosComponent {
       next: (resp: ResponseGet) => {
         
         if(resp.status == 0){
-          this._menuList = resp.data;
+          // Ícono sobre el color de la sección (analisis/048).
+          this._menuList = fn_decorarMenu( resp.data );
         }
 
         this.bShowSpinner = false;

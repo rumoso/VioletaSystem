@@ -1,0 +1,178 @@
+/* ══════════════════════════════════════════════════
+   ML — Administración de menús (analisis/048)
+   El color de cada sección llega en variables --sec-* (`oEstilo`,
+   protected/utils/menu-estilo.util.ts).
+══════════════════════════════════════════════════ */
+
+.ml-page {
+  padding: 20px 24px 40px;
+  background: #f0f2f7;
+  min-height: 100%;
+}
+
+.ml-card {
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.07);
+  margin-bottom: 20px;
+}
+
+.ml-spacer { flex: 1; }
+
+/* ══ BARRA ══ */
+.ml-barra {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 24px;
+}
+.ml-barra-texto { font-size: 12.5px; color: #64748b; max-width: 620px; }
+
+.ml-btn-primary {
+  background: #283593 !important;
+  color: #fff !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+}
+.ml-btn-primary:disabled { opacity: 0.5; }
+.ml-btn-secondary {
+  border-color: #c5cae9 !important;
+  color: #283593 !important;
+  border-radius: 8px !important;
+}
+.ml-btn-primary mat-icon,
+.ml-btn-secondary mat-icon { font-size: 18px !important; margin-right: 2px; vertical-align: middle; }
+
+.ml-aviso {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 24px;
+  color: #8d6e00;
+  background: #fff8e1;
+}
+
+/* ══ SECCIÓN ══ */
+.ml-seccion {
+  background: #fff;
+  border-radius: 16px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.07);
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+
+.ml-seccion-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--sec-encabezado, #7B1FA2);
+  color: var(--sec-icono, #fff);
+}
+
+.ml-seccion-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+}
+.ml-seccion-ico mat-icon { color: var(--sec-icono, #fff); }
+
+.ml-seccion-tit { min-width: 0; }
+.ml-seccion-tit h2 { margin: 0; font-size: 17px; font-weight: 700; color: var(--sec-icono, #fff); }
+.ml-seccion-tit small { font-size: 12px; opacity: 0.85; }
+
+.ml-head-btn { color: var(--sec-icono, #fff) !important; }
+
+.ml-seccion--inactiva { opacity: 0.6; }
+.ml-seccion--inactiva .ml-seccion-head { filter: grayscale(0.7); }
+
+/* ══ PANTALLAS ══ */
+.ml-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+
+.ml-tile {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 12px 14px 14px;
+  border-radius: 12px;
+  border: 1px solid #eef0f4;
+  border-left: 4px solid var(--sec-borde, #7B1FA2);
+  background: #fff;
+}
+
+.ml-tile-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--sec-fondo-icono, #7B1FA2);
+  box-shadow: 0 2px 6px var(--sec-sombra, rgba(123, 31, 162, 0.22));
+  flex-shrink: 0;
+}
+.ml-tile-ico mat-icon { color: var(--sec-icono, #fff); }
+
+.ml-tile-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.ml-tile-name { font-size: 14px; font-weight: 700; color: #1e293b; }
+.ml-tile-desc { font-size: 11.5px; color: #64748b; line-height: 1.35; }
+.ml-tile-meta { font-size: 11px; color: #8e97a4; }
+.ml-tile-meta code {
+  font-size: 11px;
+  color: var(--sec-etiqueta, #4a148c);
+  background: var(--sec-suave, #f3e5f5);
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.ml-tile--inactiva { background: #fafafa; opacity: 0.55; }
+.ml-tile--inactiva .ml-tile-ico { filter: grayscale(1); }
+
+.ml-estatus {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #eeeeee;
+  color: #757575;
+  font-weight: 600;
+}
+
+.ml-tile-acciones { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+
+.ml-accion {
+  font-size: 22px;
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.ml-accion:hover { opacity: 0.75; }
+.ml-accion--ver  { color: #1565c0; }
+.ml-accion--baja { color: #2e7d32; }
+.ml-accion--alta { color: #9e9e9e; }
+
+.ml-vacio {
+  grid-column: 1 / -1;
+  padding: 18px;
+  text-align: center;
+  font-size: 13px;
+  color: #9aa3ae;
+}
+
+@media (max-width: 768px) {
+  .ml-page { padding: 14px 12px 40px; }
+  .ml-grid { grid-template-columns: 1fr; padding: 12px; }
+  .ml-barra { padding: 12px 14px; }
+}

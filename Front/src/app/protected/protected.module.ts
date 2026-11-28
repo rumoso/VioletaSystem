@@ -106,6 +106,10 @@ import { FaceIdManagerComponent } from './pages/security/mdl/face-id-manager/fac
 import { FaceIdButtonComponent } from './pages/security/mdl/face-id-button/face-id-button.component';
 import { FotoPerfilComponent } from './pages/security/users/mdl/foto-perfil/foto-perfil.component';
 import { AvisoMenuSeccionesComponent } from './pages/dashboard/mdl/aviso-menu-secciones/aviso-menu-secciones.component';
+import { IconPickerComponent } from '../components/icon-picker/icon-picker.component';
+import { MenusListComponent } from './pages/security/menus-list/menus-list.component';
+import { SeccionMenuComponent } from './pages/security/menus-list/mdl/seccion-menu/seccion-menu.component';
+import { PantallaMenuComponent } from './pages/security/menus-list/mdl/pantalla-menu/pantalla-menu.component';
 
 @NgModule({
     declarations: [
@@ -208,6 +212,10 @@ import { AvisoMenuSeccionesComponent } from './pages/dashboard/mdl/aviso-menu-se
     FaceIdButtonComponent,
     FotoPerfilComponent,
     AvisoMenuSeccionesComponent,
+    IconPickerComponent,
+    MenusListComponent,
+    SeccionMenuComponent,
+    PantallaMenuComponent,
   ],
     imports: [
         CommonModule,

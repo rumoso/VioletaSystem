@@ -1,0 +1,188 @@
+/* MM — Modales de sección y pantalla del menú (analisis/048). Mismo
+   lenguaje que el modal de constantes; la vista previa usa las variables
+   --sec-* de `oEstilo` (protected/utils/menu-estilo.util.ts). */
+
+.mm-modal { padding: 22px 24px; min-width: 480px; }
+@media (max-width: 600px) { .mm-modal { min-width: 0; padding: 18px 16px; } }
+
+.mm-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid #283593;
+}
+.mm-header-tit { display: flex; align-items: center; gap: 10px; }
+.mm-header-tit h2 { margin: 0; color: #1a237e; font-size: 20px; }
+.mm-ico { color: #283593; font-size: 28px; width: 28px; height: 28px; }
+
+/* ── Vista previa ── */
+.mm-previa {
+  padding: 14px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: #f0f2f7;
+}
+.mm-previa-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--sec-etiqueta, #4a148c);
+}
+.mm-previa-label-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--sec-fondo-icono, #7B1FA2);
+}
+.mm-previa-label-ico mat-icon { font-size: 16px; width: 16px; height: 16px; color: var(--sec-icono, #fff); }
+
+.mm-previa-tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #fff;
+  border-left: 4px solid var(--sec-borde, #7B1FA2);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.07);
+}
+.mm-previa-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--sec-fondo-icono, #7B1FA2);
+  box-shadow: 0 2px 6px var(--sec-sombra, rgba(123, 31, 162, 0.22));
+  flex-shrink: 0;
+}
+.mm-previa-ico mat-icon { font-size: 26px; width: 26px; height: 26px; color: var(--sec-icono, #fff); }
+.mm-previa-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mm-previa-name { font-size: 14px; font-weight: 700; color: #1e293b; }
+.mm-previa-desc { font-size: 11px; color: #64748b; }
+
+/* ── Campos ── */
+.mm-field { margin-bottom: 12px; }
+.mm-field--corto { max-width: 160px; }
+.mm-label {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #283593;
+  margin-bottom: 3px;
+  padding-left: 2px;
+}
+.mm-req { color: #c62828; }
+
+.mm-wrap {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  background: #fff;
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.mm-wrap:focus-within {
+  border-color: #283593;
+  box-shadow: 0 0 0 2px rgba(40, 53, 147, 0.15);
+}
+
+.mm-input,
+.mm-select {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #2c2c2c;
+  outline: none;
+}
+.mm-input::placeholder { color: #9e9e9e; font-weight: 400; }
+.mm-input:disabled,
+.mm-select:disabled { color: #757575; background: #fafafa; }
+.mm-input--mono { font-family: 'Roboto Mono', Consolas, monospace; }
+
+.mm-hint { font-size: 11.5px; color: #8e97a4; margin: 4px 0 0 2px; }
+
+.mm-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #fff8e1;
+  border: 1px solid #ffe082;
+  color: #8d6e00;
+  font-size: 12px;
+}
+.mm-aviso mat-icon { font-size: 16px; width: 16px; height: 16px; flex-shrink: 0; }
+
+/* ── Color ── */
+.mm-paleta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.mm-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #d0d0d0;
+  cursor: pointer;
+  padding: 0;
+}
+.mm-swatch--activo { box-shadow: 0 0 0 2px #1e293b; }
+.mm-swatch mat-icon { font-size: 18px; width: 18px; height: 18px; color: #fff; text-shadow: 0 0 2px rgba(0, 0, 0, 0.6); }
+
+.mm-color-libre { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mm-color-input {
+  width: 40px;
+  height: 36px;
+  padding: 2px;
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+.mm-wrap--color { width: 120px; }
+
+/* ── Error y acciones ── */
+.mm-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #ffebee;
+  color: #b71c1c;
+  font-size: 13px;
+}
+.mm-error mat-icon { font-size: 18px; width: 18px; height: 18px; flex-shrink: 0; }
+
+.mm-acciones { display: flex; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.mm-btn-primary {
+  background: #283593 !important;
+  color: #fff !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+}
+.mm-btn-primary mat-icon { font-size: 18px !important; margin-right: 4px; vertical-align: middle; }

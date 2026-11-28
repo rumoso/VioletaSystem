@@ -146,18 +146,23 @@
   outline: none;
 }
 
-.topbar-acceso-img {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
+/* Ícono de la pantalla sobre el color de su sección (analisis/048) */
+.topbar-acceso-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--sec-fondo-icono, #7B1FA2);
   flex-shrink: 0;
 }
 
 .topbar-acceso-icon {
-  font-size: 18px !important;
-  width: 18px;
-  height: 18px;
-  color: #7B1FA2;
+  font-size: 14px !important;
+  width: 14px;
+  height: 14px;
+  color: var(--sec-icono, #fff);
   flex-shrink: 0;
 }
 
@@ -194,6 +199,54 @@
 
 @media (max-width: 768px) {
   .topbar-accesos { display: none; }
+}
+
+/* ══════════════════════════════
+   MENÚ LATERAL — ícono y color de cada sección e ícono de cada
+   pantalla (analisis/048). Las variables --sec-* vienen de `oEstilo`.
+══════════════════════════════ */
+.sn-seccion {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sn-seccion-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--sec-fondo-icono, #7B1FA2);
+  flex-shrink: 0;
+}
+
+.sn-seccion-ico mat-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  color: var(--sec-icono, #fff);
+}
+
+.sn-seccion-nombre {
+  font-weight: 600;
+  color: var(--sec-etiqueta, #1e293b);
+}
+
+.sn-pantalla {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sn-pantalla-ico {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+  color: var(--sec-etiqueta, #7B1FA2);
+  flex-shrink: 0;
 }
 
 /* Usuario pill */

@@ -12,6 +12,7 @@ import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { MenuPreferenciaService } from '../../services/menu-preferencia.service';
 import { AccesoRapido, AccesosRapidosService } from '../../services/accesos-rapidos.service';
+import { fn_decorarMenu, fn_estiloSeccion, fn_iconoPantalla } from '../../utils/menu-estilo.util';
 
 @Component({
   selector: 'app-main',
@@ -97,7 +98,12 @@ export class MainComponent implements OnInit, OnDestroy {
       next: ( resp ) => {
         if( iCarga !== this.iCargaAccesos ) return;
         if( resp.status == 0 && Array.isArray( resp.data ) ){
-          this.accesosRapidos = resp.data;
+          // Ícono de la pantalla sobre el color de su sección (analisis/048).
+          this.accesosRapidos = resp.data.map( ( acceso: AccesoRapido ) => ({
+            ...acceso
+            , sIcono: fn_iconoPantalla( acceso.icon, acceso.iconSeccion )
+            , oEstilo: fn_estiloSeccion( acceso.color )
+          }));
         }
       }
       , error: () => { }
@@ -142,7 +148,8 @@ export class MainComponent implements OnInit, OnDestroy {
     .subscribe( data =>{
       //console.log(data);
       if(data.status == 0){
-        this._menuList = data.data;
+        // Íconos y colores del menú lateral (analisis/048).
+        this._menuList = fn_decorarMenu( data.data );
       }
     })
 

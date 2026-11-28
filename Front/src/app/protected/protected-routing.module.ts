@@ -16,6 +16,7 @@ import { RoleListComponent } from "./pages/security/roles/role-list/role-list.co
 import { PhysicalInventoryListComponent } from "./pages/reports/physical-inventory-list/physical-inventory-list.component";
 import { MetalInventarioComponent } from "./pages/reports/metal-inventario/metal-inventario.component";
 import { FaceLogComponent } from "./pages/security/face-log/face-log.component";
+import { MenusListComponent } from "./pages/security/menus-list/menus-list.component";
 import { NominaConceptosListComponent } from "./pages/personal/nomina-conceptos-list/nomina-conceptos-list.component";
 import { ComisionesTrackListComponent } from "./pages/personal/comisiones-track-list/comisiones-track-list.component";
 import { NominaListComponent } from "./pages/personal/nomina-list/nomina-list.component";
@@ -56,6 +57,10 @@ const routes: Routes = [
         {
           path: 'roleList',
           component: RoleListComponent
+        },
+        {
+          path: 'menusList',
+          component: MenusListComponent
         },
         {
           path: 'product',

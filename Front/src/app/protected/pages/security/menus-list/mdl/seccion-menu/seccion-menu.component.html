@@ -1,0 +1,91 @@
+<div class="mm-modal" [formGroup]="form">
+
+  <!-- HEADER -->
+  <div class="mm-header">
+    <div class="mm-header-tit">
+      <mat-icon class="mm-ico">{{ bEsNueva ? 'add_circle' : 'edit' }}</mat-icon>
+      <h2>{{ bEsNueva ? 'Nueva sección' : 'Editar sección' }}</h2>
+    </div>
+    <button mat-icon-button type="button" (click)="fn_cerrar()"><mat-icon>close</mat-icon></button>
+  </div>
+
+  <!-- VISTA PREVIA -->
+  <div class="mm-previa" [ngStyle]="oEstiloPrevia">
+    <div class="mm-previa-label">
+      <span class="mm-previa-label-ico"><mat-icon>{{ sIconoPrevia }}</mat-icon></span>
+      <span>{{ (form.value.name || 'Nombre de la sección') | uppercase }}</span>
+    </div>
+    <div class="mm-previa-tile">
+      <div class="mm-previa-ico"><mat-icon>{{ sIconoPrevia }}</mat-icon></div>
+      <div class="mm-previa-body">
+        <span class="mm-previa-name">Así se verá una pantalla</span>
+        <span class="mm-previa-desc">Con el color de la sección</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="mm-field">
+    <label class="mm-label">Nombre <span class="mm-req">*</span></label>
+    <div class="mm-wrap">
+      <input type="text" class="mm-input" maxlength="150" formControlName="name" placeholder="Ej. Ventas, Reportes">
+    </div>
+  </div>
+
+  <div class="mm-field">
+    <label class="mm-label">Descripción</label>
+    <div class="mm-wrap">
+      <input type="text" class="mm-input" maxlength="1000" formControlName="description">
+    </div>
+  </div>
+
+  <div class="mm-field">
+    <label class="mm-label">Ícono</label>
+    <app-icon-picker formControlName="icon" [color]="form.value.color"></app-icon-picker>
+  </div>
+
+  <div class="mm-field">
+    <label class="mm-label">Color</label>
+    <div class="mm-paleta">
+      <button type="button" class="mm-swatch"
+              *ngFor="let c of aPaleta"
+              [style.background]="c.sColor"
+              [class.mm-swatch--activo]="form.value.color === c.sColor"
+              [matTooltip]="c.sNombre + ' ' + c.sColor"
+              (click)="fn_escogerColor(c.sColor)">
+        <mat-icon *ngIf="form.value.color === c.sColor">check</mat-icon>
+      </button>
+    </div>
+    <div class="mm-color-libre">
+      <input type="color" class="mm-color-input" [value]="sColorPicker"
+             (input)="fn_escogerColor($any($event.target).value)"
+             matTooltip="Escoger cualquier color">
+      <div class="mm-wrap mm-wrap--color">
+        <input type="text" class="mm-input mm-input--mono" maxlength="7" formControlName="color" placeholder="#7B1FA2">
+      </div>
+      <span class="mm-hint">Color libre: escógelo o escríbelo como #RRGGBB. Vacío = morado del tema.</span>
+    </div>
+  </div>
+
+  <div class="mm-field mm-field--corto">
+    <label class="mm-label">Orden <span class="mm-req">*</span></label>
+    <div class="mm-wrap">
+      <input type="number" class="mm-input" min="0" max="9999" step="1" formControlName="lugar">
+    </div>
+  </div>
+
+  <!-- ERROR -->
+  <div class="mm-error" *ngIf="sError">
+    <mat-icon>error_outline</mat-icon>
+    <span>{{ sError }}</span>
+  </div>
+
+  <!-- ACCIONES -->
+  <div class="mm-acciones">
+    <button mat-button type="button" (click)="fn_cerrar()">Cancelar</button>
+    <button mat-flat-button class="mm-btn-primary" type="button" [disabled]="bGuardando" (click)="fn_guardar()">
+      <mat-icon>save</mat-icon>
+      {{ bGuardando ? 'Guardando...' : (bEsNueva ? 'Crear sección' : 'Actualizar') }}
+    </button>
+  </div>
+
+</div>

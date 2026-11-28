@@ -37,18 +37,21 @@
             <div id="dashboardAutomatico" class="row">
                 <div id="autoDashBoard" class="col-md-12">
     
-                    <div *ngFor="let item of _menuList">
-    
+                    <div *ngFor="let item of _menuList" [ngStyle]="item.oEstilo">
+
                         <div class="row top20px">
                             <div class="col-md-12">
-                                <span class="label label-primary">{{ item.name }}</span>
+                                <span class="mp-seccion">
+                                    <span class="mp-seccion-ico"><mat-icon>{{ item.sIcono }}</mat-icon></span>
+                                    {{ item.name }}
+                                </span>
                             </div>
                         </div>
-    
+
                         <div *ngFor="let itemSub of item.subMenus" class="divAutoDashBoard" >
                             <div class="row">
                                 <div class="col-md-3">
-                                    <img class="imgDashboard" [ngStyle]="{'max-width.px': itemSub.imgDashSize}" src="{{ itemSub.imgDash }}"/>
+                                    <span class="mp-ico"><mat-icon>{{ itemSub.sIcono }}</mat-icon></span>
                                 </div>
                                 <div class="col-md-9">
                                     <div class="row">
