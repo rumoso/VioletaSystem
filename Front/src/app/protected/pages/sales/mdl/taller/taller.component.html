@@ -439,29 +439,18 @@
   </div>
 
   <!-- Encabezado congelado (analisis/029 punto 7). En cuanto el folio deja
-       de ser Cotización, el cliente, el vendedor y la fecha de ingreso
-       identifican el folio y el compromiso con el cliente: se quedan
-       fijos. Se avisa aquí, con el mismo patrón de las demás bandas, para
-       que no parezca que la pantalla se trabó. Si ya manda el bloqueo
-       general (folio bloqueado o cancelado) esta banda sobra: aquello no
-       se abre ni con esta autorización. -->
-  <div class="gar-band gar-band--encabezado" *ngIf="bEncabezadoCongelado && !bIsReadOnly">
+       de ser Cotización, el cliente, el vendedor y la fecha de ingreso se
+       quedan fijos. Sin banda de aviso (Rubén, 2026-11-28: "con los
+       candados de los campos es suficiente"): el candado de cada campo lo
+       indica y, al darle clic, pide la autorización. Solo se avisa cuando
+       la autorización ya está vigente, para que se note que se abrieron. -->
+  <div class="gar-band gar-band--encabezado" *ngIf="bEncabezadoCongelado && !bIsReadOnly && idUserAutorizaEncabezado > 0">
     <div class="gar-band-tit">
-      <mat-icon>{{ idUserAutorizaEncabezado > 0 ? 'lock_open' : 'lock' }}</mat-icon>
-      <span *ngIf="idUserAutorizaEncabezado === 0">
-        Se necesita autorización para cambiar el cliente, el vendedor o la
-        fecha de ingreso.
-      </span>
-      <span *ngIf="idUserAutorizaEncabezado > 0" class="gar-band-aviso">
+      <mat-icon>lock_open</mat-icon>
+      <span class="gar-band-aviso">
         Autorización especial vigente: puede corregir el cliente, el
         vendedor y la fecha de ingreso de este folio.
       </span>
-      <button *ngIf="idUserAutorizaEncabezado === 0"
-              mat-stroked-button type="button" class="taller-btn-compact"
-              matTooltip="Pedir la autorización especial para corregir una captura mal hecha"
-              (click)="fn_autorizarEdicionEncabezado()">
-        <mat-icon>lock_open</mat-icon>Autorizar cambio
-      </button>
     </div>
   </div>
 
@@ -575,6 +564,7 @@
         <mat-icon class="th-icon" *ngIf="!bMostrarCandadoEncabezado">lock</mat-icon>
         <button *ngIf="bMostrarCandadoEncabezado" class="th-clear th-candado" mat-icon-button type="button"
                 aria-label="Autorizar cambio de fecha de ingreso"
+                matTooltip="Ya es pedido de taller: se necesita autorización para cambiar la fecha de ingreso"
                 (click)="fn_autorizarEdicionEncabezado()">
           <mat-icon>lock</mat-icon>
         </button>
