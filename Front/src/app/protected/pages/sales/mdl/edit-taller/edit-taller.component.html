@@ -41,6 +41,7 @@
           </div>
           <mat-autocomplete autoActiveFirstOption
                               #cbxSaleType="matAutocomplete"
+                              [displayWith]="fn_txtEstatusSobre"
                               (optionSelected)="cbxSobreTallerStatus_SelectedOption( $event )"
               appCbxPaginado (cargarMas)="oCbxSobreStatus.fn_cargarMas()" (paginaVisible)="oCbxSobreStatus.iPaginaVisible = $event">
               <mat-option *ngFor="let item of cbxSobreTallerStatus" [value]="item">

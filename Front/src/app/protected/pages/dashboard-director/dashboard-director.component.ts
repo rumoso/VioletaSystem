@@ -261,6 +261,18 @@ export class DashboardDirectorComponent implements OnDestroy {
     return 'dbp-var--neutro';
   }
 
+  // Detalle de los trabajos internos terminados (analisis/052), un folio
+  // por línea, para el tooltip del renglón de su costo.
+  fn_trabajosInternosDesc( o: any ): string {
+    const aDetalle: any[] = ( o && o.detalle ) || [];
+    if( aDetalle.length === 0 ){
+      return 'Sin trabajos internos terminados';
+    }
+    return aDetalle
+      .map( ( d: any ) => `${ d.idSale } · ${ d.fechaTerminadoDesc } · $${ fn_redondear( d.costo, 2 ).toFixed( 2 ) } · ${ d.descripcion }` )
+      .join( '\n' );
+  }
+
   fn_variacionDesc( v: any ): string {
     if( v === null || v === undefined ){
       return 'sin base para comparar';

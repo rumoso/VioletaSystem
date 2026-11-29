@@ -27,6 +27,10 @@
 //
 // Garantías y talleres cancelados quedan en 0: el cliente todavía no
 // define cómo se maneja la utilidad de una garantía.
+//
+// Trabajo interno (analisis/052): no se cobra ni es venta. Utilidad 0 y
+// sin comisión de vendedor; el destajo del técnico sí se estima y queda
+// en `comisiones` (es lo único que se paga por el folio).
 // ══════════════════════════════════════════════════════════════
 
 const { dbConnection } = require('../database/config');
@@ -46,7 +50,8 @@ const fn_recalcularUtilidadTaller = async (idTaller, transaction = null) => {
     }
 
     const [oFolio] = await dbConnection.query(
-        `SELECT idTaller, idSale, idTallerStatus, idTallerOrigen, idSeller_idUser, manoObraPrecio, precioTotal
+        `SELECT idTaller, idSale, idTallerStatus, idTallerOrigen, idSeller_idUser, manoObraPrecio, precioTotal,
+                IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno
          FROM taller WHERE idTaller = :idTaller LIMIT 1`,
         { ...oOpts, replacements: { idTaller } }
     );
@@ -64,6 +69,7 @@ const fn_recalcularUtilidadTaller = async (idTaller, transaction = null) => {
     let aRenglones = [];
 
     const bSinUtilidad = !!oFolio.idTallerOrigen || Number(oFolio.idTallerStatus) === ESTATUS_CANCELADO;
+    const bEsInterno = Number(oFolio.bTrabajoInterno) === 1;
 
     if (!bSinUtilidad) {
 
@@ -128,7 +134,7 @@ const fn_recalcularUtilidadTaller = async (idTaller, transaction = null) => {
         const nBaseComision = _fn_num(nUtilidadBruta - nDestajo);
         let nComision = 0;
 
-        if (nBaseComision > 0 && oFolio.idSeller_idUser) {
+        if (nBaseComision > 0 && oFolio.idSeller_idUser && !bEsInterno) {
 
             const [oVendedor] = await dbConnection.query(
                 `SELECT U.comision AS porcentaje
@@ -250,6 +256,12 @@ const fn_recalcularUtilidadTaller = async (idTaller, transaction = null) => {
         } else {
             utilidadCobrada = 0;
         }
+    }
+
+    // Un trabajo interno nunca deja utilidad: solo su destajo.
+    if (bEsInterno) {
+        utilidad = 0;
+        utilidadCobrada = 0;
     }
 
     const oUpd = {

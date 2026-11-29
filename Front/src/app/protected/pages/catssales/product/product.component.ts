@@ -25,6 +25,7 @@ import { PrintersService } from 'src/app/protected/services/printers.service';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { CajaImpresoraService } from 'src/app/protected/services/caja-impresora.service';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 @Component({
   selector: 'app-product',
@@ -518,20 +519,18 @@ export class ProductComponent implements OnInit {
     this.oCbxFamilies.fn_buscarDespues( this.productForm.familyDesc );
   }
 
+  readonly fn_txtFamilia = fn_textoCombo( 'name' );
+
   cbxFamilies_SelectedOption( event: any ) {
 
     this.cbxFamilies_Clear();
 
-    setTimeout (() => {
+    const rol: any = event.option.value;
 
-      const rol: any = event.option.value;
+    this.productForm.idFamily = rol.idFamily;
+    this.productForm.familyDesc = rol.name;
 
-      this.productForm.idFamily = rol.idFamily;
-      this.productForm.familyDesc = rol.name;
-
-      this.ev_fn_nextInput_keyup_enter( 'cbxQualityM' );
-
-    }, 1);
+    this.ev_fn_nextInput_keyup_enter( 'cbxQualityM' );
 
   }
 
@@ -573,26 +572,24 @@ export class ProductComponent implements OnInit {
     this.oCbxGroups.fn_buscarDespues( this.productForm.groupDesc );
   }
 
+  readonly fn_txtGrupo = fn_textoCombo( 'name' );
+
   cbxGroups_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxGroups_Clear();
 
-    setTimeout (() => {
+    const rol: any = event.option.value;
 
-      const rol: any = event.option.value;
+    // analisis/036: otro grupo ⇒ Familia, Calidad y Origen se escogen de nuevo.
+    if( Number( rol.idGroup ) !== this._idGrupoAnterior ){
+      this.fn_limpiarDependientesDeGrupo();
+    }
 
-      // analisis/036: otro grupo ⇒ Familia, Calidad y Origen se escogen de nuevo.
-      if( Number( rol.idGroup ) !== this._idGrupoAnterior ){
-        this.fn_limpiarDependientesDeGrupo();
-      }
+    this.productForm.idGroup = rol.idGroup;
+    this.productForm.groupDesc = rol.name;
+    this._idGrupoAnterior = Number( rol.idGroup ) || 0;
 
-      this.productForm.idGroup = rol.idGroup;
-      this.productForm.groupDesc = rol.name;
-      this._idGrupoAnterior = Number( rol.idGroup ) || 0;
-
-      this.ev_fn_nextInput_keyup_enter( 'cbxFamiliesM' );
-
-    }, 1);
+    this.ev_fn_nextInput_keyup_enter( 'cbxFamiliesM' );
 
   }
 
@@ -659,20 +656,18 @@ export class ProductComponent implements OnInit {
     this.oCbxQuality.fn_buscarDespues( this.productForm.qualityDesc );
   }
 
+  readonly fn_txtCalidad = fn_textoCombo( 'name' );
+
   cbxQuality_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxQuality_Clear();
 
-    setTimeout (() => {
+    const rol: any = event.option.value;
 
-      const rol: any = event.option.value;
+    this.productForm.idQuality = rol.idQuality;
+    this.productForm.qualityDesc = rol.name;
 
-      this.productForm.idQuality = rol.idQuality;
-      this.productForm.qualityDesc = rol.name;
-
-      this.ev_fn_nextInput_keyup_enter( 'cbxOriginM' );
-
-    }, 1);
+    this.ev_fn_nextInput_keyup_enter( 'cbxOriginM' );
 
   }
 
@@ -714,20 +709,18 @@ export class ProductComponent implements OnInit {
     this.oCbxOrigin.fn_buscarDespues( this.productForm.originDesc );
   }
 
+  readonly fn_txtOrigen = fn_textoCombo( 'name' );
+
   cbxOrigin_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxOrigin_Clear();
 
-    setTimeout (() => {
+    const rol: any = event.option.value;
 
-      const rol: any = event.option.value;
+    this.productForm.idOrigin = rol.idOrigin;
+    this.productForm.originDesc = rol.name;
 
-      this.productForm.idOrigin = rol.idOrigin;
-      this.productForm.originDesc = rol.name;
-
-      this.ev_fn_nextInput_keyup_enter( 'tbxAddInvM' );
-
-    }, 1);
+    this.ev_fn_nextInput_keyup_enter( 'tbxAddInvM' );
 
   }
 
@@ -769,20 +762,18 @@ export class ProductComponent implements OnInit {
     this.oCbxSucursales.fn_buscarDespues( this.productForm.sucursalDesc );
   }
 
+  readonly fn_txtSucursal = fn_textoCombo( 'name' );
+
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxSucursales_Clear();
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
+    this.productForm.idSucursal = ODataCbx.idSucursal;
+    this.productForm.sucursalDesc = ODataCbx.name;
 
-      this.productForm.idSucursal = ODataCbx.idSucursal;
-      this.productForm.sucursalDesc = ODataCbx.name;
-
-      this.ev_fn_nextInput_keyup_enter( 'cbxSupplierM' );
-
-    }, 1);
+    this.ev_fn_nextInput_keyup_enter( 'cbxSupplierM' );
 
   }
 
@@ -824,23 +815,21 @@ export class ProductComponent implements OnInit {
     this.oCbxSuppliers.fn_buscarDespues( this.productForm.supplierDesc );
   }
 
+  readonly fn_txtProveedor = fn_textoCombo( 'name' );
+
   cbxSupplier_SelectedOption( event: any ) {
 
     this.cbxSupplier_Clear();
 
-    setTimeout (() => {
+    const rol: any = event.option.value;
 
-      const rol: any = event.option.value;
+    if(this.productForm.idSupplier != rol.idSupplier){
+      this.productForm.idSupplier = rol.idSupplier;
+      this.productForm.supplierDesc = rol.name;
+    }
 
-      if(this.productForm.idSupplier != rol.idSupplier){
-        this.productForm.idSupplier = rol.idSupplier;
-        this.productForm.supplierDesc = rol.name;
-      }
-
-      //this.ev_fn_nextInput_keyup_enter( 'barCode' );
-      this.ev_fn_nextInput_keyup_enter( 'tbxNoEntradaM' );
-
-    }, 1);
+    //this.ev_fn_nextInput_keyup_enter( 'barCode' );
+    this.ev_fn_nextInput_keyup_enter( 'tbxNoEntradaM' );
 
   }
 

@@ -19,6 +19,7 @@ SELECT * FROM (
     SELECT 'Aguinaldo', 'PERCEPCION', 1, 1, NOW(), 1 UNION ALL
     SELECT 'Descuento', 'DEDUCCION', 1, 1, NOW(), 1 UNION ALL
     SELECT 'Descuento por falta/retardo', 'DEDUCCION', 1, 1, NOW(), 1 UNION ALL
+    SELECT 'Horas no trabajadas', 'DEDUCCION', 1, 1, NOW(), 1 UNION ALL
     SELECT 'Abono de préstamo', 'DEDUCCION', 1, 1, NOW(), 1
 ) AS X
 WHERE NOT EXISTS ( SELECT 1 FROM nomina_conceptos AS N WHERE N.name = X.name );

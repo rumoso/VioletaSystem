@@ -12,6 +12,7 @@ import { ActionAuthorizationComponent } from '../../security/users/mdl/action-au
 import { PhysicalInventoryComponent } from '../physical-inventory/physical-inventory.component';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 @Component({
   selector: 'app-physical-inventory-audit',
@@ -331,6 +332,8 @@ export class PhysicalInventoryAuditComponent {
   cbxSucursales_Search_Escribiendo() {
     this.oCbxSucursales.fn_buscarDespues( this.parametersForm.sucursalDesc );
   }
+
+  readonly fn_txtSucursal = fn_textoCombo( 'name' );
 
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

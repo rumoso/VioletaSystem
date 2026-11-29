@@ -19,6 +19,7 @@ import { PhysicalInventoryComponent } from '../physical-inventory/physical-inven
 import { PhysicalInventoryAuditComponent } from '../physical-inventory-audit/physical-inventory-audit.component';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 @Component({
   selector: 'app-physical-inventory-list',
@@ -382,6 +383,8 @@ fn_getPhysicalInventoryListWithPage() {
     this.oCbxFamilies.fn_buscarDespues( this.parametersForm.familyDesc );
   }
 
+  readonly fn_txtFamilia = fn_textoCombo( 'name' );
+
   cbxFamilies_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     if(!event.option.value){
@@ -433,6 +436,8 @@ fn_getPhysicalInventoryListWithPage() {
     this.oCbxGroups.fn_buscarDespues( this.parametersForm.groupDesc );
   }
 
+  readonly fn_txtGrupo = fn_textoCombo( 'name' );
+
   cbxGroups_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     if(!event.option.value){
@@ -483,6 +488,8 @@ fn_getPhysicalInventoryListWithPage() {
   cbxSucursales_Search_Escribiendo() {
     this.oCbxSucursales.fn_buscarDespues( this.parametersForm.sucursalDesc );
   }
+
+  readonly fn_txtSucursal = fn_textoCombo( 'name' );
 
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

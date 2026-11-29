@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const compression = require('compression');
 const { limiteListados } = require('../middlewares/limite-listados');
+const { limpiarTextos } = require('../middlewares/limpiar-textos');
 const path = require('path');
 const { dbConnection } = require('../database/config');
 
@@ -99,6 +100,9 @@ class Server{
 
         // start/limiter como enteros y tope de 200 en los listados (analisis/047).
         this.app.use( limiteListados );
+
+        // Textos sin espacios al inicio/fin ni dobles (analisis/049).
+        this.app.use( limpiarTextos );
 
         //Directorio público
         this.app.use(express.static('public'));

@@ -1,7 +1,7 @@
 const { response } = require('express');
 
 const { dbConnection } = require('../database/config');
-const { TIPO_ROL } = require('../helpers/constantes');
+const { fn_encargadoDelFolio } = require('../helpers/constantes');
 const { ESTATUS, fn_estaBloqueado, fn_esEditablePorEncargado } = require('../helpers/tallerEstatus');
 
 // Guardas de escritura del taller, en la ruta y no en cada controller.
@@ -19,17 +19,17 @@ const { ESTATUS, fn_estaBloqueado, fn_esEditablePorEncargado } = require('../hel
 //     los endpoints que capturan datos del taller.
 
 const _CAMPOS = [
-    { key: 'idTaller',                 sql: `SELECT idTallerStatus, idSucursal FROM taller WHERE idTaller = :v` },
-    { key: 'idTallerOrigen',           sql: `SELECT idTallerStatus, idSucursal FROM taller WHERE idTaller = :v` },
-    { key: 'idSale',                   sql: `SELECT idTallerStatus, idSucursal FROM taller WHERE idSale = :v` },
-    { key: 'idRefaccion',              sql: `SELECT T.idTallerStatus, T.idSucursal FROM taller_refacciones AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idRefaccion = :v` },
-    { key: 'idServicioExternoDetalle', sql: `SELECT T.idTallerStatus, T.idSucursal FROM taller_servicios_externos AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idServicioExternoDetalle = :v` },
-    { key: 'idManoObra',               sql: `SELECT T.idTallerStatus, T.idSucursal FROM taller_mano_obra AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idManoObra = :v` },
-    { key: 'idMetalAgranel',           sql: `SELECT T.idTallerStatus, T.idSucursal FROM taller_metal_agranel AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idMetalAgranel = :v` },
-    { key: 'idMetalCliente',           sql: `SELECT T.idTallerStatus, T.idSucursal FROM taller_metal_cliente AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idMetalCliente = :v` },
-    { key: 'idMetalFinal',             sql: `SELECT T.idTallerStatus, T.idSucursal FROM taller_metal_final AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idMetalFinal = :v` },
-    { key: 'keyX',                     sql: `SELECT T.idTallerStatus, T.idSucursal FROM taller_metal_cliente_img AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.keyx = :v` },
-    { key: 'idResponsablesDevolucion', sql: `SELECT T.idTallerStatus, T.idSucursal FROM taller_responsables_devolucion AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idResponsablesDevolucion = :v` }
+    { key: 'idTaller',                 sql: `SELECT idTallerStatus, idSucursal, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno FROM taller WHERE idTaller = :v` },
+    { key: 'idTallerOrigen',           sql: `SELECT idTallerStatus, idSucursal, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno FROM taller WHERE idTaller = :v` },
+    { key: 'idSale',                   sql: `SELECT idTallerStatus, idSucursal, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno FROM taller WHERE idSale = :v` },
+    { key: 'idRefaccion',              sql: `SELECT T.idTallerStatus, T.idSucursal, IFNULL(T.bTrabajoInterno, 0) AS bTrabajoInterno FROM taller_refacciones AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idRefaccion = :v` },
+    { key: 'idServicioExternoDetalle', sql: `SELECT T.idTallerStatus, T.idSucursal, IFNULL(T.bTrabajoInterno, 0) AS bTrabajoInterno FROM taller_servicios_externos AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idServicioExternoDetalle = :v` },
+    { key: 'idManoObra',               sql: `SELECT T.idTallerStatus, T.idSucursal, IFNULL(T.bTrabajoInterno, 0) AS bTrabajoInterno FROM taller_mano_obra AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idManoObra = :v` },
+    { key: 'idMetalAgranel',           sql: `SELECT T.idTallerStatus, T.idSucursal, IFNULL(T.bTrabajoInterno, 0) AS bTrabajoInterno FROM taller_metal_agranel AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idMetalAgranel = :v` },
+    { key: 'idMetalCliente',           sql: `SELECT T.idTallerStatus, T.idSucursal, IFNULL(T.bTrabajoInterno, 0) AS bTrabajoInterno FROM taller_metal_cliente AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idMetalCliente = :v` },
+    { key: 'idMetalFinal',             sql: `SELECT T.idTallerStatus, T.idSucursal, IFNULL(T.bTrabajoInterno, 0) AS bTrabajoInterno FROM taller_metal_final AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idMetalFinal = :v` },
+    { key: 'keyX',                     sql: `SELECT T.idTallerStatus, T.idSucursal, IFNULL(T.bTrabajoInterno, 0) AS bTrabajoInterno FROM taller_metal_cliente_img AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.keyx = :v` },
+    { key: 'idResponsablesDevolucion', sql: `SELECT T.idTallerStatus, T.idSucursal, IFNULL(T.bTrabajoInterno, 0) AS bTrabajoInterno FROM taller_responsables_devolucion AS X INNER JOIN taller AS T ON T.idTaller = X.idTaller WHERE X.idResponsablesDevolucion = :v` }
 ];
 
 // Todos los talleres que toca la petición, con su estatus y su sucursal.
@@ -69,8 +69,9 @@ const _fn_getTalleres = async(body) => {
 };
 
 // ¿Quien pide es encargado de esa sucursal, o trae la autorización
-// especial? Misma definición que usa el controller de taller.
-const _fn_puedeComoEncargado = async(idSucursal, idUserLogON, auth_idUser) => {
+// especial? Misma definición que usa el controller de taller. En un
+// trabajo interno el encargado es el de sucursal (analisis/052).
+const _fn_puedeComoEncargado = async(oEncargado, idSucursal, idUserLogON, auth_idUser) => {
 
     const rows = await dbConnection.query(
         `SELECT 1 AS ok
@@ -83,7 +84,7 @@ const _fn_puedeComoEncargado = async(idSucursal, idUserLogON, auth_idUser) => {
                         WHERE SC.idUser = U.idUser AND SC.idSucursal = :idSucursal )
          LIMIT 1`,
         {
-            replacements: { idUser: idUserLogON, idTipoRol: TIPO_ROL.ENCARGADO_TALLER, idSucursal },
+            replacements: { idUser: idUserLogON, idTipoRol: oEncargado.idTipoRol, idSucursal },
             type: dbConnection.QueryTypes.SELECT
         }
     );
@@ -101,11 +102,11 @@ const _fn_puedeComoEncargado = async(idSucursal, idUserLogON, auth_idUser) => {
          FROM actions AS A
          INNER JOIN actionsconf AS AC ON AC.idAction = A.idAction AND AC.active = 1
          LEFT JOIN rolesconfig AS RC ON AC.relationType = 'R' AND RC.idRol = AC.idRelation AND RC.idUser = :idUser
-         WHERE A.name = 'tall_AceptarComoEncargado' AND A.active = 1
+         WHERE A.name = :sAccion AND A.active = 1
            AND ( ( AC.relationType = 'R' AND RC.idRolConfig IS NOT NULL )
                  OR ( AC.relationType = 'U' AND AC.idRelation = :idUser ) )
          LIMIT 1`,
-        { replacements: { idUser: auth_idUser }, type: dbConnection.QueryTypes.SELECT }
+        { replacements: { idUser: auth_idUser, sAccion: oEncargado.sAccion }, type: dbConnection.QueryTypes.SELECT }
     );
 
     return aut.length > 0;
@@ -168,10 +169,11 @@ const validarTallerEditable = async(req, res = response, next) => {
         const conEncargado = talleres.filter(t => fn_esEditablePorEncargado(t.idTallerStatus));
 
         for (const t of conEncargado) {
-            if (!(await _fn_puedeComoEncargado(t.idSucursal, body.idUserLogON, body.auth_idUser))) {
+            const oEncargado = fn_encargadoDelFolio(t.bTrabajoInterno);
+            if (!(await _fn_puedeComoEncargado(oEncargado, t.idSucursal, body.idUserLogON, body.auth_idUser))) {
                 return res.json({
                     status: 1,
-                    message: 'El folio está con el encargado de taller: solo él puede modificarlo.'
+                    message: `El folio está con el ${ oEncargado.sNombre }: solo él puede modificarlo.`
                 });
             }
         }

@@ -309,6 +309,18 @@
   color: #4527a0;
 }
 
+/* Trabajo interno (analisis/052) */
+.tll-status-chip--interno {
+  background: #fce4ec;
+  color: #ad1457;
+  margin-right: 4px;
+}
+
+.tll-status-chip--terminado {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
+
 /* Entregado y debiendo (analisis/032): ámbar, el mismo lenguaje que
    "Vencido" — algo que sigue pendiente de alguien. */
 .tll-status-chip--credito {

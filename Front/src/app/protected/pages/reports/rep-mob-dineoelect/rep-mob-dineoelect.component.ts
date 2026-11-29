@@ -14,6 +14,7 @@ import { Subject, debounceTime } from 'rxjs';
 
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 @Component({
   selector: 'app-rep-mob-dineoelect',
@@ -208,16 +209,14 @@ export class RepMobDineoelectComponent implements OnInit, OnDestroy {
     this.oCbxCustomers.fn_buscar( this.parametersForm.customerDesc );
   }
 
+  readonly fn_txtCliente = fn_textoCombo( 'name' );
+
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
-    setTimeout (() => {
-      
-      const ODataCbx: any = event.option.value;
+    const ODataCbx: any = event.option.value;
 
-      this.parametersForm.idCustomer =  ODataCbx.idCustomer;
-      this.parametersForm.customerDesc = ODataCbx.name;
-  
-    }, 1);
+    this.parametersForm.idCustomer =  ODataCbx.idCustomer;
+    this.parametersForm.customerDesc = ODataCbx.name;
 
   }
 

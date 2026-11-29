@@ -3,6 +3,7 @@ const { check } = require('express-validator')
 
 const { validarCampos } = require('../middlewares/validar-campos')
 const { uploadMetalCliente, uploadTallerHeader } = require('../middlewares/multer-config')
+const { limpiarTextos } = require('../middlewares/limpiar-textos');
 const { validarTallerNoCancelado, validarTallerEditable } = require('../middlewares/validar-taller-editable')
 
 const {
@@ -642,9 +643,9 @@ router.post('/getTallerMetalesFinal', [
   validarCampos
 ], getTallerMetalesFinal);
 
-router.post('/uploadMetalClienteImage', uploadMetalCliente.single('file'), validarTallerEditable, uploadMetalClienteImage);
+router.post('/uploadMetalClienteImage', uploadMetalCliente.single('file'), limpiarTextos, validarTallerEditable, uploadMetalClienteImage);
 
-router.post('/uploadTallerHeaderImage', uploadTallerHeader.single('file'), validarTallerEditable, uploadMetalClienteImage);
+router.post('/uploadTallerHeaderImage', uploadTallerHeader.single('file'), limpiarTextos, validarTallerEditable, uploadMetalClienteImage);
 
 router.post('/getMetalClienteImages', []
 , getMetalClienteImages);

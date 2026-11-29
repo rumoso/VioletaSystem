@@ -67,11 +67,26 @@
     <div class="ucl-filters-row ucl-filters-row--secondary">
       <div class="ucl-faceid-filter">
         <span class="ucl-faceid-filter-label">Face ID:</span>
-        <mat-radio-group [(ngModel)]="filterFaceID" (change)="fn_filtrarFaceID()">
-          <mat-radio-button value="">Todos</mat-radio-button>
-          <mat-radio-button value="CON">Con Face ID</mat-radio-button>
-          <mat-radio-button value="SIN">Sin Face ID</mat-radio-button>
-        </mat-radio-group>
+        <div class="vio-opciones">
+          <button type="button" class="vio-opcion" *ngFor="let o of aOpcionesFaceID"
+            [class.vio-opcion--on]="filterFaceID === o.valor"
+            (click)="filterFaceID = o.valor; fn_filtrarFaceID()">
+            <mat-icon>{{ filterFaceID === o.valor ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+            {{ o.texto }}
+          </button>
+        </div>
+      </div>
+      <!-- Pendientes de configurar (analisis/050) -->
+      <div class="ucl-faceid-filter">
+        <span class="ucl-faceid-filter-label">Configuración:</span>
+        <div class="vio-opciones">
+          <button type="button" class="vio-opcion" *ngFor="let o of aOpcionesPendiente"
+            [class.vio-opcion--on]="filterPendiente === o.valor"
+            (click)="filterPendiente = o.valor; fn_filtrar()">
+            <mat-icon>{{ filterPendiente === o.valor ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+            {{ o.texto }}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -128,6 +143,7 @@
                     Pendiente separar nombre
                   </span>
                   <span class="ucl-user-sub">{{ item.bAcceso ? item.userName : 'Sin acceso al sistema' }}</span>
+                  <ng-container *ngTemplateOutlet="tplUclPendientes; context: { $implicit: item }"></ng-container>
                 </div>
               </div>
             </td>
@@ -181,6 +197,7 @@
                 Pendiente separar nombre
               </span>
               <span class="ucl-user-sub">{{ item.bAcceso ? item.userName : 'Sin acceso al sistema' }}</span>
+              <ng-container *ngTemplateOutlet="tplUclPendientes; context: { $implicit: item }"></ng-container>
             </div>
           </div>
           <span class="ucl-status-chip" [class.ucl-status-chip--activo]="item.active" [class.ucl-status-chip--inactivo]="!item.active">
@@ -269,6 +286,17 @@
     menu
   </mat-icon>
 
+</ng-template>
+
+<!-- Qué le falta configurar (analisis/050); clic abre el empleado -->
+<ng-template #tplUclPendientes let-item>
+  <span class="ucl-pendientes" *ngIf="item.aPendientes?.length"
+    [class.ucl-pendientes--clic]="hasPermissionAction('users_CrearModificar')"
+    matTooltip="Información sin configurar según sus puestos"
+    (click)="hasPermissionAction('users_CrearModificar') && edit(item.idUser)">
+    <mat-icon>warning_amber</mat-icon>
+    Falta: {{ item.aPendientes.join(', ') }}
+  </span>
 </ng-template>
 
 <ng-template #tplUclAcceso let-item>

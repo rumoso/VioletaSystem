@@ -33,6 +33,7 @@
             </div>
             <mat-autocomplete autoActiveFirstOption
                                 #cbxCaja="matAutocomplete"
+                                [displayWith]="fn_txtImpresora"
                                 (optionSelected)="cbxPrinters_SelectedOption( $event )"
                 appCbxPaginado (cargarMas)="oCbxPrinters.fn_cargarMas()" (paginaVisible)="oCbxPrinters.iPaginaVisible = $event">
                 <mat-option *ngFor="let item of cbxPrinters" [value]="item">

@@ -6,6 +6,7 @@ import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { Subject, debounceTime } from 'rxjs';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
 
 @Component({
   selector: 'app-seleccionar-producto-modal',
@@ -71,6 +72,8 @@ export class SeleccionarProductoModalComponent implements OnInit {
   fn_existencia(producto: any): number {
     return Math.round((parseFloat(producto?.catInventary) || 0) * 100) / 100;
   }
+
+  readonly fn_txtProducto = fn_textoCombo('name');
 
   cbxProducts_SelectedOption(event: MatAutocompleteSelectedEvent) {
     const producto = event.option.value;

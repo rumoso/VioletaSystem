@@ -7,6 +7,7 @@ import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { EmpleadosService } from 'src/app/protected/services/empleados.service';
 import { NominaService } from 'src/app/protected/services/nomina.service';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../../utils/combo-texto.util';
 
 // Modal de generación de nómina (analisis/007): opcionalmente un
 // rango de fechas (solo para acotar qué comisiones pendientes se
@@ -77,6 +78,8 @@ export class NominaGenerarComponent {
     this._sBusquedaEmpleado = search;
     this.oCbxEmpleados.fn_buscar( search );
   }
+
+  readonly fn_txtEmpleado = fn_textoCombo('');
 
   fn_agregarEmpleado( empleado: any ) {
     this.empleadosElegidos.push(empleado);

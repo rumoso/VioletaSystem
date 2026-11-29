@@ -53,6 +53,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxCustomer="matAutocomplete"
+          [displayWith]="fn_txtCliente"
           (optionSelected)="cbxCustomers_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxCustomers.fn_cargarMas()" (paginaVisible)="oCbxCustomers.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxCustomers" [value]="item">{{ item.name }}</mat-option>
@@ -128,6 +129,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxSaleType="matAutocomplete"
+          [displayWith]="fn_txtTipoVenta"
           (optionSelected)="cbxSalesType_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxSalesType.fn_cargarMas()" (paginaVisible)="oCbxSalesType.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxSalesType" [value]="item">{{ item.name }}</mat-option>

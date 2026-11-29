@@ -23,6 +23,7 @@ import { ActionsComponent } from '../mdl/actions/actions.component';
 import { FotoPerfilComponent } from '../mdl/foto-perfil/foto-perfil.component';
 import { FaceReferenceService } from 'src/app/protected/services/face-reference.service';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../../utils/combo-texto.util';
 
 // Modal de la pantalla Empleados (antes Usuarios) — analisis/018.
 // La persona es el usuario. Sus pestañas dependen del TIPO de sus
@@ -93,8 +94,8 @@ export class UserComponent implements OnInit, OnDestroy {
     userName: '',
     pwd: '',
     authorizationCode: '',
-    comision: 0,
-    destajo: 0,
+    comision: null,
+    destajo: null,
     active: true,
     bAcceso: true,
 
@@ -189,8 +190,12 @@ export class UserComponent implements OnInit, OnDestroy {
     return `${ hoy.getFullYear() }-${ String(hoy.getMonth() + 1).padStart(2, '0') }-${ String(hoy.getDate()).padStart(2, '0') }`;
   }
 
-  // % de comisión / destajo: 0-100, redondeado a 2 decimales.
-  private fn_porcentaje( v: any ): number {
+  // % de comisión / destajo: 0-100, redondeado a 2 decimales. Vacío
+  // queda null = "sin configurar" (analisis/050); el 0 sí es un valor.
+  private fn_porcentaje( v: any ): number | null {
+    if( v === null || v === undefined || String( v ).trim() === '' ){
+      return null;
+    }
     return Math.round( ( Number(v) || 0 ) * 100 ) / 100;
   }
 
@@ -823,6 +828,8 @@ export class UserComponent implements OnInit, OnDestroy {
     this.oCbxRoles.fn_buscarDespues( this.addRoleForm.value.roleDesc );
   }
 
+  readonly fn_txtRol = fn_textoCombo( 'name' );
+
   cbxSelectedOptionRol( event: MatAutocompleteSelectedEvent ) {
 
     if(!event.option.value){
@@ -873,6 +880,8 @@ export class UserComponent implements OnInit, OnDestroy {
   cbxSucursales_Search_Escribiendo() {
     this.oCbxSucursales.fn_buscarDespues( this.addSucursalForm.value.sucursalDesc );
   }
+
+  readonly fn_txtSucursal = fn_textoCombo( 'name' );
 
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

@@ -7,6 +7,7 @@ import { ResponseDB_CRUD } from 'src/app/protected/interfaces/global.interfaces'
 import { CajasService } from 'src/app/protected/services/cajas.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
 
 @Component({
   selector: 'app-select-caja',
@@ -176,6 +177,8 @@ export class SelectCajaComponent {
   cbxCajas_Search_Escribiendo() {
     this.oCbxCajas.fn_buscarDespues( this.selectCajaForm.cajaDesc );
   }
+
+  readonly fn_txtCaja = fn_textoCombo( 'name' );
 
   cbxCajas_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

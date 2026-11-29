@@ -7,6 +7,7 @@ import { ResponseDB_CRUD, ResponseGet } from 'src/app/protected/interfaces/globa
 import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { PrintersService } from 'src/app/protected/services/printers.service';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
 
 @Component({
   selector: 'app-select-print',
@@ -177,6 +178,8 @@ cbxPrinters_Search() {
 cbxPrinters_Search_Escribiendo() {
   this.oCbxPrinters.fn_buscarDespues( this.selectPrinterForm.printName );
 }
+
+readonly fn_txtImpresora = fn_textoCombo( 'printerName' );
 
 cbxPrinters_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

@@ -1,59 +1,95 @@
-<form action=""
-autocomplete="off"
-[formGroup]="myLogin"
-(ngSubmit)="fn_login()">
+<div class="lg-page">
 
-    <div class="lg-form">
-
-        <div class="vl-field lg-field">
-            <label class="vl-label">Usuario</label>
-            <div class="vl-wrap">
-                <mat-icon class="vl-prefix-icon">person</mat-icon>
-                <input class="vl-input vl-input--prefix"
-                        type="text"
-                        formControlName="username">
+    <!-- Panel de marca -->
+    <section class="lg-brand">
+        <div class="lg-brand__content">
+            <div class="lg-logo">
+                <img [src]="_IconApp" alt="Violeta">
+                <div class="lg-logo__text">
+                    <span class="lg-logo__name">Violeta</span>
+                    <span class="lg-logo__tag">Joyería</span>
+                </div>
             </div>
-        </div>
 
-        <div class="vl-field lg-field">
-            <label class="vl-label">Contraseña</label>
-            <div class="vl-wrap">
-                <mat-icon class="vl-prefix-icon">lock</mat-icon>
-                <input class="vl-input vl-input--prefix"
-                        [type]="hidePwd ? 'password' : 'text'"
-                        formControlName="pwd">
-                <mat-icon class="vl-clear" (click)="hidePwd = !hidePwd">{{hidePwd ? 'visibility_off' : 'visibility'}}</mat-icon>
+            <h1 class="lg-lema">
+                <span class="lg-lema__light">Brillo</span>
+                <span class="lg-lema__bold">que perdura</span>
+            </h1>
+
+            <p class="lg-desc">
+                Sistema administrativo de Violeta. Ventas, taller, clientes y abonos.
+            </p>
+        </div>
+    </section>
+
+    <!-- Formulario -->
+    <section class="lg-panel">
+        <div class="lg-box">
+
+            <h2 class="lg-title">Bienvenido</h2>
+            <p class="lg-subtitle">Entra con tu usuario del sistema</p>
+
+            <form autocomplete="off"
+                [formGroup]="myLogin"
+                (ngSubmit)="fn_login()">
+
+                <label class="lg-label" for="lg-username">Usuario</label>
+                <div class="lg-input-wrap">
+                    <mat-icon class="lg-input-icon">person_outline</mat-icon>
+                    <input id="lg-username"
+                           class="lg-input"
+                           type="text"
+                           placeholder="Tu usuario"
+                           formControlName="username"
+                           (keydown.enter)="fn_enterUsuario($event, pwdInput)">
+                </div>
+
+                <label class="lg-label" for="lg-pwd">Contraseña</label>
+                <div class="lg-input-wrap">
+                    <mat-icon class="lg-input-icon">lock_outline</mat-icon>
+                    <input #pwdInput
+                           id="lg-pwd"
+                           class="lg-input lg-input--eye"
+                           [type]="hidePwd ? 'password' : 'text'"
+                           placeholder="Tu contraseña"
+                           formControlName="pwd"
+                           (keydown.enter)="fn_enterPwd($event)">
+                    <button type="button"
+                            class="lg-eye"
+                            [attr.aria-label]="hidePwd ? 'Mostrar contraseña' : 'Ocultar contraseña'"
+                            (click)="hidePwd = !hidePwd">
+                        <mat-icon>{{hidePwd ? 'visibility_off' : 'visibility'}}</mat-icon>
+                    </button>
+                </div>
+
+                <button class="lg-btn lg-btn--primary"
+                        type="submit"
+                        [disabled]="myLogin.invalid">
+                    Entrar
+                </button>
+            </form>
+
+            <div class="lg-alternos">
+                <button class="lg-btn lg-btn--secondary"
+                        type="button"
+                        (click)="fn_loginByFace()">
+                    <mat-icon>face</mat-icon>
+                    Iniciar sesión con reconocimiento facial
+                </button>
+
+                <button class="lg-btn lg-btn--secondary"
+                        type="button"
+                        (click)="fn_abrirTimecard()">
+                    <mat-icon>schedule</mat-icon>
+                    Registrar entrada/salida (TimeCard)
+                </button>
             </div>
+
+            <p class="lg-footer">Violeta · Sistema</p>
+
         </div>
+    </section>
 
-        <button mat-flat-button
-                class="vl-btn-primary lg-btn"
-                type="submit"
-                [disabled]="myLogin.invalid"
-                >
-            Login
-        </button>
-
-    </div>
-
-</form>
-
-<div class="lg-form lg-alternos">
-    <button mat-stroked-button
-            class="vl-btn-secondary lg-btn"
-            type="button"
-            (click)="fn_loginByFace()">
-        <mat-icon>face</mat-icon>
-        Iniciar sesión con reconocimiento facial
-    </button>
-
-    <button mat-stroked-button
-            class="vl-btn-secondary lg-btn"
-            type="button"
-            (click)="fn_abrirTimecard()">
-        <mat-icon>schedule</mat-icon>
-        Registrar entrada/salida (TimeCard)
-    </button>
 </div>
 
 <app-spinner *ngIf="bShowSpinner"></app-spinner>

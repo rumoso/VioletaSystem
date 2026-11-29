@@ -27,6 +27,7 @@ import { TallerCancelacionService } from 'src/app/protected/services/taller-canc
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { fn_trackIndice, fn_trackPor } from 'src/app/protected/utils/track-by';
+import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
 
 @Component({
   selector: 'app-taller-list',
@@ -112,6 +113,9 @@ export class TallerListComponent implements OnInit, OnDestroy {
     idTecnico: 0,
     tecnicoDesc: '',
 
+    // Tipo de folio (analisis/052): 0 todos, 1 taller, 2 rápida, 3 interno.
+    iTipoFolio: 0,
+
     idSale: '',
 
     bCancel: false,
@@ -136,6 +140,7 @@ export class TallerListComponent implements OnInit, OnDestroy {
       !!p.createDateStart,
       !!p.createDateEnd,
       Number( p.idTecnico ) > 0,
+      Number( p.iTipoFolio ) > 0,
       !!p.bCancel,
       !!p.bPending,
       !!p.bPagada
@@ -234,11 +239,21 @@ constructor(
    */
   fn_statusDesc( item: any ): string {
 
+    // Un trabajo interno termina en mostrador (analisis/052).
+    if( this.fn_internoTerminado( item ) ){
+      return ( item?.statusName || 'Mostrador' ) + ' · Terminado';
+    }
+
     if( Number( item?.idTallerStatus ) !== 5 ){
       return item?.statusName || '';
     }
 
     return this.fn_enCredito( item ) ? 'En crédito' : 'Entregado / Pagado';
+  }
+
+  // Trabajo interno ya en mostrador: ahí termina, no se entrega.
+  fn_internoTerminado( item: any ): boolean {
+    return Number( item?.bTrabajoInterno ) === 1 && Number( item?.idTallerStatus ) === 4;
   }
 
   // Entregado y debiendo. La tolerancia de un centavo es la misma que usa
@@ -423,7 +438,8 @@ fn_getVentasListWithPage() {
     , idCustomer: this.parametersForm.idCustomer
     , idTallerStatus: this.parametersForm.idTallerStatus
     , idTecnico: this.parametersForm.idTecnico
-    , search: this.parametersForm.idSale
+    , iTipoFolio: this.parametersForm.iTipoFolio
+    , idSale: this.parametersForm.idSale
 
     , bCancel: this.parametersForm.bCancel
     , bPending: this.parametersForm.bPending
@@ -485,11 +501,13 @@ fn_CDisabledSale( idSale: number, auth_idUser: number ){
 // SECCIÓN DE MÉTODOS CON EL FRONT
 //////////////////////////////////////////////////////////////////////////////////////////////////
 
-fn_ShowSale( idTaller: number, bRapida: boolean = false ){
+fn_ShowSale( idTaller: number, bRapida: boolean = false, bTrabajoInterno: boolean = false ){
 
   var paramsMDL: any = {
     idTaller: idTaller,
     bRapida: bRapida,
+    // Trabajo interno (analisis/052): "Taller interno".
+    bTrabajoInterno: bTrabajoInterno,
     selectPrinter: this.selectPrinter,
     selectCajas: this.selectCajas
   }
@@ -716,6 +734,9 @@ fn_ClearFilters(){
     idTecnico: 0,
     tecnicoDesc: '',
 
+    // Tipo de folio (analisis/052): 0 todos, 1 taller, 2 rápida, 3 interno.
+    iTipoFolio: 0,
+
     idSale: '',
 
     bCancel: false,
@@ -724,6 +745,13 @@ fn_ClearFilters(){
     bVencidos: false
 
   };
+
+  // Sin filtros la lista vuelve a mostrar todo desde la primera página;
+  // antes se quedaba con el resultado anterior hasta dar Buscar.
+  this.cbxCustomers = [];
+  this.cbxTecnicos = [];
+  this.pagination.pageIndex = 0;
+  this.fn_getVentasListWithPage();
 
 }
 
@@ -792,18 +820,16 @@ fn_ClearFilters(){
     this.oCbxCustomers.fn_buscar( this.parametersForm.customerDesc );
   }
 
+  readonly fn_txtCliente = fn_textoCombo( 'name' );
+
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxCustomers_Clear();
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
-
-      this.parametersForm.idCustomer =  ODataCbx.idCustomer;
-      this.parametersForm.customerDesc = ODataCbx.name;
-
-    }, 1);
+    this.parametersForm.idCustomer =  ODataCbx.idCustomer;
+    this.parametersForm.customerDesc = ODataCbx.name;
 
   }
 
@@ -835,13 +861,13 @@ fn_ClearFilters(){
     this.oCbxTecnicos.fn_buscar( this.parametersForm.tecnicoDesc );
   }
 
+  readonly fn_txtTecnico = fn_textoCombo( 'nombre' );
+
   cbxTecnicos_SelectedOption( event: MatAutocompleteSelectedEvent ) {
     this.cbxTecnicos = [];
-    setTimeout(() => {
-      const ODataCbx: any = event.option.value;
-      this.parametersForm.idTecnico = ODataCbx.id;
-      this.parametersForm.tecnicoDesc = ODataCbx.nombre;
-    }, 1);
+    const ODataCbx: any = event.option.value;
+    this.parametersForm.idTecnico = ODataCbx.id;
+    this.parametersForm.tecnicoDesc = ODataCbx.nombre;
   }
 
   cbxTecnicos_Clear() {

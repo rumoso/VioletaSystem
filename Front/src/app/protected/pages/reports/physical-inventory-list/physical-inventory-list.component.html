@@ -36,6 +36,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxSucursal="matAutocomplete"
+          [displayWith]="fn_txtSucursal"
           (optionSelected)="cbxSucursales_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxSucursales.fn_cargarMas()" (paginaVisible)="oCbxSucursales.iPaginaVisible = $event">
           <mat-option *ngFor="let role of cbxSucursales" [value]="role">
@@ -69,6 +70,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxGroups="matAutocomplete"
+          [displayWith]="fn_txtGrupo"
           (optionSelected)="cbxGroups_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxGroups.fn_cargarMas()" (paginaVisible)="oCbxGroups.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxGroupsList" [value]="item">
@@ -102,6 +104,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxFamilies="matAutocomplete"
+          [displayWith]="fn_txtFamilia"
           (optionSelected)="cbxFamilies_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxFamilies.fn_cargarMas()" (paginaVisible)="oCbxFamilies.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxFamiliesList" [value]="item">

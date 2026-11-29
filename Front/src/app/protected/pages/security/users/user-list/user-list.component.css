@@ -45,10 +45,27 @@
   letter-spacing: 0.4px;
   white-space: nowrap;
 }
-.ucl-faceid-filter mat-radio-button {
-  font-size: 13px;
-  margin-right: 6px;
+.ucl-filters-row--secondary { gap: 10px 28px; }
+
+/* Leyenda de lo que le falta configurar (analisis/050) */
+.ucl-pendientes {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 1px 8px 1px 5px;
+  border: 1px solid #ffcc80;
+  border-radius: 10px;
+  background: #fff8e1;
+  color: #e65100;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
 }
+.ucl-pendientes mat-icon { font-size: 14px; width: 14px; height: 14px; }
+.ucl-pendientes--clic { cursor: pointer; }
+.ucl-pendientes--clic:hover { background: #ffecb3; }
 
 .ucl-filters-btns {
   display: flex;

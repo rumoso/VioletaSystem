@@ -23,6 +23,7 @@ import {
 } from 'src/app/protected/utils/query-filtros.util';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 @Component({
   selector: 'app-rep-payments',
@@ -392,18 +393,16 @@ cbxCustomers_Search() {
   this.oCbxCustomers.fn_buscar( this.parametersForm.customerDesc );
 }
 
+readonly fn_txtCliente = fn_textoCombo( 'name' );
+
 cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
   this.cbxCustomers_Clear();
 
-  setTimeout (() => {
+  const ODataCbx: any = event.option.value;
 
-    const ODataCbx: any = event.option.value;
-
-    this.parametersForm.idCustomer =  ODataCbx.idCustomer;
-    this.parametersForm.customerDesc = ODataCbx.name;
-
-  }, 1);
+  this.parametersForm.idCustomer =  ODataCbx.idCustomer;
+  this.parametersForm.customerDesc = ODataCbx.name;
 
 }
 
@@ -443,18 +442,16 @@ cbxSellers_Search() {
   this.oCbxSellers.fn_buscar( this.parametersForm.sellerDesc );
 }
 
+readonly fn_txtVendedor = fn_textoCombo( 'name' );
+
 cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
   this.cbxSellers_Clear();
 
-  setTimeout (() => {
+  const ODataCbx: any = event.option.value;
 
-    const ODataCbx: any = event.option.value;
-
-    this.parametersForm.idSeller = ODataCbx.idUser;
-    this.parametersForm.sellerDesc = ODataCbx.name;
-
-  }, 1);
+  this.parametersForm.idSeller = ODataCbx.idUser;
+  this.parametersForm.sellerDesc = ODataCbx.name;
 
 }
 

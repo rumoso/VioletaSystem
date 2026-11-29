@@ -4,13 +4,16 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { FaceVerificationComponent } from 'src/app/protected/pages/security/mdl/face-verification/face-verification.component';
 import { TimecardChecadorComponent } from 'src/app/protected/pages/personal/timecard-checador/timecard-checador.component';
+import { environment } from 'src/environments/environment';
 
 @Component({
   selector: 'app-login',
   templateUrl: './login.component.html',
-  styleUrls: ['../../../protected/pages/estilos/vio-lista.css', './login.component.css']
+  styleUrls: ['./login.component.css']
 })
 export class LoginComponent {
+
+  public _IconApp: string = environment.iconApp;
 
   hidePwd: boolean = true;
 
@@ -35,8 +38,24 @@ export class LoginComponent {
       
     }
 
+    // ENTER en usuario: si ya tiene texto pasa a contraseña (nunca intenta el login desde aquí)
+    fn_enterUsuario( event: Event, pwdInput: HTMLInputElement ) {
+      event.preventDefault();
+      if( String( this.myLogin.value.username ?? '' ).trim().length > 0 ){
+        pwdInput.focus();
+      }
+    }
+
+    // ENTER en contraseña: si ya tiene texto ejecuta el login
+    fn_enterPwd( event: Event ) {
+      event.preventDefault();
+      if( String( this.myLogin.value.pwd ?? '' ).length > 0 && !this.bShowSpinner ){
+        this.fn_login();
+      }
+    }
+
     fn_login() {
-    
+
       if( this.myLogin.valid ){
         this.bShowSpinner = true;
   

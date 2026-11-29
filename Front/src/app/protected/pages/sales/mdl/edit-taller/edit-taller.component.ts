@@ -13,6 +13,7 @@ import { ActionAuthorizationComponent } from '../../../security/users/mdl/action
 import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { CajaImpresoraService } from 'src/app/protected/services/caja-impresora.service';
+import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
 
 @Component({
   selector: 'app-edit-taller',
@@ -249,21 +250,19 @@ export class EditTallerComponent {
     this.oCbxSobreStatus.fn_buscarDespues( this.oDataSale.statusSobreDesc );
   }
 
+  readonly fn_txtEstatusSobre = fn_textoCombo( 'name' );
+
   cbxSobreTallerStatus_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxSobreTallerStatus_Clear();
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
+    this.oDataSale.idStatusSobre = ODataCbx.id;
+    this.oDataSale.statusSobreDesc = ODataCbx.name;
 
-      this.oDataSale.idStatusSobre = ODataCbx.id;
-      this.oDataSale.statusSobreDesc = ODataCbx.name;
+    //alert(this.salesHeaderForm.idSaleType)
 
-      //alert(this.salesHeaderForm.idSaleType)
-
-
-    }, 1);
 
   }
 

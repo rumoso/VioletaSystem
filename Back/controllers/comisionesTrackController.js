@@ -14,15 +14,35 @@ const { fn_recalcularUtilidadVenta } = require('../helpers/ventaUtilidad');
 // directas sobre `dbConnection` compartida — nunca createConexion();
 // multi-statement siempre con `dbConnection.transaction()`.
 
-// Resumen por empleado: total PENDIENTE (sin cobrar) dentro del rango
-// de fechas, un renglón por empleado con al menos un movimiento en el
-// rango. El detalle/tracking se consulta aparte (getComisionesTrackList
-// filtrado por idUser).
+// Resumen por empleado dentro del rango de fechas: un renglón por
+// empleado con al menos un movimiento que cumpla los filtros. Las
+// canceladas nunca entran al resumen.
+// Filtros (todos opcionales):
+//  - startDate / endDate: sobre la fecha de la comisión.
+//  - idUser: un empleado.
+//  - idRol: empleados que HOY tienen ese puesto (rolesconfig); la
+//    bitácora no guarda el puesto que tenía al generarse la comisión.
+//  - bPendientes / bPagadas: casillas combinables. Pagada = ya entró a
+//    una nómina (INCLUIDA_EN_NOMINA). Sin ninguna marcada no hay
+//    renglones.
+// El detalle por empleado (subgrid o modal) sale de
+// getComisionesTrackList con los mismos filtros.
+const fn_estatusDeCasillas = ( bPendientes, bPagadas ) => {
+    const aEstatus = [];
+    if( bPendientes === true || bPendientes === 'true' || bPendientes == 1 ) aEstatus.push('PENDIENTE');
+    if( bPagadas === true || bPagadas === 'true' || bPagadas == 1 ) aEstatus.push('INCLUIDA_EN_NOMINA');
+    return aEstatus;
+};
+
 const getComisionesResumen = async(req, res = response) => {
 
     const {
         startDate = ''
         , endDate = ''
+        , idUser = 0
+        , idRol = 0
+        , bPendientes = true
+        , bPagadas = true
         , pageSize = 10
         , pageIndex = 0
     } = req.body;
@@ -33,14 +53,37 @@ const getComisionesResumen = async(req, res = response) => {
         const sEnd = endDate ? endDate.substring(0, 10) : null;
         const iLimit = Number(pageSize);
         const iOffset = Number(pageIndex) * iLimit;
+        const aEstatus = fn_estatusDeCasillas( bPendientes, bPagadas );
+
+        if( aEstatus.length === 0 ){
+            return res.json({ status: 0, message: "Ejecutado correctamente.", data: { count: 0, rows: [] } });
+        }
+
+        const oReplacements = {
+            startDate: sStart
+            , endDate: sEnd
+            , idUser: Number(idUser) || 0
+            , idRol: Number(idRol) || 0
+            , aEstatus
+            , offset: iOffset
+            , limit: iLimit
+        };
+
+        const sWhere = `
+             WHERE C.estatus IN (:aEstatus)
+             AND ( :startDate IS NULL OR C.fecha >= :startDate )
+             AND ( :endDate IS NULL OR C.fecha <= :endDate )
+             AND ( :idUser = 0 OR C.idUser = :idUser )
+             AND ( :idRol = 0 OR EXISTS (
+                    SELECT 1 FROM rolesconfig AS RC
+                    WHERE RC.idUser = C.idUser AND RC.idRol = :idRol
+             ) )`;
 
         const [countRow] = await dbConnection.query(
             `SELECT COUNT(DISTINCT C.idUser) AS iRows
              FROM comisiones_track AS C
-             WHERE C.estatus <> 'CANCELADA'
-             AND ( :startDate IS NULL OR C.fecha >= :startDate )
-             AND ( :endDate IS NULL OR C.fecha <= :endDate )`,
-            { replacements: { startDate: sStart, endDate: sEnd }, type: dbConnection.QueryTypes.SELECT }
+             ${ sWhere }`,
+            { replacements: oReplacements, type: dbConnection.QueryTypes.SELECT }
         );
 
         const rows = await dbConnection.query(
@@ -49,16 +92,16 @@ const getComisionesResumen = async(req, res = response) => {
                 U.name AS nombreEmpleado,
                 SUM( CASE WHEN C.estatus = 'PENDIENTE' THEN C.monto ELSE 0 END ) AS totalPendiente,
                 SUM( CASE WHEN C.estatus = 'PENDIENTE' THEN 1 ELSE 0 END ) AS iPendientes,
+                SUM( CASE WHEN C.estatus = 'INCLUIDA_EN_NOMINA' THEN C.monto ELSE 0 END ) AS totalPagado,
+                SUM( CASE WHEN C.estatus = 'INCLUIDA_EN_NOMINA' THEN 1 ELSE 0 END ) AS iPagadas,
                 COUNT(*) AS iMovimientos
              FROM comisiones_track AS C
              INNER JOIN users AS U ON U.idUser = C.idUser
-             WHERE C.estatus <> 'CANCELADA'
-             AND ( :startDate IS NULL OR C.fecha >= :startDate )
-             AND ( :endDate IS NULL OR C.fecha <= :endDate )
+             ${ sWhere }
              GROUP BY C.idUser, U.name
              ORDER BY totalPendiente DESC, U.name ASC
              LIMIT :offset, :limit`,
-            { replacements: { startDate: sStart, endDate: sEnd, offset: iOffset, limit: iLimit }, type: dbConnection.QueryTypes.SELECT }
+            { replacements: oReplacements, type: dbConnection.QueryTypes.SELECT }
         );
 
         res.json({
@@ -87,6 +130,7 @@ const getComisionesTrackList = async(req, res = response) => {
         idUser = 0
         , tipo = ''
         , estatus = ''
+        , aEstatus = []
         , startDate = ''
         , endDate = ''
         , pageSize = 10
@@ -94,6 +138,13 @@ const getComisionesTrackList = async(req, res = response) => {
     } = req.body;
 
     try{
+
+        // aEstatus (opcional, lo manda el subgrid del resumen): lista de
+        // estatus permitidos; vacía = sin filtro. Solo se aceptan los
+        // tres estatus conocidos.
+        const aEstatusOK = ( Array.isArray(aEstatus) ? aEstatus : [] )
+            .filter( e => [ 'PENDIENTE', 'INCLUIDA_EN_NOMINA', 'CANCELADA' ].includes( e ) );
+        const bFiltrarEstatus = aEstatusOK.length > 0 ? 1 : 0;
 
         // NULL en vez de '' para las fechas: MySQL rechaza comparar una
         // columna DATE contra '' (error "Incorrect DATE value") aunque
@@ -110,9 +161,10 @@ const getComisionesTrackList = async(req, res = response) => {
              WHERE ( :idUser = 0 OR C.idUser = :idUser )
              AND ( :tipo = '' OR C.tipo = :tipo )
              AND ( :estatus = '' OR C.estatus = :estatus )
+             AND ( :bFiltrarEstatus = 0 OR C.estatus IN (:aEstatus) )
              AND ( :startDate IS NULL OR C.fecha >= :startDate )
              AND ( :endDate IS NULL OR C.fecha <= :endDate )`,
-            { replacements: { idUser, tipo, estatus, startDate: sStart, endDate: sEnd }, type: dbConnection.QueryTypes.SELECT }
+            { replacements: { idUser, tipo, estatus, bFiltrarEstatus, aEstatus: bFiltrarEstatus ? aEstatusOK : [ '' ], startDate: sStart, endDate: sEnd }, type: dbConnection.QueryTypes.SELECT }
         );
 
         const rows = await dbConnection.query(
@@ -136,11 +188,12 @@ const getComisionesTrackList = async(req, res = response) => {
              WHERE ( :idUser = 0 OR C.idUser = :idUser )
              AND ( :tipo = '' OR C.tipo = :tipo )
              AND ( :estatus = '' OR C.estatus = :estatus )
+             AND ( :bFiltrarEstatus = 0 OR C.estatus IN (:aEstatus) )
              AND ( :startDate IS NULL OR C.fecha >= :startDate )
              AND ( :endDate IS NULL OR C.fecha <= :endDate )
              ORDER BY C.fecha DESC, C.idComisionTrack DESC
              LIMIT :offset, :limit`,
-            { replacements: { idUser, tipo, estatus, startDate: sStart, endDate: sEnd, offset: iOffset, limit: iLimit }, type: dbConnection.QueryTypes.SELECT }
+            { replacements: { idUser, tipo, estatus, bFiltrarEstatus, aEstatus: bFiltrarEstatus ? aEstatusOK : [ '' ], startDate: sStart, endDate: sEnd, offset: iOffset, limit: iLimit }, type: dbConnection.QueryTypes.SELECT }
         );
 
         res.json({
@@ -187,6 +240,13 @@ const insertComisionManual = async(req, res = response) => {
             return res.json({ status: 1, message: "No se pudo registrar la comisión porque no fue autorizada la acción." });
         }
 
+        // Solo se capturan a mano comisiones MANUAL. Las de DESTAJO nacen
+        // del taller y las de VENTA de generarComisionesVenta; capturarlas
+        // aquí duplicaría o falsearía lo que esos procesos calculan.
+        if (String(tipo).trim().toUpperCase() !== 'MANUAL') {
+            return res.json({ status: 1, message: "Solo se pueden capturar a mano comisiones de tipo Manual. Las de Destajo y Venta las genera el sistema." });
+        }
+
         if (Number(monto) === 0) {
             return res.json({ status: 1, message: "El monto no puede ser cero." });
         }
@@ -213,7 +273,7 @@ const insertComisionManual = async(req, res = response) => {
                 (idUser, tipo, concepto, monto, fecha, referencia, auth_idUser, estatus, createDate, idCreateUser)
              VALUES
                 (:idUser, :tipo, :concepto, :monto, :fecha, :referencia, :auth_idUser, 'PENDIENTE', :createDate, :idCreateUser)`,
-            { replacements: { idUser, tipo, concepto, monto, fecha: fecha.substring(0, 10), referencia: `Captura manual — autorizó: ${ sAutorizo }`, auth_idUser, createDate: oGetDateNow, idCreateUser: idUserLogON }, type: dbConnection.QueryTypes.INSERT }
+            { replacements: { idUser, tipo: 'MANUAL', concepto, monto, fecha: fecha.substring(0, 10), referencia: `Captura manual — autorizó: ${ sAutorizo }`, auth_idUser, createDate: oGetDateNow, idCreateUser: idUserLogON }, type: dbConnection.QueryTypes.INSERT }
         );
 
         res.json({
@@ -321,13 +381,19 @@ const fn_registrarDestajoByTaller = async(idTaller, oGetDateNow, idUserLogON, tr
     // inventario del técnico — eso sigue pasando en el caller. No pagar
     // comisión no vuelve gratis el material.
     const [oFolio] = await dbConnection.query(
-        `SELECT idTallerOrigen FROM taller WHERE idTaller = :idTaller LIMIT 1`,
+        `SELECT idTallerOrigen, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno FROM taller WHERE idTaller = :idTaller LIMIT 1`,
         { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
     );
 
     if (oFolio && oFolio.idTallerOrigen) {
         return;
     }
+
+    // Trabajo interno (analisis/052): mismo cálculo, pero en la bitácora
+    // (y en la nómina) es otro tipo: "Destajo taller interno".
+    const bEsInterno = !!oFolio && Number(oFolio.bTrabajoInterno) === 1;
+    const sTipo = bEsInterno ? 'DESTAJO_INTERNO' : 'DESTAJO';
+    const sConcepto = bEsInterno ? 'Destajo taller interno' : 'Destajo taller';
 
     const manoObraPorTecnico = await dbConnection.query(
         `SELECT idUserTecnico, SUM(precio) AS totalManoObra
@@ -347,7 +413,7 @@ const fn_registrarDestajoByTaller = async(idTaller, oGetDateNow, idUserLogON, tr
 
         const [yaGenerado] = await dbConnection.query(
             `SELECT 1 AS ok FROM comisiones_track
-             WHERE idTaller = :idTaller AND idUser = :idUser AND tipo = 'DESTAJO' AND estatus <> 'CANCELADA'
+             WHERE idTaller = :idTaller AND idUser = :idUser AND tipo IN ('DESTAJO', 'DESTAJO_INTERNO') AND estatus <> 'CANCELADA'
              LIMIT 1`,
             { replacements: { idTaller, idUser: fila.idUserTecnico }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
@@ -374,11 +440,12 @@ const fn_registrarDestajoByTaller = async(idTaller, oGetDateNow, idUserLogON, tr
             `INSERT INTO comisiones_track
                 (idUser, tipo, concepto, monto, fecha, idTaller, referencia, montoBase, porcentajeAplicado, estatus, createDate, idCreateUser)
              VALUES
-                (:idUser, 'DESTAJO', :concepto, :monto, :fecha, :idTaller, :referencia, :montoBase, :porcentajeAplicado, 'PENDIENTE', :createDate, :idCreateUser)`,
+                (:idUser, :tipo, :concepto, :monto, :fecha, :idTaller, :referencia, :montoBase, :porcentajeAplicado, 'PENDIENTE', :createDate, :idCreateUser)`,
             {
                 replacements: {
                     idUser: fila.idUserTecnico,
-                    concepto: `Destajo taller #${ idTaller }`,
+                    tipo: sTipo,
+                    concepto: `${ sConcepto } #${ idTaller }`,
                     monto,
                     fecha: oGetDateNow.substring(0, 10),
                     idTaller,
@@ -581,7 +648,7 @@ const fn_reversarDestajoByTaller = async(idTaller, idUserLogON, referenciaCancel
     const renglones = await dbConnection.query(
         `SELECT CT.idComisionTrack, CT.idUser, CT.tipo, CT.monto, CT.estatus, CT.montoBase, CT.porcentajeAplicado, CT.idSale, CT.idTaller
          FROM comisiones_track AS CT
-         WHERE CT.idTaller = :idTaller AND CT.tipo = 'DESTAJO' AND CT.estatus IN ('PENDIENTE', 'INCLUIDA_EN_NOMINA')
+         WHERE CT.idTaller = :idTaller AND CT.tipo IN ('DESTAJO', 'DESTAJO_INTERNO') AND CT.estatus IN ('PENDIENTE', 'INCLUIDA_EN_NOMINA')
            AND CT.monto > 0
            AND NOT EXISTS ( SELECT 1 FROM comisiones_track AS R WHERE R.idComisionTrackOrigen = CT.idComisionTrack )`,
         { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
@@ -804,14 +871,15 @@ const fn_registrarComisionTallerSiPagado = async(idSale, idUserLogON) => {
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
 
     const [oFolio] = await dbConnection.query(
-        `SELECT T.idTaller, T.idSale, T.precioTotal, T.idTallerOrigen, T.idTallerStatus
+        `SELECT T.idTaller, T.idSale, T.precioTotal, T.idTallerOrigen, T.idTallerStatus, IFNULL(T.bTrabajoInterno, 0) AS bTrabajoInterno
          FROM taller AS T
          INNER JOIN sales AS S ON S.idSale = T.idSale AND S.active = 1
          WHERE T.idSale = :idSale LIMIT 1`,
         { replacements: { idSale }, type: dbConnection.QueryTypes.SELECT }
     );
 
-    if (!oFolio || oFolio.idTallerOrigen || Number(oFolio.idTallerStatus) === 7) {
+    // Un trabajo interno (analisis/052) nunca paga comisión de vendedor.
+    if (!oFolio || oFolio.idTallerOrigen || Number(oFolio.idTallerStatus) === 7 || Number(oFolio.bTrabajoInterno) === 1) {
         return;
     }
 

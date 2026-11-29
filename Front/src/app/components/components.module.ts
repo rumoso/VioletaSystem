@@ -13,6 +13,7 @@ import { PieChartComponent } from './pie-chart/pie-chart.component';
 import { BarChartComponent } from './bar-chart/bar-chart.component';
 import { FiltroActivoComponent } from './filtro-activo/filtro-activo.component';
 import { CbxPaginadoDirective } from './directives/cbx-paginado.directive';
+import { LimpiarTextoDirective } from './directives/limpiar-texto.directive';
 
 
 
@@ -27,7 +28,8 @@ import { CbxPaginadoDirective } from './directives/cbx-paginado.directive';
     PieChartComponent,
     BarChartComponent,
     FiltroActivoComponent,
-    CbxPaginadoDirective
+    CbxPaginadoDirective,
+    LimpiarTextoDirective
   ],
   exports:[
     SpinnerComponent,
@@ -37,7 +39,8 @@ import { CbxPaginadoDirective } from './directives/cbx-paginado.directive';
     PieChartComponent,
     BarChartComponent,
     FiltroActivoComponent,
-    CbxPaginadoDirective
+    CbxPaginadoDirective,
+    LimpiarTextoDirective
   ],
   imports: [
     CommonModule,

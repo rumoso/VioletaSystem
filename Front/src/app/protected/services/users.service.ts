@@ -36,6 +36,7 @@ export class UsersService {
       ,idTipoRol: filtros.idTipoRol || 0
       ,filterAcceso: filtros.filterAcceso || ''
       ,filterActive: filtros.filterActive || ''
+      ,filterPendiente: filtros.filterPendiente || ''
     };
 
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getUsersListWithPage`, data);

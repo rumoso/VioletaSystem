@@ -20,6 +20,7 @@ import { PageTitleService } from 'src/app/protected/services/page-title.service'
 import { environment } from 'src/environments/environment';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 @Component({
   selector: 'app-utilidad',
@@ -201,6 +202,8 @@ export class UtilidadComponent implements OnInit, OnDestroy {
     this.oCbxGroups.fn_buscarDespues( this.parametersForm.groupDesc );
   }
 
+  readonly fn_txtGrupo = fn_textoCombo( 'name' );
+
   cbxGroups_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     if(!event.option.value){
@@ -251,6 +254,8 @@ export class UtilidadComponent implements OnInit, OnDestroy {
   cbxSucursales_Search_Escribiendo() {
     this.oCbxSucursales.fn_buscarDespues( this.parametersForm.sucursalDesc );
   }
+
+  readonly fn_txtSucursal = fn_textoCombo( 'name' );
 
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
@@ -313,6 +318,8 @@ export class UtilidadComponent implements OnInit, OnDestroy {
   cbxSellers_Search() {
     this.oCbxSellers.fn_buscar( this.parametersForm.sellerDesc );
   }
+
+  readonly fn_txtVendedor = fn_textoCombo( 'name' );
 
   cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

@@ -29,7 +29,8 @@ Estas instrucciones definen cómo debe colaborar GitHub Copilot en este reposito
 - Validar entradas con `express-validator` siguiendo el patrón actual del módulo.
 - Mantener respuestas consistentes: `{ status: 0, message, data? }` éxito, `{ status: 1, message }` no exitoso, `{ status: 2, message: 'Sucedió un error inesperado', data: error }` en catch.
 - Manejo de errores: usar `try/catch` con respuesta `500` y log en `Back/logs/`.
-- Uploads de archivos: usar `Back/middlewares/multer-config.js`.
+- Uploads de archivos: usar `Back/middlewares/multer-config.js`, y poner `limpiarTextos` después del upload (multer arma el body después del middleware global).
+- Textos sin espacios sobrantes (analisis/049): el middleware global `limpiar-textos.js` ya limpia todo `req.body`/`req.query`. No agregar `trim()` por pantalla. Un campo que deba llegar tal cual (contraseña, token, imagen) va en `LLAVES_SIN_LIMPIAR` de `Back/helpers/limpiarTexto.js` **y** de `Front/src/app/protected/utils/limpiar-texto.util.ts`.
 - Al agregar endpoints:
   - Crear/actualizar ruta en `Back/routes`.
   - Registrar el router en `Back/models/server.js`.
@@ -42,6 +43,7 @@ Estas instrucciones definen cómo debe colaborar GitHub Copilot en este reposito
 - Mantener consistencia con servicios de API actuales (`protected/services`): usar `HttpClient` con tipado fuerte.
 - Evitar lógica de negocio compleja en templates; moverla a componentes/servicios.
 - Formularios: usar `ReactiveFormsModule` con validaciones en el componente, no en template.
+- Textos: `LimpiarTextosInterceptor` y `LimpiarTextoDirective` (analisis/049) limpian espacios solos; un campo de texto que deba conservarlos lleva el atributo `sinLimpiar`.
 - Reusar componentes y modales existentes cuando sea posible.
 - No introducir cambios visuales globales fuera del alcance pedido.
 
@@ -67,6 +69,10 @@ Todo combo de búsqueda (`mat-autocomplete` que consulta al Back) se comporta ig
 5. Escribir reinicia desde la página 1 con la espera de 500 ms; ningún combo consulta en cada letra. Si la pantalla ya tiene `debounceTime(500)` (`CBXskeyup`/`comboBoxKeyUp`), su `_Search()` llama `oCbx.fn_buscar( texto )`. Si el input busca en `(input)` sin espera, debe llamar `oCbx.fn_buscarDespues( texto )`, que espera los 500 ms él mismo. Una respuesta vieja que llega tarde se descarta.
 6. **Solo se consulta si el texto cambió.** El `_Search()` de la pantalla llama `oCbx.fn_buscar( this.<form>.<campo>Desc )`, **siempre con el texto**. Así las teclas que no escriben (flechas para moverse en el desplegable, Enter, Shift, Tab) no lanzan otra consulta ni regresan la lista a la página 1, aunque el `(keyup)` de la pantalla las deje pasar. Vaciar el combo (`= []` o `fn_limpiar()`) permite que la siguiente búsqueda vaya aunque el texto sea el mismo.
 7. La página nueva se agrega al final y el usuario se queda donde iba (scroll y opción marcada con ↓). Material vuelve a marcar la primera opción cada vez que cambian las opciones (`autoActiveFirstOption`) y la directiva lo deshace. No reemplazar la lista ni quitar la directiva para "arreglar" el brinco.
+
+**Al elegir una opción (sin "[object Object]"):**
+8. Las opciones guardan el registro completo (`[value]="item"`), así que **todo** `<mat-autocomplete>` lleva `[displayWith]` con el texto que debe quedar en el input: `readonly fn_txtCliente = fn_textoCombo('name');` (`Front/src/app/protected/utils/combo-texto.util.ts`) y `[displayWith]="fn_txtCliente"`. Sin él, Material escribe el objeto en el input. Si el combo no deja texto al elegir (agrega a una lista y limpia), `fn_textoCombo('')`.
+9. El manejador de `(optionSelected)` asigna id y texto **en línea**, sin `setTimeout`: el retraso es lo que dejaba ver "[object Object]". Solo el enfoque al siguiente campo puede ir diferido (`nextInputFocus`).
 
 Las listas desplegables fijas (`mat-select`, ej. kilates) no aplican.
 

@@ -184,6 +184,15 @@
                     Utilidad {{ dia.data.taller.utilidad | currency }} · destajo {{ dia.data.taller.comisiones | currency }}
                   </div>
                 </div>
+                <!-- Trabajos internos (analisis/052): no son venta ni
+                     utilidad; lo que le costaron a la joyería, aparte. -->
+                <div class="dbp-mini" *ngIf="dia.data.bVerCostos && dia.data.trabajosInternos"
+                     [matTooltip]="fn_trabajosInternosDesc( dia.data.trabajosInternos )"
+                     matTooltipClass="dbp-tooltip-multilinea">
+                  <div class="dbp-mini-label">Costo de trabajos internos</div>
+                  <div class="dbp-mini-valor">{{ dia.data.trabajosInternos.costo | currency }}</div>
+                  <div class="dbp-mini-sub">{{ dia.data.trabajosInternos.conteo }} terminados</div>
+                </div>
                 <div class="dbp-mini" [class.dbp-mini--alerta]="dia.data.cajasSinCorte.length > 0">
                   <div class="dbp-mini-label">Cajas sin corte</div>
                   <div class="dbp-mini-valor">{{ dia.data.cajasSinCorte.length }}</div>
@@ -651,6 +660,17 @@
                     <td class="dbp-td dbp-td--right">
                       <span class="dbp-var" [ngClass]="fn_claseVariacion(mes.data.variacionUtilidad)">{{ fn_variacionDesc(mes.data.variacionUtilidad) }}</span>
                     </td>
+                  </tr>
+                  <!-- Trabajos internos (analisis/052): aparte de la utilidad. -->
+                  <tr *ngIf="mes.data.bVerCostos && mes.data.trabajosInternos">
+                    <td class="dbp-td"
+                        [matTooltip]="fn_trabajosInternosDesc( mes.data.trabajosInternos )"
+                        matTooltipClass="dbp-tooltip-multilinea">
+                      Costo de trabajos internos ({{ mes.data.trabajosInternos.conteo }})
+                    </td>
+                    <td class="dbp-td dbp-td--right">{{ mes.data.trabajosInternos.costo | currency }}</td>
+                    <td class="dbp-td dbp-td--right dbp-td--tenue"></td>
+                    <td class="dbp-td dbp-td--right"></td>
                   </tr>
                   <tr *ngIf="mes.data.bVerCostos">
                     <td class="dbp-td">Margen</td>

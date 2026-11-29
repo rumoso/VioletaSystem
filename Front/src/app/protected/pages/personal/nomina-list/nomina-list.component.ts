@@ -13,6 +13,7 @@ import { NominaGenerarComponent } from '../mdl/nomina-generar/nomina-generar.com
 import { NominaReciboComponent } from '../mdl/nomina-recibo/nomina-recibo.component';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 // Lista de nómina (analisis/007): un renglón por CORRIDA (lote), con
 // el detalle de sus empleados desplegable en línea — sin modal
@@ -124,6 +125,8 @@ export class NominaListComponent implements OnInit, OnDestroy {
     this._sBusquedaEmpleado = search;
     this.oCbxEmpleados.fn_buscar( search );
   }
+
+  readonly fn_txtEmpleadoFiltro = fn_textoCombo('');
 
   fn_agregarEmpleadoFiltro( empleado: any ) {
     this.empleadosFiltro.push(empleado);
@@ -373,8 +376,16 @@ export class NominaListComponent implements OnInit, OnDestroy {
 
   fn_pagar( item: any ) {
 
+    // Los recibos con días incompletos se omiten (analisis/019). Si la
+    // corrida ya está expandida se sabe cuántos; si no, se avisa genérico.
+    const recibos = this.recibosPorNomina[item.id];
+    const iOmitir = recibos ? recibos.filter((r: any) => r.estatus === 'BORRADOR' && !r.bPagable).length : 0;
+    const sOmitir = recibos
+      ? (iOmitir > 0 ? ` Se pagarán ${ item.iPendientes - iOmitir } y se omitirán ${ iOmitir } por días incompletos.` : '')
+      : ' Los que tengan días incompletos se omiten.';
+
     this.servicesGServ.showDialog('¿Confirmar pago?'
-      , `Está a punto de pagar los ${ item.iPendientes } recibo(s) que siguen pendientes en esta nómina. Después de pagar no se pueden editar.`
+      , `Está a punto de pagar los ${ item.iPendientes } recibo(s) que siguen pendientes en esta nómina.${ sOmitir } Después de pagar no se pueden editar.`
       , '¿Desea continuar?'
       , 'Si', 'No')
     .afterClosed().subscribe({

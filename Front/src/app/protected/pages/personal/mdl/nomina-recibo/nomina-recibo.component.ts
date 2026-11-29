@@ -9,7 +9,7 @@ import { NominaService } from 'src/app/protected/services/nomina.service';
 import { PrinterPDFService } from 'src/app/protected/services/printer-pdf.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ActionAuthorizationComponent } from '../../../security/users/mdl/action-authorization/action-authorization.component';
-import { fn_restar, fn_diferenciaDesc } from 'src/app/protected/utils/numero.util';
+import { fn_restar, fn_diferenciaDesc, fn_redondear, fn_cantidadDesc } from 'src/app/protected/utils/numero.util';
 
 // Recibo de un empleado dentro de una nómina (analisis/007), en
 // formato de estado de cuenta contable: columna de percepciones y
@@ -94,6 +94,97 @@ export class NominaReciboComponent implements OnInit {
 
   get diferenciaHorasDesc(): string {
     return fn_diferenciaDesc(this.recibo?.horasTrabajadas, this.recibo?.horasEsperadas);
+  }
+
+  // ---- Ajuste por horas (analisis/019) ----
+  // Todo llega calculado del Back; aquí solo se arma el texto, con
+  // cantidades redondeadas (nada de aritmética en el template).
+
+  private fn_moneda( valor: any ): string {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(fn_redondear(valor));
+  }
+
+  get bAjusteCalculado(): boolean {
+    return !!this.recibo && !this.recibo.sAjusteHorasMotivo && Number(this.recibo.horasSemanaHorario) > 0;
+  }
+
+  get bAjusteManual(): boolean {
+    return !!this.recibo?.bAjusteHorasManual;
+  }
+
+  // "40 h trabajadas − 42.5 h esperadas = −2.5 h × $1.00/h = −$2.50"
+  get ajusteHorasDesc(): string {
+    if (!this.bAjusteCalculado) {
+      return '';
+    }
+    const r = this.recibo;
+    const monto = fn_redondear(r.montoAjusteCalculado);
+    return `${ fn_cantidadDesc(r.horasTrabajadas) } h trabajadas − ${ fn_cantidadDesc(r.horasEsperadas) } h esperadas`
+      + ` = ${ this.diferenciaHorasDesc } h × ${ this.fn_moneda(r.valorHora) }/h`
+      + ` = ${ monto < 0 ? '−' : '' }${ this.fn_moneda(Math.abs(monto)) }`;
+  }
+
+  get valorHoraDesc(): string {
+    const r = this.recibo;
+    return `${ this.fn_moneda(r?.valorHora) } por hora (sueldo base ÷ ${ fn_cantidadDesc(r?.horasSemanaHorario) } h de su horario semanal)`;
+  }
+
+  get montoCalculadoDesc(): string {
+    const monto = fn_redondear(this.recibo?.montoAjusteCalculado);
+    if (monto === 0) {
+      return 'sin ajuste';
+    }
+    return `${ monto > 0 ? 'Horas extra' : 'Horas no trabajadas' } ${ this.fn_moneda(Math.abs(monto)) }`;
+  }
+
+  get motivoSinAjusteDesc(): string {
+    switch (this.recibo?.sAjusteHorasMotivo) {
+      case 'SIN_FECHAS': return 'La nómina no tiene rango de fechas: no se calculó el ajuste por horas.';
+      case 'SIN_HORARIO': return 'El empleado no tiene horario (ni propio ni de su sucursal): no se calculó el ajuste por horas.';
+      case 'SIN_SUELDO': return 'El recibo no tiene sueldo base: no se calculó el ajuste por horas.';
+      case 'SIN_DIAS_CERRADOS': return 'Todavía no hay días cerrados en el periodo: el ajuste por horas se calcula a partir de mañana.';
+      default: return '';
+    }
+  }
+
+  get iIncompletas(): number {
+    return Number(this.recibo?.iIncompletas) || 0;
+  }
+
+  get bPagable(): boolean {
+    return !!this.recibo?.bPagable;
+  }
+
+  // "Descuento por falta/retardo" ya no es para el tiempo no trabajado
+  // (eso lo descuenta el ajuste); queda solo como sanción adicional.
+  get bMostrarNotaSancion(): boolean {
+    const sNombre = 'Descuento por falta/retardo';
+    return this.detalle.some(d => d.conceptoDesc === sNombre) || this.nuevoConceptoControl.value?.name === sNombre;
+  }
+
+  fn_restablecerAjuste() {
+
+    this.servicesGServ.showDialog('¿Volver al cálculo?'
+      , `Se descarta lo ajustado a mano y el sistema vuelve a calcular las horas (${ this.montoCalculadoDesc }).`
+      , '¿Desea continuar?'
+      , 'Si', 'No')
+    .afterClosed().subscribe({
+      next: (resp) => {
+        if (resp) {
+          this.nominaServ.CRestablecerAjusteHoras(this.idNominaRecibo, this.authIdUser)
+            .subscribe({
+              next: (resp2: any) => {
+                this.servicesGServ.showSnakbar(resp2.message);
+                if (resp2.status === 0) {
+                  this.fn_cancelarEdicion();
+                  this.fn_cargar();
+                }
+              },
+              error: () => { this.servicesGServ.showSnakbar('Problemas con el servicio'); }
+            });
+        }
+      }
+    });
   }
 
   // Mismo criterio de bucketing que el Back (_fn_calcularTotales en

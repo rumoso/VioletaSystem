@@ -112,6 +112,19 @@ export class UserListComponent implements OnInit, OnDestroy {
   filterIdTipoRol: number = 0;   // 0 = todos los tipos
   filterAcceso: string = '';     // '' | 'CON' | 'SIN'
   filterActive: string = 'ACTIVOS'; // '' | 'ACTIVOS' | 'INACTIVOS'
+  filterPendiente: string = '';  // '' | 'PENDIENTES' | 'COMPLETOS' (analisis/050)
+
+  aOpcionesFaceID = [
+    { valor: '', texto: 'Todos' },
+    { valor: 'CON', texto: 'Con Face ID' },
+    { valor: 'SIN', texto: 'Sin Face ID' }
+  ];
+
+  aOpcionesPendiente = [
+    { valor: '', texto: 'Todos' },
+    { valor: 'PENDIENTES', texto: 'Pendientes de configurar' },
+    { valor: 'COMPLETOS', texto: 'Configurados' }
+  ];
 
   cbxPuestos: any[] = [];
   cbxTiposRol: any[] = [];
@@ -158,11 +171,17 @@ export class UserListComponent implements OnInit, OnDestroy {
       idRol: this.filterIdRol,
       idTipoRol: this.filterIdTipoRol,
       filterAcceso: this.filterAcceso,
-      filterActive: this.filterActive
+      filterActive: this.filterActive,
+      filterPendiente: this.filterPendiente
     } )
     .subscribe({
       next: (resp: ResponseGet) => {
-        this.catlist = resp.data.rows;
+        // pendientesDesc: lo que le falta configurar, separado por '|'
+        // (analisis/050).
+        this.catlist = ( resp.data.rows || [] ).map( ( item: any ) => ({
+          ...item,
+          aPendientes: item.pendientesDesc ? String( item.pendientesDesc ).split('|') : []
+        }));
         this.pagination.length = resp.data.count;
         this.bShowSpinner = false;
       },

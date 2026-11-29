@@ -22,17 +22,23 @@ export class ComisionesTrackService {
     , private authServ: AuthService
     ) { }
 
-  CGetResumen( pagination: Pagination, startDate: string = '', endDate: string = '' ): Observable<ResponseGet> {
+  // Filtros del resumen: fechas, empleado, puesto actual (idRol) y las
+  // casillas combinables Pendientes / Pagadas (pagada = ya en nómina).
+  CGetResumen( pagination: Pagination, filtros: { startDate?: string; endDate?: string; idUser?: number; idRol?: number; bPendientes?: boolean; bPagadas?: boolean } = {} ): Observable<ResponseGet> {
     const data = {
       pageSize: pagination.pageSize,
       pageIndex: pagination.pageIndex,
-      startDate,
-      endDate
+      startDate: filtros.startDate || '',
+      endDate: filtros.endDate || '',
+      idUser: filtros.idUser || 0,
+      idRol: filtros.idRol || 0,
+      bPendientes: filtros.bPendientes !== false,
+      bPagadas: filtros.bPagadas !== false
     };
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getComisionesResumen`, data );
   }
 
-  CGetList( pagination: Pagination, filtros: { idUser?: number; tipo?: string; estatus?: string; startDate?: string; endDate?: string } = {} ): Observable<ResponseGet> {
+  CGetList( pagination: Pagination, filtros: { idUser?: number; tipo?: string; estatus?: string; aEstatus?: string[]; startDate?: string; endDate?: string } = {} ): Observable<ResponseGet> {
     const data = {
       search: pagination.search,
       pageSize: pagination.pageSize,
@@ -40,6 +46,7 @@ export class ComisionesTrackService {
       idUser: filtros.idUser || 0,
       tipo: filtros.tipo || '',
       estatus: filtros.estatus || '',
+      aEstatus: filtros.aEstatus || [],
       startDate: filtros.startDate || '',
       endDate: filtros.endDate || ''
     };

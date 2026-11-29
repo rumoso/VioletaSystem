@@ -21,7 +21,7 @@
                placeholder="Buscar producto...">
         <mat-icon *ngIf="productDesc" class="vl-clear" aria-label="Clear" (click)="productDesc = ''; cbxProductos = []">close</mat-icon>
       </div>
-      <mat-autocomplete autoActiveFirstOption #cbxProductosAuto="matAutocomplete" (optionSelected)="cbxProducts_SelectedOption($event)"
+      <mat-autocomplete autoActiveFirstOption #cbxProductosAuto="matAutocomplete" [displayWith]="fn_txtProducto" (optionSelected)="cbxProducts_SelectedOption($event)"
         appCbxPaginado (cargarMas)="oCbxProductos.fn_cargarMas()" (paginaVisible)="oCbxProductos.iPaginaVisible = $event">
         <mat-option *ngFor="let producto of cbxProductos" [value]="producto">
           {{ producto.name }}

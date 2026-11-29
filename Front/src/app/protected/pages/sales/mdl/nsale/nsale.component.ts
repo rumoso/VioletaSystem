@@ -23,6 +23,7 @@ import { QuestionCancelPaymentComponent } from '../question-cancel-payment/quest
 import { AuthorizationActionService } from 'src/app/protected/services/authorization-action.service';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { fn_trackIndice } from 'src/app/protected/utils/track-by';
+import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
 
 @Component({
   selector: 'app-nsale',
@@ -1656,18 +1657,16 @@ async ev_PrintTicketConsHistoryList(){
     this.oCbxCustomers.fn_buscar( this.salesHeaderForm.customerDesc );
   }
 
+  readonly fn_txtCliente = fn_textoCombo( 'name' );
+
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent, idInput: any ) {
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
+    this.salesHeaderForm.idCustomer =  ODataCbx.idCustomer;
+    this.salesHeaderForm.customerDesc = ODataCbx.name;
 
-      this.salesHeaderForm.idCustomer =  ODataCbx.idCustomer;
-      this.salesHeaderForm.customerDesc = ODataCbx.name;
-
-      this.nextInputFocus( this.cbxSaleTypeCBX, 500 );
-
-    }, 1);
+    this.nextInputFocus( this.cbxSaleTypeCBX, 500 );
 
   }
 
@@ -1710,29 +1709,27 @@ async ev_PrintTicketConsHistoryList(){
     this.oCbxProducts.fn_buscarDespues( this.salesDetailForm.productDesc );
   }
 
+  readonly fn_txtProducto = fn_textoCombo( 'name' );
+
   cbxProducts_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxProducts_Clear();
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
+    this.salesDetailForm.idProduct = ODataCbx.idProduct;
+    this.salesDetailForm.productDesc = ODataCbx.name;
+    this.salesDetailForm.barCode = ODataCbx.barCode;
 
-      this.salesDetailForm.idProduct = ODataCbx.idProduct;
-      this.salesDetailForm.productDesc = ODataCbx.name;
-      this.salesDetailForm.barCode = ODataCbx.barCode;
+    this.salesDetailForm.cost = ODataCbx.cost;
+    this.salesDetailForm.costPlusPorcent = parseFloat( ( ODataCbx.costPlusPorcent ).toFixed(2) );
+    this.salesDetailForm.precioUnitario = ODataCbx.price;
+    this.salesDetailForm.precioCatalogo = ODataCbx.price;
+    this.salesDetailForm.catInventary = ODataCbx.catInventary;
 
-      this.salesDetailForm.cost = ODataCbx.cost;
-      this.salesDetailForm.costPlusPorcent = parseFloat( ( ODataCbx.costPlusPorcent ).toFixed(2) );
-      this.salesDetailForm.precioUnitario = ODataCbx.price;
-      this.salesDetailForm.precioCatalogo = ODataCbx.price;
-      this.salesDetailForm.catInventary = ODataCbx.catInventary;
+    this.isPrecioUnitarioEditable = false;
 
-      this.isPrecioUnitarioEditable = false;
-
-      this.nextInputFocus( this.tbxCantidad, 100);
-
-    }, 100);
+    this.nextInputFocus( this.tbxCantidad, 100);
 
   }
 
@@ -1780,34 +1777,32 @@ async ev_PrintTicketConsHistoryList(){
     this.oCbxSalesType.fn_buscarDespues( this.salesHeaderForm.saleTypeDesc );
   }
 
+  readonly fn_txtTipoVenta = fn_textoCombo( 'name' );
+
   cbxSalesType_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxSalesType_Clear();
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
+    this.salesHeaderForm.idSaleType = ODataCbx.id;
+    this.salesHeaderForm.saleTypeDesc = ODataCbx.name;
 
-      this.salesHeaderForm.idSaleType = ODataCbx.id;
-      this.salesHeaderForm.saleTypeDesc = ODataCbx.name;
+    //alert(this.salesHeaderForm.idSaleType)
 
-      //alert(this.salesHeaderForm.idSaleType)
+    if(this.salesHeaderForm.idSaleType == 5 || this.salesHeaderForm.idSaleType == 6){
+      setTimeout (() => {
 
-      if(this.salesHeaderForm.idSaleType == 5 || this.salesHeaderForm.idSaleType == 6){
-        setTimeout (() => {
+        this.salesHeaderForm.saleDetail = [];
+        this.salesHeaderForm.total = 0;
+        this.salesHeaderForm.pendingAmount = 0;
 
-          this.salesHeaderForm.saleDetail = [];
-          this.salesHeaderForm.total = 0;
-          this.salesHeaderForm.pendingAmount = 0;
-
-          var miInput = document.getElementById('tbxDescription');
-          miInput?.focus();
-        }, 500);
-      }else{
-        this.nextInputFocus( this.cbxProductss, 500);
-      }
-
-    }, 1);
+        var miInput = document.getElementById('tbxDescription');
+        miInput?.focus();
+      }, 500);
+    }else{
+      this.nextInputFocus( this.cbxProductss, 500);
+    }
 
   }
 
@@ -1848,21 +1843,19 @@ async ev_PrintTicketConsHistoryList(){
     this.oCbxSellers.fn_buscar( this.salesHeaderForm.sellerDesc );
   }
 
+  readonly fn_txtVendedor = fn_textoCombo( 'name' );
+
   cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxSellers_Clear();
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
+    this.salesHeaderForm.idSeller_idUser =  ODataCbx.idUser;
+    this.salesHeaderForm.sellerDesc = ODataCbx.name;
+    this.salesHeaderForm.sellerResp = '';
 
-      this.salesHeaderForm.idSeller_idUser =  ODataCbx.idUser;
-      this.salesHeaderForm.sellerDesc = ODataCbx.name;
-      this.salesHeaderForm.sellerResp = '';
-
-      this.nextInputFocus( this.cbxCustomerCBX, 500 );
-
-    }, 1);
+    this.nextInputFocus( this.cbxCustomerCBX, 500 );
 
   }
 

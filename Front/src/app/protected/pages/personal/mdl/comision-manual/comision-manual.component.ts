@@ -10,8 +10,10 @@ import { UsersService } from 'src/app/protected/services/users.service';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 
 // Captura manual de un renglón en la bitácora de comisiones
-// (analisis/008): empleado, tipo, concepto, monto (puede ser negativo
-// — un ajuste), fecha. Mecánica de foco automático + Enter, igual que
+// (analisis/008): empleado, concepto, monto (puede ser negativo
+// — un ajuste), fecha. El tipo es siempre MANUAL: las de DESTAJO y
+// VENTA solo las genera el sistema (taller / comisión por venta), y el
+// Back rechaza cualquier otro tipo. Mecánica de foco automático + Enter, igual que
 // el resto de la captura rápida del sistema. Requiere `auth_idUser`
 // (autorización especial ya obtenida por quien lo abre) — el Back lo
 // exige, sin él no registra.
@@ -28,7 +30,6 @@ export class ComisionManualComponent implements OnInit, OnDestroy {
   banner: { tipo: 'ok' | 'error'; mensaje: string } | null = null;
 
   myForm: FormGroup = this.fb.group({
-    tipo: ['MANUAL', [Validators.required]],
     concepto: ['', [Validators.required, Validators.maxLength(200)]],
     monto: [null, [Validators.required]],
     fecha: [this.fn_hoy(), [Validators.required]]
@@ -163,6 +164,7 @@ export class ComisionManualComponent implements OnInit, OnDestroy {
     const data: any = {
       idUser: this.empleadoSeleccionado.id,
       auth_idUser: this.auth_idUser,
+      tipo: 'MANUAL',
       ...this.myForm.value
     };
 

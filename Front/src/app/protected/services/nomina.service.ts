@@ -54,6 +54,12 @@ export class NominaService {
     return this.http.post<any>( `${ this.baseURL }/${ this._api }/deleteReciboDetalle`, { id, auth_idUser } );
   }
 
+  // Ajuste por horas (analisis/019): "Volver al cálculo" tras haberlo
+  // editado o quitado a mano. Pide la misma autorización que editar.
+  CRestablecerAjusteHoras( idNominaRecibo: number, auth_idUser: number ): Observable<any> {
+    return this.http.post<any>( `${ this.baseURL }/${ this._api }/restablecerAjusteHoras`, { idNominaRecibo, auth_idUser } );
+  }
+
   CExcluirRecibo( idNominaRecibo: number ): Observable<any> {
     return this.http.post<any>( `${ this.baseURL }/${ this._api }/excluirRecibo`, { idNominaRecibo } );
   }

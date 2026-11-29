@@ -52,6 +52,7 @@
                     <mat-icon *ngIf="transferForm.tecnicoDesc" class="clear-icon manitaSobre" (click)="cbxTecnicos_Clear()">close</mat-icon>
                     <mat-autocomplete autoActiveFirstOption
                                         #cbxTecnicoMetal="matAutocomplete"
+                                        [displayWith]="fn_txtTecnico"
                                         (optionSelected)="cbxTecnicos_SelectedOption( $event )"
                         appCbxPaginado (cargarMas)="oCbxTecnicos.fn_cargarMas()" (paginaVisible)="oCbxTecnicos.iPaginaVisible = $event">
                         <mat-option *ngFor="let t of cbxTecnicos" [value]="t">
@@ -80,6 +81,7 @@
                     <mat-autocomplete autoActiveFirstOption
                                         #cbxProductoMetal="matAutocomplete"
                                         appCbxPaginado (cargarMas)="oCbxProductosMetal.fn_cargarMas()" (paginaVisible)="oCbxProductosMetal.iPaginaVisible = $event"
+                                        [displayWith]="fn_txtProducto"
                                         (optionSelected)="cbxProducto_SelectedOption( $event )">
                         <mat-option *ngFor="let p of filteredProductosMetal" [value]="p">
                             {{ p.name }}<span *ngIf="sOperacion === 'TRASPASO_TS'" class="opt-disponible"> — {{ p.disponible | number:'1.0-2' }} g</span>
@@ -149,6 +151,7 @@
                             <mat-icon *ngIf="parametersForm.tecnicoDesc" class="clear-icon manitaSobre" (click)="cbxTecnicosKardex_Clear()">close</mat-icon>
                             <mat-autocomplete autoActiveFirstOption
                                                 #cbxTecnicoKardex="matAutocomplete"
+                                                [displayWith]="fn_txtTecnicoKardex"
                                                 (optionSelected)="cbxTecnicosKardex_SelectedOption( $event )"
                                 appCbxPaginado (cargarMas)="oCbxTecnicosKardex.fn_cargarMas()" (paginaVisible)="oCbxTecnicosKardex.iPaginaVisible = $event">
                                 <mat-option *ngFor="let t of cbxTecnicosKardex" [value]="t">

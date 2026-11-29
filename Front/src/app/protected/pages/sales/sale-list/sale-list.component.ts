@@ -36,6 +36,7 @@ import { DashboardService } from 'src/app/protected/services/dashboard.service';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { fn_trackIndice, fn_trackPor } from 'src/app/protected/utils/track-by';
+import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
 
 // Tipos de venta que nacen en taller (rápidas y garantía): no se filtran
 // desde la consulta de ventas (analisis/024).
@@ -921,18 +922,16 @@ fn_ClearFilters(){
     this.oCbxCustomers.fn_buscar( this.parametersForm.customerDesc );
   }
 
+  readonly fn_txtCliente = fn_textoCombo( 'name' );
+
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxCustomers_Clear();
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
-
-      this.parametersForm.idCustomer =  ODataCbx.idCustomer;
-      this.parametersForm.customerDesc = ODataCbx.name;
-
-    }, 1);
+    this.parametersForm.idCustomer =  ODataCbx.idCustomer;
+    this.parametersForm.customerDesc = ODataCbx.name;
 
   }
 
@@ -975,18 +974,16 @@ fn_ClearFilters(){
     this.oCbxSalesType.fn_buscarDespues( this.parametersForm.saleTypeDesc );
   }
 
+  readonly fn_txtTipoVenta = fn_textoCombo( 'name' );
+
   cbxSalesType_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxSalesType_Clear();
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
-
-      this.parametersForm.idSaleType = ODataCbx.id;
-      this.parametersForm.saleTypeDesc = ODataCbx.name;
-
-    }, 1);
+    this.parametersForm.idSaleType = ODataCbx.id;
+    this.parametersForm.saleTypeDesc = ODataCbx.name;
 
   }
 

@@ -146,7 +146,14 @@
                         </ng-container>
 
                         <div class="ucm-slim-field ucm-col-2">
-                            <mat-checkbox class="example-margin" [(ngModel)]="userForm.active" disabled>Activo</mat-checkbox>
+                            <!-- Solo informativo: se cambia con Dar de baja / Reactivar -->
+                            <div class="vio-opciones">
+                                <button type="button" class="vio-opcion" disabled
+                                    [class.vio-opcion--on]="userForm.active">
+                                    <mat-icon>{{ userForm.active ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                                    Activo
+                                </button>
+                            </div>
                         </div>
 
                     </div>
@@ -180,6 +187,7 @@
                                         <mat-icon>close</mat-icon>
                                     </button>
                                     <mat-autocomplete autoActiveFirstOption #cbxSucursal="matAutocomplete" class="slim-autocomplete-panel"
+                                        [displayWith]="fn_txtSucursal"
                                         (optionSelected)="cbxSucursales_SelectedOption( $event )"
                                         appCbxPaginado (cargarMas)="oCbxSucursales.fn_cargarMas()" (paginaVisible)="oCbxSucursales.iPaginaVisible = $event">
                                         <mat-option *ngFor="let item of cbxSucursales" [value]="item">
@@ -248,6 +256,7 @@
                                         <mat-icon>close</mat-icon>
                                     </button>
                                     <mat-autocomplete autoActiveFirstOption #cbxRol="matAutocomplete" class="slim-autocomplete-panel"
+                                        [displayWith]="fn_txtRol"
                                         (optionSelected)="cbxSelectedOptionRol( $event )"
                                         appCbxPaginado (cargarMas)="oCbxRoles.fn_cargarMas()" (paginaVisible)="oCbxRoles.iPaginaVisible = $event">
                                         <mat-option *ngFor="let item of cbxRoles" [value]="item">
@@ -312,6 +321,7 @@
                     </div>
                     <p class="ucm-slim-hint">
                         Se usa en el punto de venta y en la bitácora de comisiones. Se guarda con el botón Guardar.
+                        Vacío = pendiente de configurar; 0 sí cuenta como configurado.
                     </p>
                 </div>
             </mat-tab>
@@ -327,6 +337,7 @@
                     </div>
                     <p class="ucm-slim-hint">
                         Se aplica al destajo automático cuando el taller llega a mostrador. Se guarda con el botón Guardar.
+                        Vacío = pendiente de configurar; 0 sí cuenta como configurado.
                     </p>
                 </div>
             </mat-tab>

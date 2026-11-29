@@ -10,6 +10,7 @@ const {
     , getRecibo
     , insertUpdateReciboDetalle
     , deleteReciboDetalle
+    , restablecerAjusteHoras
     , excluirRecibo
     , pagarRecibo
     , cancelarRecibo
@@ -63,6 +64,13 @@ router.post('/deleteReciboDetalle',[
     validarCampos
 
 ], deleteReciboDetalle );
+
+router.post('/restablecerAjusteHoras',[
+    check('idNominaRecibo','El recibo es obligatorio').not().isEmpty(),
+    check('auth_idUser','La autorización especial es obligatoria').isInt({ gt: 0 }),
+    validarCampos
+
+], restablecerAjusteHoras );
 
 router.post('/excluirRecibo',[
     check('idNominaRecibo','El recibo es obligatorio').not().isEmpty(),

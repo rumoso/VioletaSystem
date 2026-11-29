@@ -31,6 +31,7 @@ import { GarantiaComponent } from '../garantia/garantia.component';
 import { MotivoCancelacionComponent } from '../motivo-cancelacion/motivo-cancelacion.component';
 import { TallerReimprimirComponent } from '../taller-reimprimir/taller-reimprimir.component';
 import { fn_trackIndice, fn_trackPor } from 'src/app/protected/utils/track-by';
+import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
 
 @Component({
   selector: 'app-taller',
@@ -64,6 +65,8 @@ export class TallerComponent implements OnInit {
   @ViewChild('metalAgranelKilatesSelect', { read: ElementRef }) metalAgranelKilatesSelect!: ElementRef;
   @ViewChild('metalAgranelKilatesSelectRef') metalAgranelKilatesSelectRef!: MatSelect;
   @ViewChild('metalAgranelValorMetalInput') metalAgranelValorMetalInput!: ElementRef;
+  // Trabajo interno (analisis/052): en lugar del valor va el costo del día.
+  @ViewChild('metalAgranelCostoInternoInput') metalAgranelCostoInternoInput!: ElementRef;
   @ViewChild('metalClienteGramosInput') metalClienteGramosInput!: ElementRef;
   @ViewChild('metalClienteKilatesSelect', { read: ElementRef }) metalClienteKilatesSelect!: ElementRef;
   @ViewChild('metalClienteKilatesSelectRef') metalClienteKilatesSelectRef!: MatSelect;
@@ -462,6 +465,9 @@ export class TallerComponent implements OnInit {
   // Encargado de taller y bloqueo (analisis/029)
   tall_PasarAEncargado: boolean = false;
   tall_AceptarComoEncargado: boolean = false;
+  // Trabajo interno (analisis/052).
+  tall_CrearInterno: boolean = false;
+  tall_FirmarComoEncargadoSucursal: boolean = false;
   tall_DesbloquearTaller: boolean = false;
 
   // Corregir cliente, vendedor o fecha de ingreso de un folio que ya no
@@ -482,6 +488,17 @@ export class TallerComponent implements OnInit {
   aEncargados: any[] = [];
   bSinEncargado: boolean = false;
   bSoyEncargado: boolean = false;
+
+  // Quién hace de encargado del folio: el de taller, o en un trabajo
+  // interno el de sucursal (analisis/052). Lo dice el servidor.
+  sEncargado: string = 'encargado de taller';
+  sAccionEncargado: string = 'tall_AceptarComoEncargado';
+
+  // ¿Puede aceptar, rechazar o editar en lugar del encargado con la
+  // autorización especial que corresponde a este folio?
+  get bPuedeAutorizarEncargado(): boolean {
+    return this.bTrabajoInterno ? this.tall_FirmarComoEncargadoSucursal : this.tall_AceptarComoEncargado;
+  }
 
   // Autorización especial vigente en esta apertura del modal: quien la
   // presentó puede editar y aceptar en lugar del encargado. Se manda al
@@ -533,6 +550,11 @@ export class TallerComponent implements OnInit {
     // distintas del mismo folio.
     if( idStatus === 5 ){
       return this.bEnCredito ? 'En crédito' : 'Entregado / Pagado';
+    }
+
+    // Un trabajo interno termina en mostrador (analisis/052).
+    if( this.bInternoTerminado ){
+      return this.sStatusCatNombre + ' · Terminado';
     }
 
     return this.sStatusCatNombre;
@@ -629,6 +651,18 @@ export class TallerComponent implements OnInit {
   // "Nueva rápida" hasta que se crea la cotización, el pedido o la rápida.
   bInterno: boolean = false;
 
+  // TRABAJO INTERNO (analisis/052): un trabajo para la propia joyería.
+  // Cliente fijo (Violeta interno), sin vendedor ni fecha prometida, sin
+  // cobro; todo es costo (el precio de refacciones, metal y servicios es
+  // su costo) y solo genera el destajo del técnico. Termina en mostrador.
+  // No confundir con `bInterno`, que es el borrador invisible del 041.
+  bTrabajoInterno: boolean = false;
+
+  // Ya en mostrador: ahí termina, nunca se entrega.
+  get bInternoTerminado(): boolean {
+    return this.bTrabajoInterno && Number( this.tallerForm.idTallerStatus ) === 4;
+  }
+
   // El modal se cerró antes de que el servidor terminara de crear el
   // borrador: en cuanto llegue, se descarta.
   private _bModalCerrado: boolean = false;
@@ -645,7 +679,7 @@ export class TallerComponent implements OnInit {
     }
 
     if (this.bInterno || !( this.ODataP && this.ODataP.idTaller > 0 )) {
-      return this.bRapida ? 'Nueva rápida' : 'Nuevo taller';
+      return this.bTrabajoInterno ? 'Nuevo trabajo interno' : ( this.bRapida ? 'Nueva rápida' : 'Nuevo taller' );
     }
 
     return this.title;
@@ -813,6 +847,8 @@ export class TallerComponent implements OnInit {
     this.tall_DevolutionClient       = oActions.some((action: any) => action.name === 'tall_DevolutionClient');
     this.tall_PasarAEncargado        = oActions.some((action: any) => action.name === 'tall_PasarAEncargado');
     this.tall_AceptarComoEncargado   = oActions.some((action: any) => action.name === 'tall_AceptarComoEncargado');
+    this.tall_CrearInterno           = oActions.some((action: any) => action.name === 'tall_CrearInterno');
+    this.tall_FirmarComoEncargadoSucursal = oActions.some((action: any) => action.name === 'tall_FirmarComoEncargadoSucursal');
     this.tall_DesbloquearTaller      = oActions.some((action: any) => action.name === 'tall_DesbloquearTaller');    this.tall_EditEncabezadoBloqueado= oActions.some((action: any) => action.name === 'tall_EditEncabezadoBloqueado');
 
     this.fn_loadProductos();
@@ -849,7 +885,9 @@ export class TallerComponent implements OnInit {
 
     })
 
-    this.bRapida = !!(this.ODataP && this.ODataP.bRapida);
+    // Un trabajo interno nunca es rápida (analisis/052).
+    this.bTrabajoInterno = !!(this.ODataP && this.ODataP.bTrabajoInterno);
+    this.bRapida = !this.bTrabajoInterno && !!(this.ODataP && this.ODataP.bRapida);
 
     // Un solo camino de cierre para el botón, Esc y el clic fuera
     // (analisis/041): el borrador puede pedir confirmación antes.
@@ -871,7 +909,10 @@ export class TallerComponent implements OnInit {
       // Si es un taller nuevo, abrir el chip del vendedor y enfocar su input.
       // (No se puede enfocar directamente el nativeElement del input porque
       //  está dentro de un <ng-template> que aún no se ha renderizado.)
-      this.fn_focusHeaderField('seller');
+      // Un trabajo interno no lleva vendedor: solo descripción.
+      if (!this.bTrabajoInterno) {
+        this.fn_focusHeaderField('seller');
+      }
     }
 
     this.selectCajas = this.ODataP.selectCajas;
@@ -903,7 +944,9 @@ export class TallerComponent implements OnInit {
       idTaller: this.tallerForm.idTaller,
       idSale: this.tallerForm.idSale,
       selectPrinter: this.selectPrinter,
-      manoObraList: this.manoObraList
+      manoObraList: this.manoObraList,
+      // Trabajo interno (analisis/052): sin ticket de cliente.
+      bSinCliente: this.bTrabajoInterno
     };
     this.servicesGServ.showModalWithParams( TallerReimprimirComponent, oParams, '520px');
 
@@ -1145,6 +1188,7 @@ export class TallerComponent implements OnInit {
           // prevalece lo guardado, no lo que traía el modal al abrirse.
           this.bRapida = !!(data.bRapida && data.bRapida != 0);
           this.bInterno = !!(data.bInterno && data.bInterno != 0);
+          this.bTrabajoInterno = !!(data.bTrabajoInterno && data.bTrabajoInterno != 0);
 
           this.tallerForm = {
             idTaller: data.idTaller || 0,
@@ -1339,6 +1383,11 @@ export class TallerComponent implements OnInit {
   }
 
   fn_validateRefaccionProductoPrecio(): boolean {
+    // Trabajo interno (analisis/052): no se vende, el precio es el costo.
+    if (this.bTrabajoInterno) {
+      this.refaccionForm.precio = parseFloat(this.refaccionForm.costo) || 0;
+      return true;
+    }
     const costo  = parseFloat(this.refaccionForm.costo)  || 0;
     const precio = parseFloat(this.refaccionForm.precio) || 0;
     if (costo > 0) {
@@ -1434,7 +1483,9 @@ export class TallerComponent implements OnInit {
     const producto = this.productosList.find(p => p.idProduct === this.refaccionForm.idProduct);
     if (producto) {
       this.refaccionForm.productDesc = producto.name;
-      this.refaccionForm.precio = this._fn_precioParaCaptura( producto.price );
+      this.refaccionForm.precio = this.bTrabajoInterno
+        ? ( parseFloat( producto.cost ) || 0 )
+        : this._fn_precioParaCaptura( producto.price );
       this.refaccionForm.costo = producto.cost;
     }
   }
@@ -1455,7 +1506,8 @@ export class TallerComponent implements OnInit {
         this.servicesGServ.showAlert('W', 'Alerta!', `Solo hay ${ nDisponible } en existencia.`, true);
         return;
       }
-      if (!this.fn_validateRefaccionProductoPrecio()) return;
+      // Trabajo interno (analisis/052): no se vende, el precio es el costo.
+      if (!this.bTrabajoInterno && !this.fn_validateRefaccionProductoPrecio()) return;
     } else {
       if (!this.refaccionForm.productDesc.trim()) {
         this.servicesGServ.showSnakbar('La descripción es requerida');
@@ -1465,6 +1517,15 @@ export class TallerComponent implements OnInit {
         this.servicesGServ.showSnakbar('La cantidad debe ser mayor a 0');
         return;
       }
+    }
+
+    // Trabajo interno: el precio es el costo (el servidor lo vuelve a
+    // imponer). En una "Por definir" lo que se captura es el costo.
+    if (this.bTrabajoInterno) {
+      if (this.refaccionTipo === 'porDefinir') {
+        this.refaccionForm.costo = parseFloat(this.refaccionForm.precio) || 0;
+      }
+      this.refaccionForm.precio = parseFloat(this.refaccionForm.costo) || 0;
     }
 
     // Preparar objeto para enviar al backend
@@ -2004,6 +2065,17 @@ export class TallerComponent implements OnInit {
       return;
     }
 
+    // Trabajo interno (analisis/052): se captura un solo monto, el costo,
+    // y el precio es ese mismo.
+    if (this.bTrabajoInterno) {
+      this.servicioExternoForm.costo = parseFloat(this.servicioExternoForm.precio) || 0;
+      this.servicioExternoForm.precio = this.servicioExternoForm.costo;
+      if (!( this.servicioExternoForm.precio > 0 )) {
+        this.servicesGServ.showSnakbar('El costo debe ser mayor a 0');
+        return;
+      }
+    }
+
     if (this.servicioExternoForm.precio <= 0) {
       this.servicesGServ.showSnakbar('El precio debe ser mayor a 0');
       return;
@@ -2222,12 +2294,20 @@ export class TallerComponent implements OnInit {
       return;
     }
 
-    if (this.metalAgranelForm.valorMetal <= 0) {
+    // Trabajo interno (analisis/052): no se vende, el valor es el costo
+    // del día (el servidor lo calcula y lo impone).
+    if (this.bTrabajoInterno) {
+      const nCosto = Math.round( ( Number( this.metalAgranelForm.costPricePerGram ) || 0 ) * ( parseFloat( this.metalAgranelForm.gramos ) || 0 ) * 100 ) / 100;
+      this.metalAgranelForm.valorMetal = nCosto;
+      this.metalAgranelForm.costoMetal = nCosto;
+    }
+
+    if (!this.bTrabajoInterno && this.metalAgranelForm.valorMetal <= 0) {
       this.servicesGServ.showSnakbar('El valor del metal debe ser mayor a 0');
       return;
     }
 
-    if (!this.fn_validateMetalAgranel()) return;
+    if (!this.bTrabajoInterno && !this.fn_validateMetalAgranel()) return;
 
     // Preparar objeto para enviar al backend
     const oParams: any = {
@@ -2384,8 +2464,9 @@ export class TallerComponent implements OnInit {
     // Cargar costPrice para poder validar el mínimo al editar
     this.fn_loadMetalCostPrice(this.metalAgranelForm.kilates);
 
-    // Los gramos y el kilataje ya vienen: lo que se ajusta es el valor.
-    this.fn_focusYSelecciona( () => this.metalAgranelValorMetalInput );
+    // Los gramos y el kilataje ya vienen: lo que se ajusta es el valor
+    // (en un trabajo interno, el costo).
+    this.fn_focusYSelecciona( () => this.bTrabajoInterno ? this.metalAgranelCostoInternoInput : this.metalAgranelValorMetalInput );
   }
 
   fn_loadMetalCostPrice(kilates: number) {
@@ -2734,6 +2815,17 @@ export class TallerComponent implements OnInit {
     this.sMetalEntregadoNoCubre = aFaltas.join( ' | ' );
   }
 
+  // Metal entregado: Enter avanza gramos → kilataje (se abre) →
+  // descripción. `el` es un input o el MatSelect del kilataje.
+  fn_focusCampoMetalEntregado( el: any, bAbrir: boolean = false ): void {
+    setTimeout(() => {
+      el?.focus();
+      if( bAbrir ){
+        el?.open?.();
+      }
+    }, 0);
+  }
+
   fn_agregarMetalEntregado( oMetal: any ): void {
 
     const oForm = oMetal.form;
@@ -2914,7 +3006,7 @@ export class TallerComponent implements OnInit {
 
     this.bShowSpinner = true;
 
-    this.salesServ.CCrearTallerInterno({ bRapida: this.bRapida ? 1 : 0 })
+    this.salesServ.CCrearTallerInterno({ bRapida: this.bRapida ? 1 : 0, bTrabajoInterno: this.bTrabajoInterno ? 1 : 0 })
       .subscribe({
         next: (resp: ResponseGet) => {
           this.bShowSpinner = false;
@@ -2932,6 +3024,13 @@ export class TallerComponent implements OnInit {
             this.tallerForm.idTallerStatus = 1;
             this.tallerForm.headerImagesCount = 0;
             this.bInterno = true;
+
+            // Trabajo interno: el cliente es siempre Violeta interno.
+            if (this.bTrabajoInterno) {
+              this.tallerForm.idCustomer = resp.data.idCustomer || 0;
+              this.tallerForm.customerDesc = resp.data.sCliente || 'VIOLETA INTERNO';
+              this.tallerForm.customerResp = '';
+            }
             return;
           }
 
@@ -3046,6 +3145,96 @@ export class TallerComponent implements OnInit {
         },
         error: (ex: HttpErrorResponse) => {
           this.servicesGServ.showSnakbar(ex.error?.message || 'No se pudo crear el folio');
+          this.bShowSpinner = false;
+        }
+      });
+
+  }
+
+  // ── "CREAR TRABAJO INTERNO" (analisis/052) ────────────────────
+  // Solo pide la descripción. Firman dos personas distintas, cada una
+  // con su código o rostro: primero el encargado de taller y después el
+  // encargado de sucursal. Si cualquiera cancela no se crea nada. Con las
+  // dos firmas el borrador pasa a Pedido con folio TALLI.
+  fn_crearTrabajoInterno(): void {
+
+    if (String(this.tallerForm.descripcion || '').trim().length == 0) {
+      this.servicesGServ.showSnakbar('Debe capturar la descripción del trabajo interno');
+      return;
+    }
+
+    if (this.bShowActionAuthorization) {
+      return;
+    }
+
+    this._fn_pedirFirma('tall_AceptarComoEncargado', 'Firma del encargado de taller', ( idUserTaller: number ) => {
+      this._fn_pedirFirma('tall_FirmarComoEncargadoSucursal', 'Firma del encargado de sucursal', ( idUserSucursal: number ) => {
+
+        if (idUserTaller === idUserSucursal) {
+          this.servicesGServ.showSnakbar('Las dos firmas deben ser de personas distintas.');
+          return;
+        }
+
+        this._fn_convertirTrabajoInterno( idUserTaller, idUserSucursal );
+      });
+    });
+
+  }
+
+  // Una firma con el modal de autorización. Solo sigue si alguien firmó.
+  private _fn_pedirFirma( sAccion: string, sTitulo: string, fnSiguiente: ( idUser: number ) => void ): void {
+
+    this.bShowActionAuthorization = true;
+    const paramsMDL: any = { actionName: sAccion, bShowAlert: false, sTitulo };
+
+    this.servicesGServ.showModalWithParams( ActionAuthorizationComponent, paramsMDL, '400px')
+      .afterClosed().subscribe({
+        next: ( auth_idUser ) => {
+          this.bShowActionAuthorization = false;
+          if ( auth_idUser ) {
+            fnSiguiente( Number( auth_idUser ) );
+          }
+        }
+      });
+
+  }
+
+  private _fn_convertirTrabajoInterno( idUserTaller: number, idUserSucursal: number ): void {
+
+    const oParams: any = {
+      idTaller: this.tallerForm.idTaller,
+      destino: 'INTERNO',
+      descripcion: this.tallerForm.descripcion,
+      fechaIngreso: this.fn_fechaAISO( this.tallerForm.fechaIngreso ),
+      auth_idUserTaller: idUserTaller,
+      auth_idUserSucursal: idUserSucursal
+    };
+
+    this.bShowSpinner = true;
+
+    this.salesServ.CConvertirTallerInterno(oParams)
+      .subscribe({
+        next: (resp: ResponseGet) => {
+
+          if (resp.status === 0) {
+            this.tallerForm.idSale = resp.data.idSale;
+            this.tallerForm.idTallerStatus = resp.data.idTallerStatus;
+            this.bInterno = false;
+            this.servicesGServ.showSnakbar( resp.message );
+            this.fn_getTallerData(this.tallerForm.idTaller);
+            return;
+          }
+
+          this.bShowSpinner = false;
+          this.servicesGServ.showSnakbar(resp.message || 'No se pudo crear el trabajo interno');
+
+          if (resp.data?.bCapturaExpirada) {
+            this._bModalCerrado = true;
+            this.fn_closeDialog();
+          }
+        },
+        error: (ex: HttpErrorResponse) => {
+          this.servicesGServ.showSnakbar(ex.error?.message || 'No se pudo crear el trabajo interno');
           this.bShowSpinner = false;
         }
       });
@@ -3348,6 +3537,9 @@ export class TallerComponent implements OnInit {
             this.aEncargados    = resp.data.rows || [];
             this.bSinEncargado  = !!resp.data.bSinEncargado;
             this.bSoyEncargado  = !!resp.data.bSoyEncargado;
+            // En un trabajo interno el encargado es el de sucursal.
+            this.sEncargado       = resp.data.sEncargado || 'encargado de taller';
+            this.sAccionEncargado = resp.data.sAccionEncargado || 'tall_AceptarComoEncargado';
           }
         },
         error: () => {
@@ -3377,7 +3569,7 @@ export class TallerComponent implements OnInit {
     }
 
     this.bShowActionAuthorization = true;
-    const paramsMDL: any = { actionName: 'tall_AceptarComoEncargado', bShowAlert: false };
+    const paramsMDL: any = { actionName: this.sAccionEncargado, bShowAlert: false };
 
     this.servicesGServ.showModalWithParams( ActionAuthorizationComponent, paramsMDL, '400px')
       .afterClosed().subscribe({
@@ -4024,31 +4216,35 @@ export class TallerComponent implements OnInit {
       this.oCbxProducts.fn_buscar( this.refaccionForm.productDesc );
     }
 
+    readonly fn_txtRefaccion = ( valor: any ): string => {
+      if( valor === null || valor === undefined ){ return ''; }
+      if( typeof valor !== 'object' ){ return String( valor ); }
+      return valor.nameConcat || valor.name || '';
+    };
+
     cbxProducts_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
       this.cbxProducts_Clear();
 
-      setTimeout (() => {
-        const ODataCbx: any = event.option.value;
+      const ODataCbx: any = event.option.value;
 
-        // Sin existencia no se escoge (analisis/033). Si es el producto
-        // del renglón que se edita, cuenta lo que él ya tiene fuera.
-        const nPropio = Number(ODataCbx.idProduct) === Number(this.refaccionForm.idProductOriginal)
-          ? this.fn_num( this.refaccionForm.nFueraPropio ) : 0;
-        if (this.fn_num( ODataCbx.catInventary ) + nPropio <= 0) {
-          this.servicesGServ.showAlert('W', 'Alerta!', `${ ODataCbx.nameConcat || ODataCbx.name }: sin existencia.`, true);
-          return;
-        }
+      // Sin existencia no se escoge (analisis/033). Si es el producto
+      // del renglón que se edita, cuenta lo que él ya tiene fuera.
+      const nPropio = Number(ODataCbx.idProduct) === Number(this.refaccionForm.idProductOriginal)
+        ? this.fn_num( this.refaccionForm.nFueraPropio ) : 0;
+      if (this.fn_num( ODataCbx.catInventary ) + nPropio <= 0) {
+        this.servicesGServ.showAlert('W', 'Alerta!', `${ ODataCbx.nameConcat || ODataCbx.name }: sin existencia.`, true);
+        return;
+      }
 
-        this.refaccionForm.catInventary = this.fn_num( ODataCbx.catInventary );
-        this.refaccionForm.idProduct = ODataCbx.idProduct;
-        // nameConcat trae "barCode - name" (mismo formato que se ve en el combo),
-        // así queda visible en la lista de refacciones igual que en la búsqueda.
-        this.refaccionForm.productDesc = ODataCbx.nameConcat || ODataCbx.name;
-        this.refaccionForm.costo = ODataCbx.cost;
-        this.refaccionForm.precio = this._fn_precioParaCaptura( ODataCbx.price );
-        this.nextInputFocus( this.refaccionCantidadInput, 100);
-      }, 100);
+      this.refaccionForm.catInventary = this.fn_num( ODataCbx.catInventary );
+      this.refaccionForm.idProduct = ODataCbx.idProduct;
+      // nameConcat trae "barCode - name" (mismo formato que se ve en el combo),
+      // así queda visible en la lista de refacciones igual que en la búsqueda.
+      this.refaccionForm.productDesc = ODataCbx.nameConcat || ODataCbx.name;
+      this.refaccionForm.costo = ODataCbx.cost;
+      this.refaccionForm.precio = this._fn_precioParaCaptura( ODataCbx.price );
+      this.nextInputFocus( this.refaccionCantidadInput, 100);
 
     }
 
@@ -4094,27 +4290,25 @@ export class TallerComponent implements OnInit {
     this.oCbxCustomers.fn_buscar( this.tallerForm.customerDesc );
   }
 
+  readonly fn_txtCliente = fn_textoCombo( 'name' );
+
   cbxCustomers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxCustomers_Clear();
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
+    this.tallerForm.idCustomer =  ODataCbx.idCustomer;
+    this.tallerForm.customerDesc = ODataCbx.name;
 
-      this.tallerForm.idCustomer =  ODataCbx.idCustomer;
-      this.tallerForm.customerDesc = ODataCbx.name;
-
-      if (this.bRapida) {
-        // En rápidas no hay F. Prometida: cliente → descripción directo.
-        this.fn_closeHeaderField();
-        this.nextInputFocus(this.descripcionInput, 80);
-      } else {
-        // Cadena de foco: cliente → fecha prometida (abre chip + abre datepicker)
-        this.fn_focusHeaderField('fechaPrometida');
-      }
-
-    }, 1);
+    if (this.bRapida) {
+      // En rápidas no hay F. Prometida: cliente → descripción directo.
+      this.fn_closeHeaderField();
+      this.nextInputFocus(this.descripcionInput, 80);
+    } else {
+      // Cadena de foco: cliente → fecha prometida (abre chip + abre datepicker)
+      this.fn_focusHeaderField('fechaPrometida');
+    }
 
   }
 
@@ -4142,22 +4336,20 @@ export class TallerComponent implements OnInit {
     this.oCbxSellers.fn_buscar( this.tallerForm.sellerDesc );
   }
 
+  readonly fn_txtVendedor = fn_textoCombo( 'name' );
+
   cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     this.cbxSellers_Clear();
 
-    setTimeout (() => {
+    const ODataCbx: any = event.option.value;
 
-      const ODataCbx: any = event.option.value;
+    this.tallerForm.idSeller_idUser =  ODataCbx.idUser;
+    this.tallerForm.sellerDesc = ODataCbx.name;
+    this.tallerForm.sellerResp = '';
 
-      this.tallerForm.idSeller_idUser =  ODataCbx.idUser;
-      this.tallerForm.sellerDesc = ODataCbx.name;
-      this.tallerForm.sellerResp = '';
-
-      // Cadena de foco: vendedor → cliente (abre chip + enfoca input del autocomplete)
-      this.fn_focusHeaderField('customer');
-
-    }, 1);
+    // Cadena de foco: vendedor → cliente (abre chip + enfoca input del autocomplete)
+    this.fn_focusHeaderField('customer');
 
   }
 
@@ -4233,14 +4425,14 @@ export class TallerComponent implements OnInit {
     this.oCbxServiciosExternos.fn_buscar( this.servicioExternoForm.servicioExternoDesc );
   }
 
+  readonly fn_txtServicioExterno = fn_textoCombo( 'name' );
+
   cbxServiciosExternos_SelectedOption(event: MatAutocompleteSelectedEvent) {
     this.cbxServiciosExternos_Clear();
-    setTimeout(() => {
-      const ODataCbx: any = event.option.value;
-      this.servicioExternoForm.idServicioExterno = ODataCbx.id;
-      this.servicioExternoForm.servicioExternoDesc = ODataCbx.name;
-      this.nextInputFocus( this.servicioExternoCantidadInput, 100);
-    }, 100);
+    const ODataCbx: any = event.option.value;
+    this.servicioExternoForm.idServicioExterno = ODataCbx.id;
+    this.servicioExternoForm.servicioExternoDesc = ODataCbx.name;
+    this.nextInputFocus( this.servicioExternoCantidadInput, 100);
   }
 
   cbxServiciosExternos_Clear() {
@@ -4264,7 +4456,8 @@ export class TallerComponent implements OnInit {
   }
 
   fn_focusMetalAgranelValor() {
-    this.nextInputFocus(this.metalAgranelValorMetalInput, 100);
+    // Trabajo interno: no hay valor que capturar; Enter en el costo agrega.
+    this.nextInputFocus(this.bTrabajoInterno ? this.metalAgranelCostoInternoInput : this.metalAgranelValorMetalInput, 100);
   }
 
   fn_focusMetalClienteKilates() {
@@ -4296,14 +4489,14 @@ export class TallerComponent implements OnInit {
     this.oCbxTecnicos.fn_buscar( this.manoObraForm.tecnicoDesc );
   }
 
+  readonly fn_txtTecnico = fn_textoCombo( 'nombre' );
+
   cbxTecnicos_SelectedOption(event: MatAutocompleteSelectedEvent) {
     this.cbxTecnicos_Clear();
-    setTimeout(() => {
-      const ODataCbx: any = event.option.value;
-      this.manoObraForm.idTecnico = ODataCbx.id;
-      this.manoObraForm.tecnicoDesc = ODataCbx.nombre;
-      this.nextInputFocus( this.manoObraCantidadInput, 100);
-    }, 100);
+    const ODataCbx: any = event.option.value;
+    this.manoObraForm.idTecnico = ODataCbx.id;
+    this.manoObraForm.tecnicoDesc = ODataCbx.nombre;
+    this.nextInputFocus( this.manoObraCantidadInput, 100);
   }
 
   cbxTecnicos_Clear() {

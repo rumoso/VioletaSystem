@@ -591,21 +591,27 @@ cbxProducts_Search_Escribiendo() {
   this.oCbxProducts.fn_buscarDespues( this.parametersForm.productDesc );
 }
 
+readonly fn_txtProducto = ( valor: any ): string => {
+  if( valor === null || valor === undefined ){
+    return '';
+  }
+  if( typeof valor !== 'object' ){
+    return String( valor );
+  }
+  return valor.barCode + ' - ' + valor.name;
+};
+
 cbxProducts_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
   this.cbxProducts_Clear();
 
-  setTimeout (() => {
+  const ODataCbx: any = event.option.value;
 
-    const ODataCbx: any = event.option.value;
+  this.parametersForm.idProduct = ODataCbx.idProduct;
+  this.parametersForm.productDesc = ODataCbx.barCode + ' - ' + ODataCbx.name;
+  this.parametersForm.cantidad = 1;
 
-    this.parametersForm.idProduct = ODataCbx.idProduct;
-    this.parametersForm.productDesc = ODataCbx.barCode + ' - ' + ODataCbx.name;
-    this.parametersForm.cantidad = 1;
-
-    this.nextInputFocus( this.tbxCantidad, 500);
-
-  }, 1);
+  this.nextInputFocus( this.tbxCantidad, 500);
 
 }
 

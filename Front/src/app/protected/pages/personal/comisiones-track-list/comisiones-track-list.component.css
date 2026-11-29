@@ -10,3 +10,85 @@
 .ctl-row {
     cursor: pointer;
 }
+
+.ctl-monto-pagado {
+    font-weight: 600;
+    color: #4527a0;
+}
+
+/* Filtros: empleado más ancho, casillas de estatus combinables */
+.ctl-field-empleado {
+    min-width: 260px;
+}
+
+.ctl-estatus-checks {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.ctl-estatus-opciones {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.ctl-check {
+    font-size: 13px;
+    color: #555;
+}
+
+/* Subgrid por empleado */
+.ctl-col-expand {
+    width: 36px;
+    text-align: center;
+}
+
+.ctl-expand-icon {
+    color: #7e57c2;
+    vertical-align: middle;
+}
+
+.ctl-row-abierta > td {
+    background: #f6f2fc;
+}
+
+.ctl-subgrid-row > td {
+    background: #faf8fd;
+    padding: 8px 12px 12px 48px !important;
+}
+
+.ctl-subgrid {
+    border-left: 3px solid #b39ddb;
+    padding-left: 12px;
+}
+
+.ctl-subgrid-vacio {
+    color: #888;
+    font-size: 13px;
+    padding: 6px 0;
+}
+
+.ctl-subtabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.ctl-subtabla th {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: #777;
+    font-weight: 600;
+    padding: 6px 8px;
+    border-bottom: 1px solid #e6e0f0;
+}
+
+.ctl-subtabla td {
+    padding: 6px 8px;
+    border-bottom: 1px solid #f0ecf6;
+}
+
+.ctl-subtabla-cargando {
+    opacity: .5;
+}

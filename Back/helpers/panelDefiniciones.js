@@ -22,8 +22,38 @@
 // Exclusiones fijas: cotizaciones (idSaleType 6) no son ventas, y lo
 // cancelado no cuenta en ningún número. Tampoco los borradores internos
 // de taller (analisis/041): su tipo se resuelve por `sig`, no por número.
+// Los trabajos internos (analisis/052, sig 'TALLI') tampoco: no son venta
+// ni se cobran; su costo va aparte en _SQL_COSTO_TRABAJOS_INTERNOS.
 const _SQL_VENTA_VALIDA = `S.active = 1 AND S.idSaleType <> 6
-    AND S.idSaleType NOT IN ( SELECT STI.idSaleType FROM sales_type AS STI WHERE STI.sig = 'INT' )`;
+    AND S.idSaleType NOT IN ( SELECT STI.idSaleType FROM sales_type AS STI WHERE STI.sig IN ('INT', 'TALLI') )`;
+
+// ── COSTO DE TRABAJOS INTERNOS (analisis/052) ──
+// Lo que le costaron a la joyería los trabajos internos TERMINADOS en el
+// rango (llegaron a mostrador: su fechaEntrega es la de terminado). No
+// es venta ni utilidad: renglón aparte. Sin cancelados.
+const _SQL_TRABAJOS_INTERNOS_FROM = `
+    FROM taller AS T
+    INNER JOIN sales AS S ON S.idSale = T.idSale AND S.active = 1
+    WHERE T.bTrabajoInterno = 1
+      AND T.bInterno = 0
+      AND T.idTallerStatus <> 7
+      AND T.fechaEntrega >= CAST(:desde AS DATE) AND T.fechaEntrega < CAST(:hasta AS DATE) + INTERVAL 1 DAY`;
+
+const _SQL_COSTO_TRABAJOS_INTERNOS = `
+    SELECT
+        COUNT(*) AS conteo,
+        ROUND( IFNULL( SUM( ROUND( IFNULL( T.precioTotal, 0), 2) ), 0), 2) AS costo
+    ${ _SQL_TRABAJOS_INTERNOS_FROM }`;
+
+const _SQL_DETALLE_TRABAJOS_INTERNOS = `
+    SELECT
+        T.idTaller,
+        T.idSale,
+        IFNULL( T.descripcion, '') AS descripcion,
+        DATE_FORMAT( T.fechaEntrega, '%d-%m-%Y') AS fechaTerminadoDesc,
+        ROUND( IFNULL( T.precioTotal, 0), 2) AS costo
+    ${ _SQL_TRABAJOS_INTERNOS_FROM }
+    ORDER BY T.fechaEntrega DESC, T.idTaller DESC`;
 
 // Los tipos que son taller, para separar mostrador de taller.
 const _TIPOS_TALLER = [5, 7];
@@ -344,6 +374,8 @@ module.exports = {
     _SQL_UTILIDAD_MOSTRADOR,
     _SQL_UTILIDAD_TALLER,
     _SQL_VENDIDO_TALLER_VIEJO,
+    _SQL_COSTO_TRABAJOS_INTERNOS,
+    _SQL_DETALLE_TRABAJOS_INTERNOS,
     _SQL_UTILIDAD_MOSTRADOR_POR_VENDEDOR,
     fn_sqlVentaFrom,
     fn_sqlCobradoFrom,

@@ -26,6 +26,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxSucursal="matAutocomplete"
+          [displayWith]="fn_txtSucursal"
           (optionSelected)="cbxSucursales_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxSucursales.fn_cargarMas()" (paginaVisible)="oCbxSucursales.iPaginaVisible = $event">
           <mat-option *ngFor="let role of cbxSucursales" [value]="role">
@@ -84,6 +85,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxGroups="matAutocomplete"
+          [displayWith]="fn_txtGrupo"
           (optionSelected)="cbxGroups_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxGroups.fn_cargarMas()" (paginaVisible)="oCbxGroups.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxGroupsList" [value]="item">
@@ -117,6 +119,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxFamilies="matAutocomplete"
+          [displayWith]="fn_txtFamilia"
           (optionSelected)="cbxFamilies_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxFamilies.fn_cargarMas()" (paginaVisible)="oCbxFamilies.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxFamiliesList" [value]="item">
@@ -150,6 +153,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxQuality="matAutocomplete"
+          [displayWith]="fn_txtCalidad"
           (optionSelected)="cbxQuality_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxQuality.fn_cargarMas()" (paginaVisible)="oCbxQuality.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxQualityList" [value]="item">
@@ -183,6 +187,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxOrigin="matAutocomplete"
+          [displayWith]="fn_txtOrigen"
           (optionSelected)="cbxOrigin_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxOrigin.fn_cargarMas()" (paginaVisible)="oCbxOrigin.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxOriginList" [value]="item">

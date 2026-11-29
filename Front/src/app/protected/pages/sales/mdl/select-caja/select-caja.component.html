@@ -33,6 +33,7 @@
             </div>
             <mat-autocomplete autoActiveFirstOption
                                 #cbxCaja="matAutocomplete"
+                                [displayWith]="fn_txtCaja"
                                 (optionSelected)="cbxCajas_SelectedOption( $event )"
                 appCbxPaginado (cargarMas)="oCbxCajas.fn_cargarMas()" (paginaVisible)="oCbxCajas.iPaginaVisible = $event">
                 <mat-option *ngFor="let item of cbxCajas" [value]="item">

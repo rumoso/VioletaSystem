@@ -630,5 +630,50 @@ tr:hover {
     transition: opacity 0.15s ease;
 }
 .grid-action-icon:hover { opacity: 0.7; }
+
+/* Opción marcable en forma de píldora (mismo diseño que los Grupos de los
+   catálogos, analisis/036). Sirve como checkbox o como radio: el icono lo
+   pone el template (check_circle / radio_button_unchecked).
+   Uso: <button type="button" class="vio-opcion" [class.vio-opcion--on]="b">
+          <mat-icon>{{ b ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Texto
+        </button>   (analisis/050) */
+.vio-opciones {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.vio-opcion {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px 4px 6px;
+    border: 1px solid #c5cae9;
+    border-radius: 16px;
+    background: #fff;
+    color: #555;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    line-height: 16px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.vio-opcion mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    color: #9fa8da;
+}
+.vio-opcion--on {
+    background: #e8eaf6;
+    border-color: #283593;
+    color: #283593;
+}
+.vio-opcion--on mat-icon { color: #283593; }
+.vio-opcion:disabled { cursor: default; opacity: 0.7; }
 .grid-action-icon--primary { color: #3949ab; }
 .grid-action-icon--warn { color: #c62828; }
+
+/* Tooltip de varias lineas (panel del director, analisis/052) */
+.dbp-tooltip-multilinea { white-space: pre-line; max-width: 420px !important; }

@@ -3,7 +3,7 @@ const moment = require('moment');
 
 const { dbConnection } = require('../database/config');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
-const { fn_getResumenPeriodo, fn_getResumenPendiente } = require('./timecardController');
+const { fn_getResumenPeriodo, fn_getResumenPendiente, fn_getHorasSemanaHorario } = require('./timecardController');
 
 // Pago de nómina (analisis/007-pago-nomina.md). Registro histórico en
 // tres niveles (nomina, nomina_recibos, nomina_recibo_detalle) como
@@ -105,6 +105,193 @@ const _fn_validarBorrador = async(idNominaRecibo, transaction) => {
     return null;
 };
 
+// ---- Ajuste por horas (analisis/019) ----
+//
+// valor de la hora = sueldo base del recibo ÷ horas de una semana
+// completa del horario; la diferencia trabajadas − esperadas del
+// periodo (solo días ya cerrados) se paga como "Horas extra" o se
+// descuenta como "Horas no trabajadas". Vivo en BORRADOR, congelado al
+// pagar. El estado (manual, calculado, motivo) vive en el RECIBO para
+// recordar que se quitó a mano aunque la línea ya no exista.
+
+const _fn_redondear = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+// Conceptos de sistema por nombre (los crea insert_nomina_conceptos.sql
+// y alter_nomina_ajuste_horas.sql).
+const _fn_getConceptoSistema = async(name, transaction) => {
+    const [row] = await dbConnection.query(
+        `SELECT idNominaConcepto, name, tipo FROM nomina_conceptos WHERE name = :name AND bSistema = 1 LIMIT 1`,
+        { replacements: { name }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+    return row || null;
+};
+
+// Solo CALCULA, no escribe. sMotivo != null = no hay ajuste (y por qué).
+const _fn_calcularAjusteHoras = async(idNominaRecibo, transaction) => {
+
+    const [recibo] = await dbConnection.query(
+        `SELECT R.idEmpleado, N.fechaInicio, N.fechaFin
+         FROM nomina_recibos AS R
+         INNER JOIN nomina AS N ON N.idNomina = R.idNomina
+         WHERE R.idNominaRecibo = :idNominaRecibo LIMIT 1`,
+        { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    const calc = {
+        sMotivo: null,
+        horasTrabajadas: 0, horasEsperadas: 0, iRetardos: 0, iFaltas: 0, iIncompletas: 0,
+        horasSemana: null, valorHora: null, diferencia: 0, monto: 0,
+        sFechaInicio: null, sFechaFinEfectiva: null
+    };
+
+    const sIni = recibo.fechaInicio ? moment(recibo.fechaInicio).format('YYYY-MM-DD') : null;
+    const sFin = recibo.fechaFin ? moment(recibo.fechaFin).format('YYYY-MM-DD') : null;
+
+    const fn_copiarHoras = (h) => {
+        calc.horasTrabajadas = h.horasTrabajadas;
+        calc.horasEsperadas = h.horasEsperadas;
+        calc.iRetardos = h.iRetardos;
+        calc.iFaltas = h.iFaltas;
+        calc.iIncompletas = h.iIncompletas || 0;
+    };
+
+    // Sin rango no hay periodo contra el cual medir: las horas se
+    // reportan como hasta hoy (todo lo pendiente) y no hay ajuste.
+    if (!sIni || !sFin) {
+        fn_copiarHoras(await fn_getResumenPendiente(recibo.idEmpleado, transaction));
+        calc.sMotivo = 'SIN_FECHAS';
+        return calc;
+    }
+
+    // Corte de días cerrados (regla de 012): hoy y lo que falta todavía
+    // no cuentan, ni en esperadas ni en trabajadas.
+    const sAyer = moment().subtract(1, 'day').format('YYYY-MM-DD');
+    const sFinEfectiva = sFin < sAyer ? sFin : sAyer;
+    calc.sFechaInicio = sIni;
+    calc.sFechaFinEfectiva = sFinEfectiva;
+
+    if (sIni > sFinEfectiva) {
+        calc.sMotivo = 'SIN_DIAS_CERRADOS';
+        return calc;
+    }
+
+    fn_copiarHoras((await fn_getResumenPeriodo(recibo.idEmpleado, sIni, sFinEfectiva, transaction)).totales);
+
+    const horasSemana = await fn_getHorasSemanaHorario(recibo.idEmpleado, transaction);
+    if (!(horasSemana > 0)) {
+        calc.sMotivo = 'SIN_HORARIO';
+        return calc;
+    }
+    calc.horasSemana = horasSemana;
+
+    const oSueldo = await _fn_getConceptoSistema('Sueldo base', transaction);
+    const [sueldoRow] = await dbConnection.query(
+        `SELECT IFNULL(SUM(monto), 0) AS total FROM nomina_recibo_detalle
+         WHERE idNominaRecibo = :idNominaRecibo AND idNominaConcepto = :idConcepto AND bAjusteHoras = 0`,
+        { replacements: { idNominaRecibo, idConcepto: oSueldo ? oSueldo.idNominaConcepto : 0 }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+    const sueldo = _fn_redondear(sueldoRow.total);
+
+    if (!(sueldo > 0)) {
+        calc.sMotivo = 'SIN_SUELDO';
+        return calc;
+    }
+
+    calc.diferencia = _fn_redondear(calc.horasTrabajadas - calc.horasEsperadas);
+    // Sin redondear antes el valor de la hora, para no acumular centavos.
+    calc.monto = _fn_redondear(sueldo * calc.diferencia / horasSemana);
+    calc.valorHora = Math.round(sueldo / horasSemana * 10000) / 10000;
+
+    return calc;
+};
+
+// Único camino que ESCRIBE el ajuste. Solo actúa en BORRADOR; regresa
+// null si el recibo ya no lo está (lo pagado/cancelado no se toca).
+const _fn_aplicarAjusteHoras = async(idNominaRecibo, idUserLogON, transaction) => {
+
+    const [recibo] = await dbConnection.query(
+        `SELECT estatus, bAjusteHorasManual, idCreateUser FROM nomina_recibos WHERE idNominaRecibo = :idNominaRecibo LIMIT 1`,
+        { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    if (!recibo || recibo.estatus !== 'BORRADOR') {
+        return null;
+    }
+
+    const calc = await _fn_calcularAjusteHoras(idNominaRecibo, transaction);
+
+    // Siempre, aunque esté ajustado a mano: así el recibo enseña el
+    // calculado junto al manual.
+    await dbConnection.query(
+        `UPDATE nomina_recibos
+         SET horasTrabajadas = :ht, horasEsperadas = :he, iRetardos = :ir, iFaltas = :ifa, iIncompletas = :iin,
+             horasSemanaHorario = :hs, valorHora = :vh, montoAjusteCalculado = :mc, sAjusteHorasMotivo = :mo
+         WHERE idNominaRecibo = :idNominaRecibo`,
+        {
+            replacements: {
+                ht: calc.horasTrabajadas, he: calc.horasEsperadas, ir: calc.iRetardos, ifa: calc.iFaltas, iin: calc.iIncompletas,
+                hs: calc.horasSemana, vh: calc.valorHora, mc: calc.sMotivo ? null : calc.monto, mo: calc.sMotivo,
+                idNominaRecibo
+            },
+            type: dbConnection.QueryTypes.UPDATE, transaction
+        }
+    );
+
+    if (!recibo.bAjusteHorasManual) {
+
+        let oConcepto = null;
+        if (!calc.sMotivo && calc.monto !== 0) {
+            oConcepto = await _fn_getConceptoSistema(calc.monto > 0 ? 'Horas extra' : 'Horas no trabajadas', transaction);
+        }
+
+        const lineas = await dbConnection.query(
+            `SELECT idNominaReciboDetalle AS id, idNominaConcepto, monto FROM nomina_recibo_detalle
+             WHERE idNominaRecibo = :idNominaRecibo AND bAjusteHoras = 1`,
+            { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        // Se actualiza en su lugar cuando el concepto no cambia, para no
+        // mover el id de la línea en cada lectura del recibo.
+        const oMisma = oConcepto ? lineas.find(l => Number(l.idNominaConcepto) === Number(oConcepto.idNominaConcepto)) : null;
+        const aBorrar = lineas.filter(l => l !== oMisma).map(l => l.id);
+
+        if (aBorrar.length > 0) {
+            await dbConnection.query(
+                `DELETE FROM nomina_recibo_detalle WHERE idNominaReciboDetalle IN (:aBorrar)`,
+                { replacements: { aBorrar }, type: dbConnection.QueryTypes.DELETE, transaction }
+            );
+        }
+
+        if (oConcepto) {
+            const monto = Math.abs(calc.monto);
+            if (oMisma) {
+                if (_fn_redondear(oMisma.monto) !== monto) {
+                    await dbConnection.query(
+                        `UPDATE nomina_recibo_detalle SET monto = :monto, updateDate = :f WHERE idNominaReciboDetalle = :id`,
+                        { replacements: { monto, f: moment().format('YYYY-MM-DD HH:mm:ss'), id: oMisma.id }, type: dbConnection.QueryTypes.UPDATE, transaction }
+                    );
+                }
+            } else {
+                await dbConnection.query(
+                    `INSERT INTO nomina_recibo_detalle (idNominaRecibo, idNominaConcepto, conceptoDesc, tipo, monto, bEsComisiones, bAjusteHoras, createDate, idCreateUser)
+                     VALUES (:idNominaRecibo, :idNominaConcepto, :conceptoDesc, :tipo, :monto, 0, 1, :createDate, :idCreateUser)`,
+                    {
+                        replacements: {
+                            idNominaRecibo, idNominaConcepto: oConcepto.idNominaConcepto, conceptoDesc: oConcepto.name, tipo: oConcepto.tipo, monto,
+                            createDate: moment().format('YYYY-MM-DD HH:mm:ss'), idCreateUser: idUserLogON || recibo.idCreateUser
+                        },
+                        type: dbConnection.QueryTypes.INSERT, transaction
+                    }
+                );
+            }
+        }
+    }
+
+    await _fn_recalcularRecibo(idNominaRecibo, transaction);
+
+    return calc;
+};
+
 // --------------------------------------------------------------
 
 const generarNomina = async(req, res = response) => {
@@ -204,33 +391,14 @@ const generarNomina = async(req, res = response) => {
 
         for (const emp of empleadosAGenerar) {
 
-            // Horas de TimeCard (analisis/011, solo informativas — no
-            // generan ninguna línea de dinero). Con rango de fechas se
-            // resume ESE periodo (fn_getResumenPeriodo, sintetiza faltas
-            // de días sin fila). Sin rango, pagarNomina va a ligar TODAS
-            // las jornadas PENDIENTE del empleado sin importar fecha
-            // (ver su UPDATE de timecard_jornadas) — el resumen tiene
-            // que reflejar exactamente eso, no quedar en cero.
-            let horasTrabajadas = 0, horasEsperadas = 0, iRetardos = 0, iFaltas = 0;
-
-            if (sFechaInicio && sFechaFin) {
-                const resumenHoras = await fn_getResumenPeriodo(emp.idEmpleado, sFechaInicio, sFechaFin, transaction);
-                horasTrabajadas = resumenHoras.totales.horasTrabajadas;
-                horasEsperadas = resumenHoras.totales.horasEsperadas;
-                iRetardos = resumenHoras.totales.iRetardos;
-                iFaltas = resumenHoras.totales.iFaltas;
-            } else {
-                const resumenPendiente = await fn_getResumenPendiente(emp.idEmpleado, transaction);
-                horasTrabajadas = resumenPendiente.horasTrabajadas;
-                horasEsperadas = resumenPendiente.horasEsperadas;
-                iRetardos = resumenPendiente.iRetardos;
-                iFaltas = resumenPendiente.iFaltas;
-            }
-
+            // Las horas (y el ajuste por horas, analisis/019) las escribe
+            // _fn_aplicarAjusteHoras al final, ya con el listado base
+            // copiado: el sueldo base del recibo es el que da el valor
+            // de la hora.
             await dbConnection.query(
-                `INSERT INTO nomina_recibos (idNomina, idEmpleado, idUser, nombreEmpleado, horasTrabajadas, horasEsperadas, iRetardos, iFaltas, createDate, idCreateUser)
-                 VALUES (:idNomina, :idEmpleado, :idUser, :nombreEmpleado, :horasTrabajadas, :horasEsperadas, :iRetardos, :iFaltas, :createDate, :idCreateUser)`,
-                { replacements: { idNomina, idEmpleado: emp.idEmpleado, idUser: emp.idUser, nombreEmpleado: emp.nombre, horasTrabajadas, horasEsperadas, iRetardos, iFaltas, createDate: oGetDateNow, idCreateUser: idUserLogON }, type: dbConnection.QueryTypes.INSERT, transaction }
+                `INSERT INTO nomina_recibos (idNomina, idEmpleado, idUser, nombreEmpleado, createDate, idCreateUser)
+                 VALUES (:idNomina, :idEmpleado, :idUser, :nombreEmpleado, :createDate, :idCreateUser)`,
+                { replacements: { idNomina, idEmpleado: emp.idEmpleado, idUser: emp.idUser, nombreEmpleado: emp.nombre, createDate: oGetDateNow, idCreateUser: idUserLogON }, type: dbConnection.QueryTypes.INSERT, transaction }
             );
 
             const [idReciboResult] = await dbConnection.query(`SELECT LAST_INSERT_ID() AS id`, { type: dbConnection.QueryTypes.SELECT, transaction });
@@ -279,7 +447,8 @@ const generarNomina = async(req, res = response) => {
                 );
             }
 
-            await _fn_recalcularRecibo(idNominaRecibo, transaction);
+            // Horas + ajuste por horas; termina con _fn_recalcularRecibo.
+            await _fn_aplicarAjusteHoras(idNominaRecibo, idUserLogON, transaction);
         }
 
         await _fn_recalcularNomina(idNomina, transaction);
@@ -375,7 +544,7 @@ const getNominasList = async(req, res = response) => {
 
 const getNominaDetalle = async(req, res = response) => {
 
-    const { id } = req.body;
+    const { id, idUserLogON } = req.body;
 
     try{
 
@@ -388,9 +557,39 @@ const getNominaDetalle = async(req, res = response) => {
             return res.json({ status: 1, message: "La nómina no existe." });
         }
 
+        // Los recibos en BORRADOR tienen horas vivas (analisis/013) y,
+        // desde 019, el ajuste por horas: se recalculan antes de listar
+        // para que los totales de la corrida no queden viejos.
+        const borradores = await dbConnection.query(
+            `SELECT idNominaRecibo FROM nomina_recibos WHERE idNomina = :id AND estatus = 'BORRADOR'`,
+            { replacements: { id }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        if (borradores.length > 0) {
+            const transaction = await dbConnection.transaction();
+            try {
+                for (const b of borradores) {
+                    await _fn_aplicarAjusteHoras(b.idNominaRecibo, idUserLogON, transaction);
+                }
+                await _fn_recalcularNomina(id, transaction);
+                await transaction.commit();
+            } catch (errorAjuste) {
+                await transaction.rollback();
+                throw errorAjuste;
+            }
+        }
+
+        const nomina = borradores.length > 0
+            ? await dbConnection.query(
+                `SELECT * FROM nomina WHERE idNomina = :id LIMIT 1`,
+                { replacements: { id }, type: dbConnection.QueryTypes.SELECT }
+            )
+            : row;
+
         const recibos = await dbConnection.query(
             `SELECT idNominaRecibo AS id, idEmpleado, nombreEmpleado, totalPercepciones, totalDeducciones, neto, bSinListadoBase,
-                    estatus, pagadaDate, motivoCancelacion,
+                    estatus, pagadaDate, motivoCancelacion, iIncompletas, sAjusteHorasMotivo,
+                    ( estatus = 'BORRADOR' AND iIncompletas = 0 ) AS bPagable,
                     DATE_FORMAT(pagadaDate, '%d-%m-%Y') AS pagadaDateDesc
              FROM nomina_recibos WHERE idNomina = :id ORDER BY nombreEmpleado ASC`,
             { replacements: { id }, type: dbConnection.QueryTypes.SELECT }
@@ -399,7 +598,7 @@ const getNominaDetalle = async(req, res = response) => {
         res.json({
             status: 0,
             message: "Ejecutado correctamente.",
-            data: { nomina: row[0], recibos }
+            data: { nomina: nomina[0], recibos }
         });
 
     }catch(error){
@@ -415,9 +614,30 @@ const getNominaDetalle = async(req, res = response) => {
 
 const getRecibo = async(req, res = response) => {
 
-    const { idNominaRecibo } = req.body;
+    const { idNominaRecibo, idUserLogON } = req.body;
 
     try{
+
+        // BORRADOR: horas vivas (analisis/013) y ajuste por horas
+        // (analisis/019) se recalculan y se ESCRIBEN antes de leer, para
+        // que cabecera, detalle y totales de la corrida coincidan.
+        // PAGADA/CANCELADA se devuelven congelados, sin tocar nada.
+        const [estado] = await dbConnection.query(
+            `SELECT idNomina, estatus FROM nomina_recibos WHERE idNominaRecibo = :idNominaRecibo LIMIT 1`,
+            { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        if (estado && estado.estatus === 'BORRADOR') {
+            const transaction = await dbConnection.transaction();
+            try {
+                await _fn_aplicarAjusteHoras(idNominaRecibo, idUserLogON, transaction);
+                await _fn_recalcularNomina(estado.idNomina, transaction);
+                await transaction.commit();
+            } catch (errorAjuste) {
+                await transaction.rollback();
+                throw errorAjuste;
+            }
+        }
 
         // El periodo y el puesto son para el encabezado del recibo (y su
         // PDF). `puesto` = puestos activos de la persona (sin el de
@@ -453,33 +673,16 @@ const getRecibo = async(req, res = response) => {
 
         const recibo = cabecera[0];
 
-        // Horas VIVAS mientras el recibo siga en BORRADOR (analisis/013):
-        // las columnas guardadas son la foto del momento de generar, y si
-        // despues se corrigio un marcaje quedaron viejas — justo el numero
-        // con el que se decide el descuento por faltas. Al pagar se
-        // congelan (ver _fn_pagarUnRecibo) y a partir de ahi se leen tal
-        // cual, porque el recibo ya es un comprobante.
+        // Las horas ya quedaron al día arriba (BORRADOR) o están
+        // congeladas (PAGADA). bHorasVivas solo le dice al Front qué aviso
+        // mostrar.
         recibo.bHorasVivas = recibo.estatus === 'BORRADOR';
-
-        if (recibo.bHorasVivas) {
-
-            const sIni = recibo.fechaInicio ? moment(recibo.fechaInicio).format('YYYY-MM-DD') : null;
-            const sFin = recibo.fechaFin ? moment(recibo.fechaFin).format('YYYY-MM-DD') : null;
-
-            const horas = (sIni && sFin)
-                ? (await fn_getResumenPeriodo(recibo.idEmpleado, sIni, sFin)).totales
-                : await fn_getResumenPendiente(recibo.idEmpleado);
-
-            recibo.horasTrabajadas = horas.horasTrabajadas;
-            recibo.horasEsperadas = horas.horasEsperadas;
-            recibo.iRetardos = horas.iRetardos;
-            recibo.iFaltas = horas.iFaltas;
-        }
+        recibo.bPagable = recibo.estatus === 'BORRADOR' && Number(recibo.iIncompletas) === 0;
 
         const detalle = await dbConnection.query(
-            `SELECT idNominaReciboDetalle AS id, idNominaConcepto, conceptoDesc, tipo, monto, bEsComisiones
+            `SELECT idNominaReciboDetalle AS id, idNominaConcepto, conceptoDesc, tipo, monto, bEsComisiones, bAjusteHoras
              FROM nomina_recibo_detalle WHERE idNominaRecibo = :idNominaRecibo
-             ORDER BY bEsComisiones ASC, tipo ASC, conceptoDesc ASC`,
+             ORDER BY bEsComisiones ASC, bAjusteHoras ASC, tipo ASC, conceptoDesc ASC`,
             { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT }
         );
 
@@ -541,17 +744,37 @@ const insertUpdateReciboDetalle = async(req, res = response) => {
         // nunca por lo que mande el cliente, para que no se pueda crear
         // una línea nueva en negativo desde este endpoint.
         let bEsLineaComisiones = false;
+        let bEsLineaAjusteHoras = false;
 
         if (id > 0) {
             const [actual] = await dbConnection.query(
-                `SELECT bEsComisiones FROM nomina_recibo_detalle WHERE idNominaReciboDetalle = :id LIMIT 1`,
-                { replacements: { id }, type: dbConnection.QueryTypes.SELECT, transaction }
+                `SELECT bEsComisiones, bAjusteHoras FROM nomina_recibo_detalle WHERE idNominaReciboDetalle = :id AND idNominaRecibo = :idNominaRecibo LIMIT 1`,
+                { replacements: { id, idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
             );
             if (!actual) {
                 await transaction.rollback();
                 return res.json({ status: 1, message: "El concepto no existe." });
             }
             bEsLineaComisiones = !!actual.bEsComisiones;
+            bEsLineaAjusteHoras = !!actual.bAjusteHoras;
+        } else if (idNominaConcepto) {
+
+            // Con ajuste automático vigente, agregar a mano otra línea de
+            // horas pagaría dos veces el mismo tiempo (analisis/019).
+            const [ajuste] = await dbConnection.query(
+                `SELECT R.bAjusteHorasManual, R.sAjusteHorasMotivo
+                 FROM nomina_recibos AS R
+                 WHERE R.idNominaRecibo = :idNominaRecibo
+                 AND EXISTS ( SELECT 1 FROM nomina_conceptos AS C
+                              WHERE C.idNominaConcepto = :idNominaConcepto AND C.bSistema = 1
+                              AND C.name IN ('Horas extra', 'Horas no trabajadas') )
+                 LIMIT 1`,
+                { replacements: { idNominaRecibo, idNominaConcepto }, type: dbConnection.QueryTypes.SELECT, transaction }
+            );
+            if (ajuste && !ajuste.bAjusteHorasManual && !ajuste.sAjusteHorasMotivo) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: "Este recibo ya calcula las horas en automático: edita la línea automática en vez de agregar otra." });
+            }
         }
 
         if (bEsLineaComisiones ? Number(monto) === 0 : Number(monto) <= 0) {
@@ -566,6 +789,15 @@ const insertUpdateReciboDetalle = async(req, res = response) => {
                  WHERE idNominaReciboDetalle = :id`,
                 { replacements: { conceptoDesc, tipo, monto, updateDate: oGetDateNow, id }, type: dbConnection.QueryTypes.UPDATE, transaction }
             );
+
+            // Editar la línea automática la deja "ajustada a mano": ya no
+            // se recalcula sola hasta que se restablezca.
+            if (bEsLineaAjusteHoras) {
+                await dbConnection.query(
+                    `UPDATE nomina_recibos SET bAjusteHorasManual = 1 WHERE idNominaRecibo = :idNominaRecibo`,
+                    { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
+                );
+            }
         } else {
             await dbConnection.query(
                 `INSERT INTO nomina_recibo_detalle (idNominaRecibo, idNominaConcepto, conceptoDesc, tipo, monto, bEsComisiones, createDate, idCreateUser)
@@ -574,7 +806,8 @@ const insertUpdateReciboDetalle = async(req, res = response) => {
             );
         }
 
-        await _fn_recalcularRecibo(idNominaRecibo, transaction);
+        // Un cambio al sueldo base mueve el valor de la hora (analisis/019).
+        await _fn_aplicarAjusteHoras(idNominaRecibo, idUserLogON, transaction);
         await _fn_recalcularNomina(recibo.idNomina, transaction);
 
         await transaction.commit();
@@ -596,14 +829,14 @@ const insertUpdateReciboDetalle = async(req, res = response) => {
 
 const deleteReciboDetalle = async(req, res = response) => {
 
-    const { id } = req.body;
+    const { id, idUserLogON } = req.body;
 
     const transaction = await dbConnection.transaction();
 
     try{
 
         const [detalle] = await dbConnection.query(
-            `SELECT idNominaRecibo FROM nomina_recibo_detalle WHERE idNominaReciboDetalle = :id LIMIT 1`,
+            `SELECT idNominaRecibo, bAjusteHoras FROM nomina_recibo_detalle WHERE idNominaReciboDetalle = :id LIMIT 1`,
             { replacements: { id }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
@@ -628,12 +861,77 @@ const deleteReciboDetalle = async(req, res = response) => {
             { replacements: { id }, type: dbConnection.QueryTypes.DELETE, transaction }
         );
 
-        await _fn_recalcularRecibo(detalle.idNominaRecibo, transaction);
+        // Quitar la línea automática equivale a ajustarla a $0: queda
+        // "ajustada a mano" y no se vuelve a crear sola (analisis/019).
+        if (detalle.bAjusteHoras) {
+            await dbConnection.query(
+                `UPDATE nomina_recibos SET bAjusteHorasManual = 1 WHERE idNominaRecibo = :idNominaRecibo`,
+                { replacements: { idNominaRecibo: detalle.idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
+            );
+        }
+
+        await _fn_aplicarAjusteHoras(detalle.idNominaRecibo, idUserLogON, transaction);
         await _fn_recalcularNomina(recibo.idNomina, transaction);
 
         await transaction.commit();
 
         res.json({ status: 0, message: "Concepto quitado del recibo." });
+
+    }catch(error){
+
+        await transaction.rollback();
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+// "Volver al cálculo" (analisis/019): quita lo ajustado a mano y deja
+// que el sistema vuelva a calcular la línea de horas.
+const restablecerAjusteHoras = async(req, res = response) => {
+
+    const { idNominaRecibo, idUserLogON } = req.body;
+
+    const transaction = await dbConnection.transaction();
+
+    try{
+
+        const [recibo] = await dbConnection.query(
+            `SELECT idNomina FROM nomina_recibos WHERE idNominaRecibo = :idNominaRecibo LIMIT 1`,
+            { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!recibo) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: "El recibo no existe." });
+        }
+
+        const sError = await _fn_validarBorrador(idNominaRecibo, transaction);
+        if (sError) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: sError });
+        }
+
+        await dbConnection.query(
+            `UPDATE nomina_recibos SET bAjusteHorasManual = 0 WHERE idNominaRecibo = :idNominaRecibo`,
+            { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        await dbConnection.query(
+            `DELETE FROM nomina_recibo_detalle WHERE idNominaRecibo = :idNominaRecibo AND bAjusteHoras = 1`,
+            { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.DELETE, transaction }
+        );
+
+        await _fn_aplicarAjusteHoras(idNominaRecibo, idUserLogON, transaction);
+        await _fn_recalcularNomina(recibo.idNomina, transaction);
+
+        await transaction.commit();
+
+        res.json({ status: 0, message: "El ajuste por horas volvió al cálculo automático." });
 
     }catch(error){
 
@@ -804,31 +1102,26 @@ const _fn_pagarUnRecibo = async(idNominaRecibo, idUserLogON, transaction) => {
         return { ok: false, message: `El recibo de ${ recibo.nombreEmpleado } ya no está en borrador.` };
     }
 
-    // 1) Congelar las horas CON EL VALOR DE ESTE MOMENTO (analisis/013):
-    //    mientras el recibo estuvo en BORRADOR se leian vivas; aqui
-    //    quedan fijas. Va en la MISMA transaccion que el ligado de
-    //    jornadas de abajo — eso es lo que garantiza que el recibo y las
-    //    jornadas no puedan terminar diciendo cosas distintas.
-    const sIni = recibo.fechaInicio ? moment(recibo.fechaInicio).format('YYYY-MM-DD') : null;
-    const sFin = recibo.fechaFin ? moment(recibo.fechaFin).format('YYYY-MM-DD') : null;
+    // 1) Ajuste por horas con el valor FINAL (analisis/019): escribe
+    //    horas, valor de la hora y línea de ajuste con lo de este
+    //    momento. Al pasar a PAGADA ya nada de eso se vuelve a tocar.
+    //    Va en la MISMA transacción que el ligado de jornadas de abajo —
+    //    eso garantiza que recibo y jornadas digan lo mismo.
+    const calc = await _fn_aplicarAjusteHoras(idNominaRecibo, idUserLogON, transaction);
 
-    const horas = (sIni && sFin)
-        ? (await fn_getResumenPeriodo(recibo.idEmpleado, sIni, sFin, transaction)).totales
-        : await fn_getResumenPendiente(recibo.idEmpleado, transaction);
+    if (calc.iIncompletas > 0) {
+        return {
+            ok: false,
+            bIncompletos: true,
+            message: `El recibo de ${ recibo.nombreEmpleado } tiene ${ calc.iIncompletas } día(s) incompleto(s), corrige los marcajes antes de pagar.`
+        };
+    }
 
     await dbConnection.query(
         `UPDATE nomina_recibos
-         SET horasTrabajadas = :ht, horasEsperadas = :he, iRetardos = :ir, iFaltas = :ifa,
-             estatus = 'PAGADA', pagadaDate = :f, idPagoUser = :u, updateDate = :f
+         SET estatus = 'PAGADA', pagadaDate = :f, idPagoUser = :u, updateDate = :f
          WHERE idNominaRecibo = :idNominaRecibo`,
-        {
-            replacements: {
-                ht: horas.horasTrabajadas, he: horas.horasEsperadas,
-                ir: horas.iRetardos, ifa: horas.iFaltas,
-                f: oGetDateNow, u: idUserLogON, idNominaRecibo
-            },
-            type: dbConnection.QueryTypes.UPDATE, transaction
-        }
+        { replacements: { f: oGetDateNow, u: idUserLogON, idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
     );
 
     // 2) Ligar SOLO lo de este empleado. Mismo criterio de fechas que
@@ -851,8 +1144,11 @@ const _fn_pagarUnRecibo = async(idNominaRecibo, idUserLogON, transaction) => {
          SET J.estatus = 'INCLUIDA_EN_NOMINA', J.idNomina = R.idNomina
          WHERE J.estatus = 'PENDIENTE'
          AND ( N.fechaInicio IS NULL OR J.fecha >= N.fechaInicio )
-         AND ( N.fechaFin IS NULL OR J.fecha <= N.fechaFin )`,
-        { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
+         AND ( N.fechaFin IS NULL OR J.fecha <= N.fechaFin )
+         AND ( :sFinEfectiva IS NULL OR J.fecha <= :sFinEfectiva )`,
+        // Mismo corte de días cerrados que las horas congeladas: lo de
+        // hoy en adelante queda PENDIENTE para la siguiente nómina.
+        { replacements: { idNominaRecibo, sFinEfectiva: calc.sFechaFinEfectiva }, type: dbConnection.QueryTypes.UPDATE, transaction }
     );
 
     return { ok: true, idNomina: recibo.idNomina };
@@ -920,6 +1216,8 @@ const pagarRecibo = async(req, res = response) => {
             return res.json({ status: 1, message: resultado.message });
         }
 
+        // El ajuste por horas pudo moverse al pagar: totales de la corrida al día.
+        await _fn_recalcularNomina(resultado.idNomina, transaction);
         await _fn_recalcularEstatusNomina(resultado.idNomina, transaction);
 
         await transaction.commit();
@@ -1018,19 +1316,37 @@ const pagarNomina = async(req, res = response) => {
             return res.json({ status: 1, message: "Esta nómina ya no tiene recibos pendientes de pago." });
         }
 
+        // Un recibo con días incompletos se omite (analisis/019); los
+        // demás se pagan. Cualquier otro error sí aborta todo el lote.
+        let iPagados = 0;
+        const omitidos = [];
+
         for (const p of pendientes) {
             const resultado = await _fn_pagarUnRecibo(p.idNominaRecibo, idUserLogON, transaction);
             if (!resultado.ok) {
+                if (resultado.bIncompletos) {
+                    omitidos.push(resultado.message);
+                    continue;
+                }
                 await transaction.rollback();
                 return res.json({ status: 1, message: resultado.message });
             }
+            iPagados++;
         }
 
+        if (iPagados === 0) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: `No se pagó ningún recibo. ${ omitidos.join(' ') }`, data: { omitidos } });
+        }
+
+        await _fn_recalcularNomina(id, transaction);
         await _fn_recalcularEstatusNomina(id, transaction);
 
         await transaction.commit();
 
-        res.json({ status: 0, message: `Nómina pagada con éxito (${ pendientes.length } recibo(s)).` });
+        const sOmitidos = omitidos.length > 0 ? ` Omitidos por días incompletos: ${ omitidos.join(' ') }` : '';
+
+        res.json({ status: 0, message: `${ iPagados } recibo(s) pagado(s).${ sOmitidos }`, data: { omitidos } });
 
     }catch(error){
 
@@ -1230,6 +1546,7 @@ module.exports = {
     , deleteNomina
     , insertUpdateReciboDetalle
     , deleteReciboDetalle
+    , restablecerAjusteHoras
     , excluirRecibo
     , pagarRecibo
     , cancelarRecibo

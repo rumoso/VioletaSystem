@@ -17,6 +17,7 @@ import { PageTitleService } from 'src/app/protected/services/page-title.service'
 import { environment } from 'src/environments/environment';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 
 
@@ -369,6 +370,8 @@ export class InventaryComponent implements OnInit, OnDestroy {
     this.oCbxFamilies.fn_buscarDespues( this.parametersForm.value.familyDesc );
   }
 
+  readonly fn_txtFamilia = fn_textoCombo( 'name' );
+
   cbxFamilies_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     if(!event.option.value){
@@ -419,6 +422,8 @@ export class InventaryComponent implements OnInit, OnDestroy {
   cbxGroups_Search_Escribiendo() {
     this.oCbxGroups.fn_buscarDespues( this.parametersForm.value.groupDesc );
   }
+
+  readonly fn_txtGrupo = fn_textoCombo( 'name' );
 
   cbxGroups_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
@@ -471,6 +476,8 @@ export class InventaryComponent implements OnInit, OnDestroy {
     this.oCbxQuality.fn_buscarDespues( this.parametersForm.value.qualityDesc );
   }
 
+  readonly fn_txtCalidad = fn_textoCombo( 'name' );
+
   cbxQuality_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     if(!event.option.value){
@@ -522,6 +529,8 @@ export class InventaryComponent implements OnInit, OnDestroy {
     this.oCbxOrigin.fn_buscarDespues( this.parametersForm.value.originDesc );
   }
 
+  readonly fn_txtOrigen = fn_textoCombo( 'name' );
+
   cbxOrigin_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     if(!event.option.value){
@@ -572,6 +581,8 @@ export class InventaryComponent implements OnInit, OnDestroy {
   cbxSucursales_Search_Escribiendo() {
     this.oCbxSucursales.fn_buscarDespues( this.parametersForm.value.sucursalDesc );
   }
+
+  readonly fn_txtSucursal = fn_textoCombo( 'name' );
 
   cbxSucursales_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

@@ -43,6 +43,7 @@
                 [matAutocomplete]="autoEmpleados">
             <mat-autocomplete autoActiveFirstOption
                                 #autoEmpleados="matAutocomplete"
+                                [displayWith]="fn_txtEmpleado"
                                 (optionSelected)="fn_agregarEmpleado($event.option.value)"
                 appCbxPaginado (cargarMas)="oCbxEmpleados.fn_cargarMas()" (paginaVisible)="oCbxEmpleados.iPaginaVisible = $event">
                 <mat-option *ngIf="bBuscandoEmpleados" disabled>Buscando...</mat-option>

@@ -4,7 +4,7 @@ const moment = require('moment');
 
 const { dbConnection } = require('../database/config');
 const { fn_ejecutarCombo, fn_responderCombo } = require('../helpers/busquedaCombo');
-const { TIPO_ROL } = require('../helpers/constantes');
+const { TIPO_ROL, ID_CONCEPTO_SUELDO_BASE } = require('../helpers/constantes');
 const { fn_reglasIncumplidas } = require('../helpers/pwdSegura');
 const { fn_recalcularUtilidadTalleresAbiertosByTecnico } = require('../helpers/tallerUtilidad');
 const { fn_recalcularUtilidadVentasAbiertasByVendedor } = require('../helpers/ventaUtilidad');
@@ -16,69 +16,128 @@ const _fn_respuestaPwdInsegura = (pwd) => {
         : null;
 };
 
-// % de comisión / destajo: 0-100 redondeado a 2 decimales.
+// % de comisión / destajo: 0-100 redondeado a 2 decimales. Vacío se
+// guarda NULL = "sin configurar" (analisis/050); el 0 sí es un valor.
 const _fn_porcentaje = (v) => {
+    if (v === null || v === undefined || String(v).trim() === '') return null;
     const n = Math.round( ( Number(v) || 0 ) * 100 ) / 100;
     return Math.min( Math.max( n, 0 ), 100 );
 };
 
-const getUsersListWithPage = async(req, res = response) => {
+// Pendientes de configurar (analisis/050). Cada regla depende del tipo de
+// puesto ACTIVO de la persona; NULL = nunca se capturó (el 0 sí cuenta
+// como configurado):
+//   - Empleado sin registro en `empleados`     -> "Datos laborales" y "Sueldo base"
+//   - Empleado sin concepto base "Sueldo base" -> "Sueldo base"
+//   - Técnico con destajo NULL                 -> "% de destajo"
+//   - Vendedor con comisión NULL               -> "% de comisión"
+const _sTieneTipo = (sTipo) => `EXISTS ( SELECT 1 FROM rolesconfig AS RC INNER JOIN roles AS R ON R.idRol = RC.idRol
+                                WHERE RC.idUser = U.idUser AND R.active = 1 AND R.idTipoRol = ${ sTipo } )`;
 
-    const idUserLogON = req.header('idUserLogON')
+const getUsersListWithPage = async(req, res = response) => {
 
     const {
         search = '', limiter = 10, start = 0, filterFaceID = ''
-        , idRol = 0, idTipoRol = 0, filterAcceso = '', filterActive = ''
+        , idRol = 0, idTipoRol = 0, filterAcceso = '', filterActive = '', filterPendiente = ''
     } = req.body;
 
-    // Listas blancas: el SP solo entiende estos valores.
+    // Listas blancas: solo estos valores.
     const sFilterFaceID = ['CON', 'SIN'].includes(filterFaceID) ? filterFaceID : '';
     const sFilterAcceso = ['CON', 'SIN'].includes(filterAcceso) ? filterAcceso : '';
     const sFilterActive = ['ACTIVOS', 'INACTIVOS'].includes(filterActive) ? filterActive : '';
+    const sFilterPendiente = ['PENDIENTES', 'COMPLETOS'].includes(filterPendiente) ? filterPendiente : '';
+
+    // Antes era el SP getUsersListWithPage; ahora query directa para poder
+    // calcular y filtrar los pendientes de configurar (analisis/050).
+    const sBase = `
+        SELECT
+            U.idUser
+            , U.createDate
+            , U.name
+            , U.userName
+            , U.active
+            , U.bAcceso
+            , U.nombre
+            , IF(FR.idFaceReference IS NULL, 0, 1) AS bTieneFaceID
+            , E.idEmpleado
+            , IFNULL( E.idSucursal, 0 ) AS idSucursalBase
+            , IFNULL( S.name, '' ) AS sucursalBaseDesc
+            , E.fechaBaja
+            , IFNULL(
+                ( SELECT GROUP_CONCAT( R.name ORDER BY R.bSistema DESC, R.name SEPARATOR '|' )
+                  FROM rolesconfig AS RC
+                  INNER JOIN roles AS R ON RC.idRol = R.idRol
+                  WHERE RC.idUser = U.idUser AND R.active = 1 ), '') AS puestosDesc
+            , IF( ${ _sTieneTipo(':idTipoEmpleado') } AND E.idEmpleado IS NULL, 1, 0 ) AS bFaltaLaboral
+            , IF( ${ _sTieneTipo(':idTipoEmpleado') } AND E.idEmpleado IS NOT NULL
+                  AND NOT EXISTS ( SELECT 1 FROM empleado_conceptos_base AS ECB
+                                   WHERE ECB.idEmpleado = E.idEmpleado AND ECB.idNominaConcepto = :idSueldoBase ), 1, 0 ) AS bFaltaSueldo
+            , IF( ${ _sTieneTipo(':idTipoTecnico') } AND U.destajo IS NULL, 1, 0 ) AS bFaltaDestajo
+            , IF( ${ _sTieneTipo(':idTipoVendedor') } AND U.comision IS NULL, 1, 0 ) AS bFaltaComision
+        FROM users AS U
+        LEFT JOIN face_reference AS FR ON FR.tipoPersona = 'USUARIO' AND FR.idPersona = U.idUser
+        LEFT JOIN empleados AS E ON E.idUser = U.idUser
+        LEFT JOIN sucursales AS S ON S.idSucursal = E.idSucursal
+        WHERE
+        ( :search = '' OR U.name LIKE CONCAT('%', :search ,'%') OR U.userName LIKE CONCAT('%', :search ,'%') )
+        AND ( :filterFaceID = ''
+              OR ( :filterFaceID = 'CON' AND FR.idFaceReference IS NOT NULL )
+              OR ( :filterFaceID = 'SIN' AND FR.idFaceReference IS NULL ) )
+        AND ( :idRol = 0 OR EXISTS ( SELECT 1 FROM rolesconfig AS RC WHERE RC.idUser = U.idUser AND RC.idRol = :idRol ) )
+        AND ( :idTipoRol = 0 OR ${ _sTieneTipo(':idTipoRol') } )
+        AND ( :filterAcceso = ''
+              OR ( :filterAcceso = 'CON' AND U.bAcceso = 1 )
+              OR ( :filterAcceso = 'SIN' AND U.bAcceso = 0 ) )
+        AND ( :filterActive = ''
+              OR ( :filterActive = 'ACTIVOS' AND U.active = 1 )
+              OR ( :filterActive = 'INACTIVOS' AND IFNULL(U.active, 0) = 0 ) )`;
+
+    const sWherePendiente = `
+        WHERE ( :filterPendiente = ''
+                OR ( :filterPendiente = 'PENDIENTES' AND ( X.bFaltaLaboral + X.bFaltaSueldo + X.bFaltaDestajo + X.bFaltaComision ) > 0 )
+                OR ( :filterPendiente = 'COMPLETOS' AND ( X.bFaltaLaboral + X.bFaltaSueldo + X.bFaltaDestajo + X.bFaltaComision ) = 0 ) )`;
+
+    const oReplacements = {
+        search, start: Number(start) || 0, limiter: Number(limiter) || 10, filterFaceID: sFilterFaceID
+        , idRol: Number(idRol) || 0, idTipoRol: Number(idTipoRol) || 0
+        , filterAcceso: sFilterAcceso, filterActive: sFilterActive, filterPendiente: sFilterPendiente
+        , idTipoEmpleado: TIPO_ROL.EMPLEADO, idTipoTecnico: TIPO_ROL.TECNICO, idTipoVendedor: TIPO_ROL.VENDEDOR
+        , idSueldoBase: ID_CONCEPTO_SUELDO_BASE
+    };
 
     try{
 
-        var OSQL = await dbConnection.query(
-            `call getUsersListWithPage(:search, :start, :limiter, :filterFaceID, :idRol, :idTipoRol, :filterAcceso, :filterActive)`,
-            {
-                replacements: {
-                    search, start: Number(start) || 0, limiter: Number(limiter) || 10, filterFaceID: sFilterFaceID
-                    , idRol: Number(idRol) || 0, idTipoRol: Number(idTipoRol) || 0
-                    , filterAcceso: sFilterAcceso, filterActive: sFilterActive
-                },
-                type: dbConnection.QueryTypes.RAW
+        const [oConteo] = await dbConnection.query(
+            `SELECT COUNT(*) AS iRows FROM ( ${ sBase } ) AS X ${ sWherePendiente }`,
+            { replacements: oReplacements, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        const aRows = await dbConnection.query(
+            `SELECT X.*
+                , IF( IFNULL(X.nombre, '') = '', 1, 0 ) AS bNombrePendiente
+                , CONCAT_WS( '|'
+                    , IF( X.bFaltaLaboral = 1, 'Datos laborales', NULL )
+                    , IF( X.bFaltaLaboral = 1 OR X.bFaltaSueldo = 1, 'Sueldo base', NULL )
+                    , IF( X.bFaltaDestajo = 1, '% de destajo', NULL )
+                    , IF( X.bFaltaComision = 1, '% de comisión', NULL ) ) AS pendientesDesc
+             FROM ( ${ sBase } ) AS X
+             ${ sWherePendiente }
+             ORDER BY X.idUser DESC
+             LIMIT :start, :limiter`,
+            { replacements: oReplacements, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        res.json({
+            status: 0,
+            message: "Ejecutado correctamente.",
+            data:{
+                count: Number( oConteo?.iRows ) || 0,
+                rows: aRows.length > 0 ? aRows : null
             }
-        )
+        });
 
-        if(OSQL.length == 0){
-
-            res.json({
-                status:0,
-                message:"Ejecutado correctamente.",
-                data:{
-                count: 0,
-                rows: null
-                }
-            });
-
-        }
-        else{
-
-            const iRows = ( OSQL.length > 0 ? OSQL[0].iRows: 0 );
-            
-            res.json({
-                status: 0,
-                message: "Ejecutado correctamente.",
-                data:{
-                    count: iRows,
-                    rows: OSQL
-                }
-            });
-            
-        }
-        
     }catch(error){
-      
+
         res.json({
             status: 2,
             message: "Sucedió un error inesperado",
@@ -138,8 +197,8 @@ const insertUser = async(req, res) => {
         userName,
         pwd = '',
         authorizationCode = '',
-        comision = 0,
-        destajo = 0,
+        comision = null,
+        destajo = null,
         active,
         bAcceso = 1,
 
@@ -202,8 +261,8 @@ const updateUser = async(req, res) => {
         userName,
         pwd = '',
         authorizationCode = '',
-        comision = 0,
-        destajo = 0,
+        comision = null,
+        destajo = null,
         active,
         bAcceso = 1
     } = req.body;

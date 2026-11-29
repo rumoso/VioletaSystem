@@ -48,6 +48,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxProduct="matAutocomplete"
+          [displayWith]="fn_txtProducto"
           (optionSelected)="cbxProducts_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxProducts.fn_cargarMas()" (paginaVisible)="oCbxProducts.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxProducts" [value]="item">

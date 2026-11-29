@@ -14,6 +14,7 @@ import { environment } from 'src/environments/environment';
 
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 @Component({
   selector: 'app-repcomprasproveedor',
@@ -270,6 +271,8 @@ export class RepcomprasproveedorComponent implements OnInit, OnDestroy {
   cbxSupplier_Search_Escribiendo() {
     this.oCbxSuppliers.fn_buscarDespues( this.parametersForm.supplierDesc );
   }
+
+  readonly fn_txtProveedor = fn_textoCombo( 'name' );
 
   cbxSupplier_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

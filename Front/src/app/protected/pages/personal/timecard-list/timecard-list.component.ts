@@ -22,6 +22,7 @@ import {
 } from './semana.util';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 // Reporte de asistencia agrupado por semana (analisis/012): reemplaza
 // el flujo anterior de "primero elige un empleado" — abre en la semana
@@ -132,6 +133,8 @@ export class TimecardListComponent implements OnInit, OnDestroy {
     this._sBusquedaEmpleado = search;
     this.oCbxEmpleados.fn_buscar( search );
   }
+
+  readonly fn_txtEmpleado = fn_textoCombo('nombre');
 
   fn_elegirEmpleado( empleado: any ) {
     this.empleadoFiltro = empleado;

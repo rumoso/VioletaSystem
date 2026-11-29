@@ -159,3 +159,58 @@
         gap: 18px 0;
     }
 }
+
+/* Ajuste por horas (analisis/019) */
+.rc-ajuste {
+    border: 1px solid #e1bee7;
+    background: #faf5fc;
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin: -4px 0 12px;
+    font-size: 12px;
+}
+
+.rc-ajuste-calculo {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    color: #4a148c;
+}
+
+.rc-ajuste-calculo mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+}
+
+.rc-ajuste-detalle {
+    color: #757575;
+    font-size: 11px;
+    margin: 2px 0 0 22px;
+}
+
+.rc-ajuste-manual {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.rc-chip {
+    display: inline-block;
+    font-size: 10px;
+    line-height: 16px;
+    padding: 0 6px;
+    border-radius: 8px;
+    background: #ede7f6;
+    color: #5e35b1;
+    margin-left: 4px;
+    vertical-align: middle;
+}
+
+.rc-chip--manual {
+    background: #fff3e0;
+    color: #e65100;
+}

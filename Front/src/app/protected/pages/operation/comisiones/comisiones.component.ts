@@ -15,6 +15,7 @@ import { ActionAuthorizationComponent } from '../../security/users/mdl/action-au
 import { GenComisionComponent } from '../gen-comision/gen-comision.component';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 @Component({
   selector: 'app-comisiones',
@@ -394,6 +395,8 @@ export class ComisionesComponent implements OnInit, OnDestroy {
   cbxSellers_Search() {
     this.oCbxSellers.fn_buscar( this.parametersForm.sellerDesc );
   }
+
+  readonly fn_txtVendedor = fn_textoCombo( 'name' );
 
   cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

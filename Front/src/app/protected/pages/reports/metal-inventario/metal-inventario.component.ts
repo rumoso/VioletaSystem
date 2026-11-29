@@ -13,6 +13,7 @@ import { ActionAuthorizationComponent } from '../../security/users/mdl/action-au
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { of } from 'rxjs';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 @Component({
   selector: 'app-metal-inventario',
@@ -577,6 +578,8 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
     this.oCbxTecnicos.fn_buscarDespues( this.transferForm.tecnicoDesc );
   }
 
+  readonly fn_txtTecnico = fn_textoCombo( 'nombre' );
+
   cbxTecnicos_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     if(!event.option.value){
@@ -671,6 +674,8 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
     this.oCbxTecnicosKardex.fn_buscarDespues( this.parametersForm.tecnicoDesc );
   }
 
+  readonly fn_txtTecnicoKardex = fn_textoCombo( 'nombre' );
+
   cbxTecnicosKardex_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 
     if(!event.option.value){
@@ -703,6 +708,8 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
     }
     this.cbxProducto_Filtrar();
   }
+
+  readonly fn_txtProducto = fn_textoCombo( 'name' );
 
   cbxProducto_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

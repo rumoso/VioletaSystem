@@ -253,11 +253,8 @@
     border-bottom: 1px solid #f0f0f0;
 }
 
+/* Día: píldora marcable global .vio-opcion (analisis/050) */
 .hs-dia-checkbox {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
     min-width: 110px;
 }
 

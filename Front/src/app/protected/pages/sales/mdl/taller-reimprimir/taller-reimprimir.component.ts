@@ -33,6 +33,9 @@ export class TallerReimprimirComponent {
   bCliente: boolean = true;
   bTaller: boolean = true;
 
+  // Trabajo interno (analisis/052): no hay cliente a quien darle ticket.
+  bSinCliente: boolean = false;
+
   // Un renglón por técnico DISTINTO del folio: si un técnico tiene varios
   // renglones de mano de obra sigue siendo UN ticket.
   aTecnicos: any[] = [];
@@ -53,6 +56,11 @@ export class TallerReimprimirComponent {
     this.idPrinter = Number(this.ODataP?.selectPrinter?.idPrinter) || 0;
 
     this.aTecnicos = this.fn_tecnicosDelFolio(this.ODataP?.manoObraList || []);
+
+    this.bSinCliente = !!this.ODataP?.bSinCliente;
+    if (this.bSinCliente) {
+      this.bCliente = false;
+    }
 
   }
 
@@ -86,7 +94,7 @@ export class TallerReimprimirComponent {
   }
 
   fn_seleccionarTodos() {
-    this.bCliente = true;
+    this.bCliente = !this.bSinCliente;
     this.bTaller = true;
     this.aTecnicos.forEach(t => t.bSeleccionado = true);
   }

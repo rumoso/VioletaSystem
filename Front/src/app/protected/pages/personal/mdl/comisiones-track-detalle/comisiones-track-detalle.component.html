@@ -15,6 +15,7 @@
                 <select class="pcl-slim-input" [formControl]="tipoControl" (change)="fn_buscar()">
                     <option value="">Todos</option>
                     <option value="DESTAJO">Destajo</option>
+                    <option value="DESTAJO_INTERNO">Destajo taller interno</option>
                     <option value="VENTA">Venta</option>
                     <option value="MANUAL">Manual</option>
                 </select>
@@ -89,7 +90,7 @@
                         </td>
 
                         <td class="textAlingCenter">
-                            <span class="pcl-chip pcl-chip-neutro">{{ item.tipo }}</span>
+                            <span class="pcl-chip pcl-chip-neutro">{{ item.tipo === 'DESTAJO_INTERNO' ? 'DESTAJO TALLER INTERNO' : item.tipo }}</span>
                         </td>
 
                         <td class="textAlingCenter pcl-secundario">{{ item.fechaDesc }}</td>

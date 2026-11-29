@@ -27,6 +27,7 @@
                     <mat-icon *ngIf="parametersForm.sucursalDesc" class="clear-icon manitaSobre" (click)="cbxSucursales_Clear()">close</mat-icon>
                     <mat-autocomplete autoActiveFirstOption
                                         #cbxSucursalAudit="matAutocomplete"
+                                        [displayWith]="fn_txtSucursal"
                                         (optionSelected)="cbxSucursales_SelectedOption( $event )"
                         appCbxPaginado (cargarMas)="oCbxSucursales.fn_cargarMas()" (paginaVisible)="oCbxSucursales.iPaginaVisible = $event">
                         <mat-option *ngFor="let sucursal of cbxSucursales" [value]="sucursal">

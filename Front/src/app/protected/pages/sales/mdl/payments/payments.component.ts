@@ -9,6 +9,7 @@ import { PrintTicketService } from 'src/app/protected/services/print-ticket.serv
 import { SalesService } from 'src/app/protected/services/sales.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
 
 @Component({
   selector: 'app-payments',
@@ -566,6 +567,8 @@ cbxFormasPago_Search() {
 cbxFormasPago_Search_Escribiendo() {
   this.oCbxFormasPago.fn_buscarDespues( this.paymentForm.formaPagoDesc );
 }
+
+readonly fn_txtFormaPago = fn_textoCombo( 'name' );
 
 cbxFormasPago_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

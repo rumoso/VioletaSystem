@@ -42,6 +42,7 @@
                 </div>
                 <mat-autocomplete autoActiveFirstOption
                                     #cbxFormaPago="matAutocomplete"
+                                    [displayWith]="fn_txtFormaPago"
                                     (optionSelected)="cbxFormasPago_SelectedOption( $event )"
                     appCbxPaginado (cargarMas)="oCbxFormasPago.fn_cargarMas()" (paginaVisible)="oCbxFormasPago.iPaginaVisible = $event">
                     <mat-option *ngFor="let item of cbxFormasPago" [value]="item">

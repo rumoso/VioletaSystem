@@ -23,7 +23,7 @@
                 <span>Tickets del folio</span>
             </div>
 
-            <div class="trp-renglon">
+            <div class="trp-renglon" *ngIf="!bSinCliente">
                 <mat-checkbox [(ngModel)]="bCliente">
                     <span class="trp-renglon-nombre">Cliente</span>
                     <span class="trp-renglon-hint">El comprobante que se lleva el cliente</span>

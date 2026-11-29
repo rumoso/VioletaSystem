@@ -55,8 +55,16 @@ const PERMISO_POR_ESTATUS = {
 // Las ÓRDENES RÁPIDAS no pasan por técnico, encargado ni mostrador: nacen
 // como Pedido (con folio de rápida) y de ahí se entregan de un golpe. Por
 // eso el salto Pedido -> Entregado solo vale para ellas.
-const fn_transicionValida = (actual, destino, bRapida = false) => {
+//
+// Un TRABAJO INTERNO (analisis/052) termina en Mostrador ("Terminado"):
+// no se entrega a ningún cliente, así que nunca pasa a Entregado ni a
+// Devolución.
+const fn_transicionValida = (actual, destino, bRapida = false, bTrabajoInterno = false) => {
     const a = Number(actual), d = Number(destino);
+
+    if ( bTrabajoInterno && ( d === ESTATUS.ENTREGADO || d === ESTATUS.DEVOLUCION ) ) {
+        return false;
+    }
 
     if ( bRapida && a === ESTATUS.PEDIDO && d === ESTATUS.ENTREGADO ) {
         return true;

@@ -417,6 +417,47 @@ const fn_tieneHorarioConfigurado = async(idEmpleado, transaction) => {
 };
 
 // --------------------------------------------------------------
+// Horas de una semana COMPLETA según el horario efectivo del empleado
+// (analisis/019): misma regla que fn_getHorarioEsperado — si tiene
+// aunque sea un renglón propio gana completo; si no, el de su
+// sucursal. Lee el horario una sola vez. 0 si no hay horario. Es la
+// base del valor de la hora (sueldo base ÷ estas horas).
+// --------------------------------------------------------------
+const fn_getHorasSemanaHorario = async(idEmpleado, transaction) => {
+
+    let dias = await dbConnection.query(
+        `SELECT horaEntrada, horaSalida FROM empleado_horarios WHERE idEmpleado = :idEmpleado`,
+        { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    if (dias.length === 0) {
+
+        const [empleado] = await dbConnection.query(
+            `SELECT idSucursal FROM empleados WHERE idEmpleado = :idEmpleado LIMIT 1`,
+            { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!empleado || !empleado.idSucursal) {
+            return 0;
+        }
+
+        dias = await dbConnection.query(
+            `SELECT horaEntrada, horaSalida FROM sucursal_horarios WHERE idSucursal = :idSucursal`,
+            { replacements: { idSucursal: empleado.idSucursal }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+    }
+
+    // Cada día se redondea igual que en fn_getResumenPeriodo, para que
+    // una semana completa sin faltas dé exactamente estas horas.
+    let horas = 0;
+    for (const d of dias) {
+        horas += Math.round(_fn_horasEntreHoras(d.horaEntrada, d.horaSalida) * 100) / 100;
+    }
+
+    return Math.round(horas * 100) / 100;
+};
+
+// --------------------------------------------------------------
 // Estado de pago de un rango (semana) para un empleado (analisis/012).
 // "Pagada" es una señal directa sobre timecard_jornadas.idNomina, NUNCA
 // se infiere por traslape de fechas contra nomina (una nómina con
@@ -1251,4 +1292,5 @@ module.exports = {
     // Helpers reutilizados por nominaController.js (analisis/011 T10)
     , fn_getResumenPeriodo
     , fn_getResumenPendiente
+    , fn_getHorasSemanaHorario
 }

@@ -37,6 +37,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxCustomer="matAutocomplete"
+          [displayWith]="fn_txtCliente"
           (optionSelected)="cbxCustomers_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxCustomers.fn_cargarMas()" (paginaVisible)="oCbxCustomers.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxCustomers" [value]="item">{{ item.name }}</mat-option>
@@ -102,6 +103,20 @@
 
     <div class="tll-filters-row tll-filters-row--secondary" *ngIf="bFiltrosAbiertos">
 
+      <div class="tll-field tll-field--status">
+        <label class="tll-label">Tipo de folio</label>
+        <div class="inline-wrap">
+          <mat-icon class="tll-slim-prefix-icon">category</mat-icon>
+          <select class="tll-slim-input tll-slim-input--with-prefix tll-slim-select"
+            [(ngModel)]="parametersForm.iTipoFolio">
+            <option [ngValue]="0">Todos</option>
+            <option [ngValue]="1">Taller</option>
+            <option [ngValue]="2">Rápida</option>
+            <option [ngValue]="3">Trabajo interno</option>
+          </select>
+        </div>
+      </div>
+
       <div class="tll-field tll-field--tecnico">
         <label class="tll-label">Técnico</label>
         <div class="inline-wrap">
@@ -120,6 +135,7 @@
         </div>
         <mat-autocomplete autoActiveFirstOption
           #cbxTecnico="matAutocomplete"
+          [displayWith]="fn_txtTecnico"
           (optionSelected)="cbxTecnicos_SelectedOption( $event )"
           appCbxPaginado (cargarMas)="oCbxTecnicos.fn_cargarMas()" (paginaVisible)="oCbxTecnicos.iPaginaVisible = $event">
           <mat-option *ngFor="let item of cbxTecnicos" [value]="item">{{ item.nombre }}</mat-option>
@@ -178,6 +194,14 @@
         *ngIf="hasPermissionAction('ventas_Crear')">
         <mat-icon>add</mat-icon>
         Nueva rápida
+      </button>
+      <!-- Trabajo interno (analisis/052): para la joyería, sin cobro. -->
+      <button mat-flat-button class="tll-btn-add"
+        (click)="fn_ShowSale( 0, false, true )"
+        [disabled]="_idSucursal == 0"
+        *ngIf="hasPermissionAction('tall_CrearInterno')">
+        <mat-icon>home_repair_service</mat-icon>
+        Taller interno
       </button>
       <!-- El folio de garantía nace de un taller ENTREGADO: el modal
            obliga a escogerlo antes de continuar. -->
@@ -429,9 +453,12 @@
   </span>
   <!-- El estatus 8 (Encargado de taller) lleva color propio
        para distinguirlo de un vistazo de los demás pasos. -->
+  <span *ngIf="item.bTrabajoInterno == 1" class="tll-status-chip tll-status-chip--interno"
+    matTooltip="Trabajo interno: para la joyería, no se cobra">Interno</span>
   <span *ngIf="item.idTallerStatus != 7" class="tll-status-chip"
     [ngClass]="{
       'tll-status-chip--encargado': item.idTallerStatus == 8,
+      'tll-status-chip--terminado': fn_internoTerminado( item ),
       'tll-status-chip--credito': fn_enCredito( item ),
       'tll-status-chip--pagado': item.idTallerStatus == 5 && !fn_enCredito( item )
     }">{{ fn_statusDesc( item ) }}</span>

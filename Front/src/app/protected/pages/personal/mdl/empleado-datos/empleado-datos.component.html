@@ -199,10 +199,13 @@
             </p>
 
             <div class="hs-dia" *ngFor="let dia of horarioDias">
-                <label class="hs-dia-checkbox">
-                    <input type="checkbox" [(ngModel)]="dia.bTrabaja" [disabled]="bSoloLectura">
-                    <span class="hs-dia-nombre">{{ dia.nombre }}</span>
-                </label>
+                <button type="button" class="vio-opcion hs-dia-checkbox"
+                    [class.vio-opcion--on]="dia.bTrabaja"
+                    [disabled]="bSoloLectura"
+                    (click)="dia.bTrabaja = !dia.bTrabaja">
+                    <mat-icon>{{ dia.bTrabaja ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                    {{ dia.nombre }}
+                </button>
                 <div class="hs-dia-horas" *ngIf="dia.bTrabaja">
                     <input class="pcm-slim-input" type="time" [(ngModel)]="dia.horaEntrada" [disabled]="bSoloLectura">
                     <span>a</span>

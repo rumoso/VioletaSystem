@@ -16,6 +16,8 @@ const {
     _SQL_UTILIDAD_MOSTRADOR,
     _SQL_UTILIDAD_TALLER,
     _SQL_VENDIDO_TALLER_VIEJO,
+    _SQL_COSTO_TRABAJOS_INTERNOS,
+    _SQL_DETALLE_TRABAJOS_INTERNOS,
     _SQL_UTILIDAD_MOSTRADOR_POR_VENDEDOR,
     fn_sqlVentaFrom,
     fn_sqlCobradoFrom,
@@ -588,6 +590,33 @@ const _fn_getCobrado = async(desde, hasta) => {
 
 };
 
+// Costo de los trabajos internos terminados en el rango (analisis/052):
+// renglon aparte, no es venta ni utilidad. Con su detalle por folio.
+const _fn_getCostoTrabajosInternos = async(desde, hasta) => {
+
+    const oRepl = { replacements: { desde, hasta }, type: dbConnection.QueryTypes.SELECT };
+
+    const [aResumen, aDetalle] = await Promise.all([
+        dbConnection.query(_SQL_COSTO_TRABAJOS_INTERNOS, oRepl),
+        dbConnection.query(_SQL_DETALLE_TRABAJOS_INTERNOS, oRepl)
+    ]);
+
+    const oResumen = aResumen[0] || {};
+
+    return {
+        conteo: Number(oResumen.conteo) || 0,
+        costo: _fn_r(oResumen.costo),
+        detalle: aDetalle.map((d) => ({
+            idTaller: d.idTaller,
+            idSale: d.idSale,
+            descripcion: d.descripcion,
+            fechaTerminadoDesc: d.fechaTerminadoDesc,
+            costo: _fn_r(d.costo)
+        }))
+    };
+
+};
+
 const getResumenDia = async(req, res = response) => {
 
     const { idUserLogON, fecha = '' } = req.body;
@@ -674,6 +703,7 @@ const getResumenDia = async(req, res = response) => {
 
         if (bVerCostos) {
             oResp.variacionUtilidad = _fn_variacion(venta.utilidad, ventaAntes.utilidad);
+            oResp.trabajosInternos = await _fn_getCostoTrabajosInternos(oFechas.dia, oFechas.dia);
         }
 
         res.json({ status: 0, message: "Ejecutado correctamente.", data: oResp });
@@ -912,6 +942,7 @@ const getResumenMes = async(req, res = response) => {
             // El margen se compara en PUNTOS porcentuales, no en % de %:
             // "el margen subió 14.5 puntos" se entiende, "subió 79%" no.
             oResp.variacionMargenPuntos = _fn_r(venta.margen - ventaAnterior.margen);
+            oResp.trabajosInternos = await _fn_getCostoTrabajosInternos(oFechas.mesIni, oFechas.mesFin);
         }
 
         res.json({ status: 0, message: "Ejecutado correctamente.", data: oResp });

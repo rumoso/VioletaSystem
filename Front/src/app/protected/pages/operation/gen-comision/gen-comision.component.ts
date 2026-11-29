@@ -12,6 +12,7 @@ import { environment } from 'src/environments/environment';
 import { ActionAuthorizationComponent } from '../../security/users/mdl/action-authorization/action-authorization.component';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
+import { fn_textoCombo } from '../../../utils/combo-texto.util';
 
 @Component({
   selector: 'app-gen-comision',
@@ -241,6 +242,8 @@ export class GenComisionComponent {
   cbxSellers_Search() {
     this.oCbxSellers.fn_buscar( this.parametersForm.sellerDesc );
   }
+
+  readonly fn_txtVendedor = fn_textoCombo( 'name' );
 
   cbxSellers_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

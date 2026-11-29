@@ -10,7 +10,8 @@ const { fn_responderCombo } = require('../helpers/busquedaCombo');
 const { Console } = require('console');
 const { fn_registrarDestajoByTaller, fn_reversarComisionByOrigen, fn_reversarDestajoByTaller, fn_registrarComisionVentaSiPagada, fn_registrarComisionTallerSiPagado } = require('./comisionesTrackController');
 const { fn_recalcularUtilidadTaller, fn_recalcularUtilidadTallerByIdSale } = require('../helpers/tallerUtilidad');
-const { TIPO_ROL } = require('../helpers/constantes');
+const { TIPO_ROL, ENCARGADO_TALLER_FOLIO, ENCARGADO_SUCURSAL_FOLIO, fn_encargadoDelFolio } = require('../helpers/constantes');
+const { fn_getConstanteEntero } = require('../helpers/constantesSistema');
 const {
     ESTATUS: EST_TALLER
     , PERMISO_POR_ESTATUS
@@ -493,6 +494,15 @@ const insertPayments = async(req, res) => {
             );
             if (oBorrador) {
                 return res.json({ status: 1, message: 'Primero crea la cotización o el pedido; todavía no se puede abonar.' });
+            }
+
+            // Un trabajo interno (analisis/052) no se cobra.
+            const [oTrabajoInterno] = await dbConnection.query(
+                `SELECT 1 AS ok FROM taller WHERE idSale IN (:aFolios) AND bTrabajoInterno = 1 LIMIT 1`,
+                { replacements: { aFolios }, type: dbConnection.QueryTypes.SELECT }
+            );
+            if (oTrabajoInterno) {
+                return res.json({ status: 1, message: 'Un trabajo interno no se cobra.' });
             }
         }
 
@@ -2854,7 +2864,7 @@ const addRefaccionTaller = async(req, res) => {
     const descripcion = String(refaccion.productDesc || '').substring(0, 500);
     const cantidad = Math.round((parseFloat(refaccion.cantidad) || 0) * 100) / 100;
     const costo = parseFloat(refaccion.costo) || 0;
-    const precio = parseFloat(refaccion.precio) || 0;
+    let precio = parseFloat(refaccion.precio) || 0;
 
     if (cantidad <= 0) {
         return res.json({ status: 1, message: 'La cantidad debe ser mayor a 0.' });
@@ -2865,13 +2875,18 @@ const addRefaccionTaller = async(req, res) => {
     try {
 
         const [oTaller] = await dbConnection.query(
-            `SELECT idTaller, idSale, idTallerStatus FROM taller WHERE idTaller = :idTaller FOR UPDATE`,
+            `SELECT idTaller, idSale, idTallerStatus, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno FROM taller WHERE idTaller = :idTaller FOR UPDATE`,
             { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
         if (!oTaller) {
             await transaction.rollback();
             return res.json({ status: 1, message: 'No se encontró el taller.' });
+        }
+
+        // Trabajo interno (analisis/052): todo es costo, el precio es el costo.
+        if (Number(oTaller.bTrabajoInterno) === 1) {
+            precio = costo;
         }
 
         // El renglón que se modifica: el que mandan, o el del mismo
@@ -3077,6 +3092,11 @@ const addServicioExternoTaller = async(req, res) => {
 
             if (await fn_esDeVueltaAnterior('taller_servicios_externos', idServicioExternoDetalle)) {
                 return res.json({ status: 1, message: MSG_VUELTA_ANTERIOR });
+            }
+
+            // Trabajo interno (analisis/052): el precio es el costo.
+            if (await _fn_esTrabajoInterno(idTaller)) {
+                precio = costo;
             }
 
             var OSQL_InsertServicioExterno = await dbConnection.query(`call insertUpdateTallerServiciosExternos(
@@ -3347,7 +3367,7 @@ const updateTallerStatus = async(req, res) => {
         let newIdSale = null;
 
         const [tallerInfo] = await dbConnection.query(
-            `SELECT idSale, idSucursal, idTallerStatus, idTallerOrigen, IFNULL(bRapida, 0) AS bRapida FROM taller WHERE idTaller = :idTaller LIMIT 1`,
+            `SELECT idSale, idSucursal, idTallerStatus, idTallerOrigen, IFNULL(bRapida, 0) AS bRapida, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno FROM taller WHERE idTaller = :idTaller LIMIT 1`,
             { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
@@ -3381,7 +3401,15 @@ const updateTallerStatus = async(req, res) => {
             });
         }
 
-        if (!fn_transicionValida(tallerInfo.idTallerStatus, idTallerStatus, bEsRapida)) {
+        // Un trabajo interno termina en mostrador (analisis/052).
+        const bEsTrabajoInterno = Number( tallerInfo.bTrabajoInterno ) === 1;
+
+        if (bEsTrabajoInterno && ( idTallerStatus === EST_TALLER.ENTREGADO || idTallerStatus === EST_TALLER.DEVOLUCION )) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Un trabajo interno termina en mostrador: no se entrega.' });
+        }
+
+        if (!fn_transicionValida(tallerInfo.idTallerStatus, idTallerStatus, bEsRapida, bEsTrabajoInterno)) {
             await transaction.rollback();
             return res.json({
                 status: 1,
@@ -3623,6 +3651,7 @@ const getTallerByID = async(req, res = response) => {
                 , IFNULL( T.manoObraPrecio, 0) AS manoObraPrecio
                 , IFNULL( T.bRapida, 0) AS bRapida
                 , IFNULL( T.bInterno, 0) AS bInterno
+                , IFNULL( T.bTrabajoInterno, 0) AS bTrabajoInterno
                 -- Garantias (analisis/016): el folio NO lleva dentro el
                 -- taller de origen, asi que esta columna es la UNICA
                 -- fuente de la relacion. bEsGarantia se deriva de ella
@@ -3976,6 +4005,8 @@ const getTallerPaginado = async(req, res = response) => {
         , idSale = ''
         , idTallerStatus = 0
         , idTecnico = 0
+        // Tipo de folio (analisis/052): 0 todos, 1 taller, 2 rapida, 3 trabajo interno.
+        , iTipoFolio = 0
 
         , bCancel = false
         , bPending = false
@@ -4048,10 +4079,14 @@ const getTallerPaginado = async(req, res = response) => {
               ${ dateStart === '' ? '' : `-- Mismo rango (los dos días completos), sin función sobre la columna.
               AND T.createDate >= CAST(:dateStart AS DATE) AND T.createDate < DATE_ADD( CAST(:dateEnd AS DATE), INTERVAL 1 DAY )` }
               AND ( :idCustomer = 0  OR T.idCustomer = :idCustomer )
-              ${ bPending ? `AND ( ROUND( IFNULL(T.precioTotal, 0), 2) - IFNULL(${sqlAbonado}, 0) ) > 0` : '' }
+              ${ bPending ? `AND T.bTrabajoInterno = 0 AND ( ROUND( IFNULL(T.precioTotal, 0), 2) - IFNULL(${sqlAbonado}, 0) ) > 0` : '' }
               ${ bPagada  ? `AND ( ROUND( IFNULL(T.precioTotal, 0), 2) - IFNULL(${sqlAbonado}, 0) ) = 0` : '' }
               AND ( :idTallerStatus  = 0  OR T.idTallerStatus = :idTallerStatus )
               AND ( :bVencidos       = 0  OR ( ${sqlDiasVencido} ) > 0 )
+              AND ( :iTipoFolio = 0
+                    OR ( :iTipoFolio = 1 AND IFNULL(T.bRapida, 0) = 0 AND T.bTrabajoInterno = 0 )
+                    OR ( :iTipoFolio = 2 AND IFNULL(T.bRapida, 0) = 1 )
+                    OR ( :iTipoFolio = 3 AND T.bTrabajoInterno = 1 ) )
               AND ( :idTecnico       = 0  OR EXISTS (
                     SELECT 1 FROM taller_mano_obra TMO
                     WHERE TMO.idTaller = T.idTaller AND TMO.idUserTecnico = :idTecnico
@@ -4068,6 +4103,7 @@ const getTallerPaginado = async(req, res = response) => {
             idCustomer: idCustomer || 0,
             idTallerStatus: idTallerStatus || 0,
             idTecnico: idTecnico || 0,
+            iTipoFolio: [0, 1, 2, 3].includes(Number(iTipoFolio)) ? Number(iTipoFolio) : 0,
             bVencidos,
             hoy:     moment().format('YYYY-MM-DD'),
             start:   Math.max( 0, parseInt( start, 10 ) || 0 ),
@@ -4113,6 +4149,8 @@ const getTallerPaginado = async(req, res = response) => {
                 , T.idTallerStatus
                 , TSC.nombre                                 AS statusName
                 , 5                                          AS idSaleType
+                , IFNULL(T.bRapida, 0)                       AS bRapida
+                , IFNULL(T.bTrabajoInterno, 0)               AS bTrabajoInterno
                 , IFNULL(DATE_FORMAT(T.cancelDate, '%d-%m-%Y %h:%i %p'), '') AS cancelDateDesc
                 , IFNULL(T.motivoCancelacion, '')            AS motivoCancelacion
                 , IFNULL(UC.name, '')                        AS cancelUserDesc
@@ -4124,7 +4162,9 @@ const getTallerPaginado = async(req, res = response) => {
                   END                                        AS bVenceHoy
                 , ROUND(IFNULL(T.precioTotal, 0), 2)         AS total
                 , ROUND(IFNULL(${sqlAbonado}, 0), 2)        AS abonado
-                , ROUND(IFNULL(T.precioTotal, 0) - IFNULL(${sqlAbonado}, 0), 2) AS pendingAmount
+                -- Un trabajo interno no se cobra: nunca tiene saldo (analisis/052).
+                , CASE WHEN T.bTrabajoInterno = 1 THEN 0
+                       ELSE ROUND(IFNULL(T.precioTotal, 0) - IFNULL(${sqlAbonado}, 0), 2) END AS pendingAmount
                 , IFNULL((
                     SELECT ROUND(SUM(PP2.pago), 2)
                     FROM payments AS PP2
@@ -4598,11 +4638,19 @@ const addMetalAgranel = async(req, res) => {
 
             var costoMetal = Math.round(( Number(gramos) || 0 ) * ( parseFloat(oCotizacion.fxRateCost) || 0 ) * 100) / 100;
 
+            // Trabajo interno (analisis/052): no se vende, el valor es el
+            // costo y no aplica el piso de venta.
+            const bTrabajoInterno = await _fn_esTrabajoInterno(idTaller, transaction);
+
+            if (bTrabajoInterno) {
+                valorMetal = costoMetal;
+            }
+
             // Mismo piso que el punto de venta: no se puede vender abajo
             // del costo + 30%.
             const nPisoMetal = Math.round(costoMetal * 1.3 * 100) / 100;
 
-            if (valorMetal + 0.01 < nPisoMetal) {
+            if (!bTrabajoInterno && valorMetal + 0.01 < nPisoMetal) {
                 await transaction.rollback();
                 return res.json({ status: 1, message: `El valor del metal no puede ser menor al costo + 30% ($${ nPisoMetal.toFixed(2) }).` });
             }
@@ -6678,7 +6726,8 @@ const _fn_tieneAccion = async(idUser, actionName, transaction) => {
 const _fn_getDatosTaller = async(idSale, transaction, bBloquear = false) => {
 
     const [oTaller] = await dbConnection.query(
-        `SELECT T.idTaller, T.idSale, T.idTallerStatus, T.active, S.idSaleType, S.active AS saleActive
+        `SELECT T.idTaller, T.idSale, T.idTallerStatus, T.active, S.idSaleType, S.active AS saleActive,
+                IFNULL(T.bTrabajoInterno, 0) AS bTrabajoInterno
          FROM taller AS T
          INNER JOIN sales AS S ON S.idSale = T.idSale
          WHERE T.idSale = :idSale
@@ -6752,7 +6801,9 @@ const _fn_getDatosTaller = async(idSale, transaction, bBloquear = false) => {
         idSale: oTaller.idSale,
         idTallerStatus: Number(oTaller.idTallerStatus),
         bCancelado: Number(oTaller.idTallerStatus) === ID_TALLER_STATUS_CANCELADO || Number(oTaller.saleActive) !== 1,
-        bEsTaller: TIPOS_TALLER.includes(Number(oTaller.idSaleType)),
+        // Un trabajo interno conserva su tipo TALLI en `sales` (analisis/052).
+        bEsTaller: TIPOS_TALLER.includes(Number(oTaller.idSaleType)) || Number(oTaller.bTrabajoInterno) === 1,
+        idSaleType: Number(oTaller.idSaleType),
         bTieneDatos: aDatos.length > 0,
         aDatos
     };
@@ -6909,7 +6960,7 @@ const deleteTallerVacio = async(req, res = response) => {
 
         await dbConnection.query(
             `DELETE FROM sales WHERE idSale = :idSale AND idSaleType IN (:tiposTaller)`,
-            { replacements: { idSale, tiposTaller: TIPOS_TALLER }, type: dbConnection.QueryTypes.DELETE, transaction }
+            { replacements: { idSale, tiposTaller: [ ...TIPOS_TALLER, oDatos.idSaleType ] }, type: dbConnection.QueryTypes.DELETE, transaction }
         );
 
         await transaction.commit();
@@ -7068,7 +7119,8 @@ const cancelarTaller = async(req, res = response) => {
 // Encargados de una sucursal: puesto ACTIVO de tipo "Encargado de taller"
 // más esa sucursal asignada. Es la única definición; si algún día cambia,
 // cambia aquí.
-const _fn_getEncargadosSucursal = async(idSucursal, transaction) => {
+// idTipoRol: encargado de taller (default) o de sucursal (analisis/052).
+const _fn_getEncargadosSucursal = async(idSucursal, transaction, idTipoRol = TIPO_ROL.ENCARGADO_TALLER) => {
 
     return await dbConnection.query(
         `SELECT U.idUser, U.name
@@ -7081,7 +7133,7 @@ const _fn_getEncargadosSucursal = async(idSucursal, transaction) => {
                         WHERE SC.idUser = U.idUser AND SC.idSucursal = :idSucursal )
          ORDER BY U.name`,
         {
-            replacements: { idTipoRol: TIPO_ROL.ENCARGADO_TALLER, idSucursal },
+            replacements: { idTipoRol, idSucursal },
             type: dbConnection.QueryTypes.SELECT, transaction
         }
     );
@@ -7092,17 +7144,35 @@ const _fn_getEncargadosSucursal = async(idSucursal, transaction) => {
 // en la lista de la sucursal, o si viene con la autorización especial
 // `tall_AceptarComoEncargado` (para no quedarse atorados si el encargado
 // no está). Regresa quién quedó como responsable del movimiento.
-const _fn_resolverEncargado = async(oTaller, idUserLogON, auth_idUser, transaction) => {
+//
+// oEncargado: qué encargado (ENCARGADO_TALLER_FOLIO o
+// ENCARGADO_SUCURSAL_FOLIO). Sin él se deduce del folio: en un trabajo
+// interno es el de sucursal (analisis/052).
+//
+// idUserSoloAuth: solo vale la autorización (auth_idUser), no el usuario
+// de la sesión. Lo usan las dos firmas al crear un trabajo interno, donde
+// cada firma la da una persona con su código o rostro.
+const _fn_resolverEncargado = async(oTaller, idUserLogON, auth_idUser, transaction, oEncargado = null, bSoloAuth = false) => {
 
-    const encargados = await _fn_getEncargadosSucursal(oTaller.idSucursal, transaction);
+    const oEnc = oEncargado || fn_encargadoDelFolio(oTaller.bTrabajoInterno);
+    const encargados = await _fn_getEncargadosSucursal(oTaller.idSucursal, transaction, oEnc.idTipoRol);
     const aIds = encargados.map(e => Number(e.idUser));
 
-    if (aIds.includes(Number(idUserLogON))) {
+    if (!bSoloAuth && aIds.includes(Number(idUserLogON))) {
         return { bOK: true, idUserResponsable: Number(idUserLogON) };
     }
 
+    // En un trabajo interno (y en sus firmas al crear) el encargado de
+    // sucursal casi nunca es quien tiene la sesión abierta: firma con su
+    // código o rostro, sin necesitar la autorización especial. El taller
+    // normal no cambia.
+    if ((bSoloAuth || Number(oTaller.bTrabajoInterno) === 1)
+        && auth_idUser > 0 && aIds.includes(Number(auth_idUser))) {
+        return { bOK: true, idUserResponsable: Number(auth_idUser) };
+    }
+
     if (auth_idUser > 0
-        && await _fn_tieneAccion(auth_idUser, 'tall_AceptarComoEncargado', transaction)) {
+        && await _fn_tieneAccion(auth_idUser, oEnc.sAccion, transaction)) {
         return { bOK: true, idUserResponsable: Number(auth_idUser) };
     }
 
@@ -7110,8 +7180,8 @@ const _fn_resolverEncargado = async(oTaller, idUserLogON, auth_idUser, transacti
         bOK: false,
         idUserResponsable: 0,
         message: encargados.length === 0
-            ? 'Esta sucursal no tiene encargado de taller capturado: se necesita autorización especial.'
-            : 'Solo el encargado de taller de esta sucursal puede hacerlo, o alguien con autorización especial.'
+            ? `Esta sucursal no tiene ${ oEnc.sNombre } capturado: se necesita autorización especial.`
+            : `Solo el ${ oEnc.sNombre } de esta sucursal puede hacerlo, o alguien con autorización especial.`
     };
 
 };
@@ -7123,7 +7193,7 @@ const getEncargadosByTaller = async(req, res = response) => {
     try {
 
         const [oTaller] = await dbConnection.query(
-            `SELECT idTaller, idSucursal, idTallerStatus FROM taller WHERE idTaller = :idTaller LIMIT 1`,
+            `SELECT idTaller, idSucursal, idTallerStatus, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno FROM taller WHERE idTaller = :idTaller LIMIT 1`,
             { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT }
         );
 
@@ -7131,12 +7201,16 @@ const getEncargadosByTaller = async(req, res = response) => {
             return res.json({ status: 1, message: 'No se encontró el taller.' });
         }
 
-        const rows = await _fn_getEncargadosSucursal(oTaller.idSucursal);
+        // En un trabajo interno el encargado es el de sucursal (analisis/052).
+        const oEnc = fn_encargadoDelFolio(oTaller.bTrabajoInterno);
+        const rows = await _fn_getEncargadosSucursal(oTaller.idSucursal, null, oEnc.idTipoRol);
 
         res.json({
             status: 0,
             message: 'Ejecutado correctamente.',
             data: {
+                sEncargado: oEnc.sNombre,
+                sAccionEncargado: oEnc.sAccion,
                 rows,
                 bSinEncargado: rows.length === 0,
                 bSoyEncargado: rows.some(e => Number(e.idUser) === Number(idUserLogON))
@@ -7166,7 +7240,7 @@ const aceptarTallerComoEncargado = async(req, res = response) => {
     try {
 
         const [oTaller] = await dbConnection.query(
-            `SELECT idTaller, idSale, idSucursal, idTallerStatus, idTallerOrigen
+            `SELECT idTaller, idSale, idSucursal, idTallerStatus, idTallerOrigen, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno
              FROM taller WHERE idTaller = :idTaller LIMIT 1`,
             { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
@@ -7204,6 +7278,13 @@ const aceptarTallerComoEncargado = async(req, res = response) => {
         // Una garantía guarda aquí su precio (analisis/016).
         let sPrecio = '';
         const oRepl = { idTaller, idTallerStatus: EST_TALLER.MOSTRADOR };
+
+        // Un trabajo interno termina aquí (analisis/052): la fecha en que
+        // llega a mostrador es su fecha de terminado.
+        if (Number(oTaller.bTrabajoInterno) === 1) {
+            sPrecio += ', fechaEntrega = :fechaTerminado';
+            oRepl.fechaTerminado = oGetDateNow;
+        }
         // Llega el de la vuelta actual; el folio vale además lo de sus
         // vueltas cerradas (analisis/034).
         if (oTaller.idTallerOrigen) {
@@ -7278,7 +7359,7 @@ const rechazarTallerComoEncargado = async(req, res = response) => {
         }
 
         const [oTaller] = await dbConnection.query(
-            `SELECT idTaller, idSucursal, idTallerStatus FROM taller WHERE idTaller = :idTaller LIMIT 1`,
+            `SELECT idTaller, idSucursal, idTallerStatus, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno FROM taller WHERE idTaller = :idTaller LIMIT 1`,
             { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
@@ -7712,6 +7793,55 @@ const _fn_getTipoInterno = async (transaction) => {
     return oTipo || null;
 };
 
+// Tipo de folio de los trabajos internos (analisis/052), por `sig`. Su
+// folio real CONSERVA este tipo en `sales.idSaleType` (no pasa a 5): así
+// cobro, ventas, panel y reportes, que reconocen un taller por el 5, lo
+// dejan fuera solos.
+const SIG_TRABAJO_INTERNO = 'TALLI';
+
+const _fn_getTipoTallerInterno = async (transaction) => {
+
+    const [oTipo] = await dbConnection.query(
+        `SELECT idSaleType FROM sales_type WHERE sig = :sig LIMIT 1`,
+        { replacements: { sig: SIG_TRABAJO_INTERNO }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    return oTipo || null;
+};
+
+// Cliente de los trabajos internos: constante `conf_VioletaInterno`
+// (su ID no es el mismo en Local que en producción). Null si falta la
+// constante o el cliente ya no existe.
+const MSG_SIN_CLIENTE_INTERNO = 'Falta configurar el cliente de trabajos internos (constante conf_VioletaInterno).';
+
+const _fn_getClienteInterno = async (transaction) => {
+
+    const idCustomer = await fn_getConstanteEntero('conf_VioletaInterno', 0, 1);
+
+    if (!(idCustomer > 0)) {
+        return null;
+    }
+
+    const [oCliente] = await dbConnection.query(
+        `SELECT idCustomer, TRIM(CONCAT(IFNULL(name, ''), ' ', IFNULL(lastName, ''))) AS sNombre
+         FROM customers WHERE idCustomer = :idCustomer LIMIT 1`,
+        { replacements: { idCustomer }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    return oCliente || null;
+};
+
+// ¿El taller es un trabajo interno (analisis/052)? También en borrador.
+const _fn_esTrabajoInterno = async (idTaller, transaction = null) => {
+
+    const [oFila] = await dbConnection.query(
+        `SELECT IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno FROM taller WHERE idTaller = :idTaller LIMIT 1`,
+        { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    return !!oFila && Number(oFila.bTrabajoInterno) === 1;
+};
+
 // Siguiente folio de un tipo de `sales_type` ('TALL1-24790', ...). El
 // CALL y el SELECT de la variable van en la MISMA transacción (ver
 // insertGarantiaByTaller): la variable es de sesión y la transacción fija
@@ -7752,7 +7882,9 @@ const _fn_siguienteFolio = async (idSaleType, idSucursal, idUserLogON, transacti
 // bloque del destino 2 de updateTallerStatus; ahora lo comparten el paso
 // a Pedido y la conversión del borrador. bIncluirLogs: los *_log también
 // (solo el borrador, para que su folio no quede en ningún lado).
-const _fn_renombrarFolioTaller = async (idTaller, oldIdSale, newIdSale, transaction, bIncluirLogs = false) => {
+// idSaleTypeFinal: el tipo que queda en `sales`. 5 para todo taller,
+// rápida y cotización; un trabajo interno conserva el suyo (analisis/052).
+const _fn_renombrarFolioTaller = async (idTaller, oldIdSale, newIdSale, transaction, bIncluirLogs = false, idSaleTypeFinal = 5) => {
 
     await dbConnection.query(`SET FOREIGN_KEY_CHECKS = 0`, { transaction, type: dbConnection.QueryTypes.RAW });
 
@@ -7767,8 +7899,8 @@ const _fn_renombrarFolioTaller = async (idTaller, oldIdSale, newIdSale, transact
             // garantías hacen exactamente lo mismo con su 8. Lo que
             // distingue a una rápida es `taller.bRapida`, no el tipo de
             // venta. El borrador (tipo INT) también queda en 5.
-            `UPDATE sales SET idSale = :newIdSale, idSaleType = 5 WHERE idSale = :oldIdSale`,
-            { replacements: { newIdSale, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
+            `UPDATE sales SET idSale = :newIdSale, idSaleType = :idSaleTypeFinal WHERE idSale = :oldIdSale`,
+            { replacements: { newIdSale, oldIdSale, idSaleTypeFinal }, type: dbConnection.QueryTypes.UPDATE, transaction }
         );
         await dbConnection.query(
             `UPDATE taller SET idSale = :newIdSale WHERE idTaller = :idTaller`,
@@ -7807,7 +7939,9 @@ const _fn_renombrarFolioTaller = async (idTaller, oldIdSale, newIdSale, transact
 // usan updateTallerStatus (destino 2) y la conversión del borrador.
 // No hace COMMIT ni ROLLBACK: eso lo decide quien llama.
 // Devuelve { bOK, message, newIdSale }.
-const _fn_pasarAPedido = async ({ idTaller, oldIdSale, idSucursal, bEsRapida, oGetDateNow, idUserLogON, transaction, bIncluirLogs = false }) => {
+// idSaleTypeInterno: solo un trabajo interno (analisis/052) — su tipo da
+// la serie TALLI y se queda en `sales`.
+const _fn_pasarAPedido = async ({ idTaller, oldIdSale, idSucursal, bEsRapida, oGetDateNow, idUserLogON, transaction, bIncluirLogs = false, idSaleTypeInterno = 0 }) => {
 
     // Las refacciones de la cotización sacan sus piezas al convertirse en
     // Pedido (analisis/033). Se revisa antes de generar el folio para no
@@ -7827,13 +7961,14 @@ const _fn_pasarAPedido = async ({ idTaller, oldIdSale, idSucursal, bEsRapida, oG
     }
 
     // Tipo solo para la serie del folio (analisis/031).
-    const newIdSale = await _fn_siguienteFolio(bEsRapida ? 7 : 5, idSucursal, idUserLogON, transaction);
+    const idSaleTypeSerie = idSaleTypeInterno > 0 ? idSaleTypeInterno : ( bEsRapida ? 7 : 5 );
+    const newIdSale = await _fn_siguienteFolio(idSaleTypeSerie, idSucursal, idUserLogON, transaction);
 
     if (!newIdSale) {
         return { bOK: false, message: 'No se pudo generar el folio del pedido.' };
     }
 
-    await _fn_renombrarFolioTaller(idTaller, oldIdSale, newIdSale, transaction, bIncluirLogs);
+    await _fn_renombrarFolioTaller(idTaller, oldIdSale, newIdSale, transaction, bIncluirLogs, idSaleTypeInterno > 0 ? idSaleTypeInterno : 5);
 
     // Ya con el folio nuevo, para que el kardex lo diga. Los productos
     // quedaron bloqueados desde la revisión de arriba.
@@ -7936,12 +8071,15 @@ const crearTallerInterno = async(req, res = response) => {
 
     const {
         bRapida = 0,
+        bTrabajoInterno = 0,
         idUserLogON,
         idSucursalLogON
     } = req.body;
 
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
-    const bEsRapida = bRapida === true || bRapida === 'true' || Number(bRapida) === 1;
+    // Un trabajo interno (analisis/052) nunca es rápida.
+    const bEsInterno = bTrabajoInterno === true || bTrabajoInterno === 'true' || Number(bTrabajoInterno) === 1;
+    const bEsRapida = !bEsInterno && ( bRapida === true || bRapida === 'true' || Number(bRapida) === 1 );
 
     const transaction = await dbConnection.transaction();
 
@@ -7954,14 +8092,39 @@ const crearTallerInterno = async(req, res = response) => {
             return res.json({ status: 1, message: 'Falta configurar el catálogo de folios (correr SQL/alter_taller_interno.sql).' });
         }
 
-        const [oCliente] = await dbConnection.query(
-            `SELECT idCustomer FROM customers ORDER BY IFNULL(active, 0) DESC, idCustomer LIMIT 1`,
-            { type: dbConnection.QueryTypes.SELECT, transaction }
-        );
+        let oCliente = null;
 
-        if (!oCliente) {
-            await transaction.rollback();
-            return res.json({ status: 1, message: 'No hay clientes dados de alta.' });
+        if (bEsInterno) {
+
+            if (!(await _fn_tieneAccion(idUserLogON, 'tall_CrearInterno', transaction))) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: 'No tienes permiso para crear trabajos internos.' });
+            }
+
+            if (!(await _fn_getTipoTallerInterno(transaction))) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: 'Falta configurar el folio de trabajos internos (correr SQL/insert_trabajo_interno_datos.sql).' });
+            }
+
+            // El cliente de un trabajo interno es siempre Violeta.
+            oCliente = await _fn_getClienteInterno(transaction);
+
+            if (!oCliente) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: MSG_SIN_CLIENTE_INTERNO });
+            }
+
+        } else {
+
+            [oCliente] = await dbConnection.query(
+                `SELECT idCustomer FROM customers ORDER BY IFNULL(active, 0) DESC, idCustomer LIMIT 1`,
+                { type: dbConnection.QueryTypes.SELECT, transaction }
+            );
+
+            if (!oCliente) {
+                await transaction.rollback();
+                return res.json({ status: 1, message: 'No hay clientes dados de alta.' });
+            }
         }
 
         const idSale = await _fn_siguienteFolio(oTipo.idSaleType, idSucursalLogON, idUserLogON, transaction);
@@ -7989,8 +8152,8 @@ const crearTallerInterno = async(req, res = response) => {
         );
 
         await dbConnection.query(
-            `INSERT INTO taller (idSale, createDate, descripcion, fechaIngreso, fechaPrometida, fechaEntrega, idCustomer, idSucursal, idSeller_idUser, active, idTallerStatus, idCotizacion, bRapida, bInterno)
-             VALUES (:idSale, :createDate, '', :fechaIngreso, NULL, NULL, :idCustomer, :idSucursal, :idSeller_idUser, 1, :idTallerStatus, NULL, :bRapida, 1)`,
+            `INSERT INTO taller (idSale, createDate, descripcion, fechaIngreso, fechaPrometida, fechaEntrega, idCustomer, idSucursal, idSeller_idUser, active, idTallerStatus, idCotizacion, bRapida, bInterno, bTrabajoInterno)
+             VALUES (:idSale, :createDate, '', :fechaIngreso, NULL, NULL, :idCustomer, :idSucursal, :idSeller_idUser, 1, :idTallerStatus, NULL, :bRapida, 1, :bTrabajoInterno)`,
             {
                 replacements: {
                     idSale,
@@ -8000,7 +8163,8 @@ const crearTallerInterno = async(req, res = response) => {
                     idSucursal:      idSucursalLogON,
                     idSeller_idUser: idUserLogON,
                     idTallerStatus:  EST_TALLER.COTIZACION,
-                    bRapida:         bEsRapida ? 1 : 0
+                    bRapida:         bEsRapida ? 1 : 0,
+                    bTrabajoInterno: bEsInterno ? 1 : 0
                 },
                 type: dbConnection.QueryTypes.INSERT,
                 transaction
@@ -8017,7 +8181,14 @@ const crearTallerInterno = async(req, res = response) => {
         res.json({
             status: 0,
             message: 'Listo.',
-            data: { idTaller: oNuevo.idTaller, idSale }
+            data: {
+                idTaller: oNuevo.idTaller,
+                idSale,
+                bTrabajoInterno: bEsInterno,
+                // Para pintar el cliente fijo del trabajo interno.
+                idCustomer: bEsInterno ? oCliente.idCustomer : 0,
+                sCliente: bEsInterno ? oCliente.sNombre : ''
+            }
         });
 
     } catch (error) {
@@ -8052,6 +8223,11 @@ const convertirTallerInterno = async(req, res = response) => {
 
     const sDestino = String(destino || '').toUpperCase();
 
+    // Trabajo interno (analisis/052): su propio camino, con dos firmas.
+    if (sDestino === 'INTERNO') {
+        return _fn_convertirTrabajoInterno(req, res);
+    }
+
     if (sDestino !== 'COTIZACION' && sDestino !== 'PEDIDO') {
         return res.json({ status: 1, message: 'No se indicó qué crear.' });
     }
@@ -8065,7 +8241,7 @@ const convertirTallerInterno = async(req, res = response) => {
     try {
 
         const [oTaller] = await dbConnection.query(
-            `SELECT idTaller, idSale, idSucursal, IFNULL(bRapida, 0) AS bRapida, bInterno
+            `SELECT idTaller, idSale, idSucursal, IFNULL(bRapida, 0) AS bRapida, bInterno, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno
              FROM taller WHERE idTaller = :idTaller LIMIT 1 FOR UPDATE`,
             { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
@@ -8073,6 +8249,11 @@ const convertirTallerInterno = async(req, res = response) => {
         if (!oTaller || Number(oTaller.bInterno) !== 1) {
             await transaction.rollback();
             return res.json({ status: 1, message: MSG_CAPTURA_EXPIRADA, data: { bCapturaExpirada: true } });
+        }
+
+        if (Number(oTaller.bTrabajoInterno) === 1) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Un trabajo interno se crea con "Crear trabajo interno".' });
         }
 
         if (!String(descripcion || '').trim() || !(Number(idSeller_idUser) > 0) || !(Number(idCustomer) > 0)) {
@@ -8243,6 +8424,222 @@ const convertirTallerInterno = async(req, res = response) => {
         await transaction.rollback();
 
         // Mismo caso que en insertGarantiaByTaller: contadores atrasados.
+        const bDuplicado = ( error && error.original && error.original.code === 'ER_DUP_ENTRY' )
+            || /Duplicate entry/i.test( ( error && error.message ) || '' );
+
+        res.json({
+            status: bDuplicado ? 1 : 2,
+            message: bDuplicado
+                ? 'El folio generado ya existe. Los contadores de folio están atrasados: correr SQL/fix_ids_bysucursal_realinear.sql.'
+                : 'Sucedió un error inesperado',
+            data: error.message
+        });
+
+    }
+};
+
+// "Crear trabajo interno" (analisis/052): el borrador pasa directo a
+// Pedido de taller con folio TALLI. Exige dos firmas de personas
+// distintas: encargado de taller y encargado de sucursal, cada una con su
+// código o rostro (o la autorización especial de cada uno). Cliente fijo
+// (constante conf_VioletaInterno) y vendedor = quien crea, sin comisión.
+const _fn_convertirTrabajoInterno = async(req, res = response) => {
+
+    const {
+        idTaller = 0,
+        descripcion = '',
+        fechaIngreso = '',
+        auth_idUserTaller = 0,
+        auth_idUserSucursal = 0,
+        idUserLogON
+    } = req.body;
+
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+    const fIngreso = fechaIngreso ? String(fechaIngreso).substring(0, 10) : oGetDateNow.substring(0, 10);
+
+    const transaction = await dbConnection.transaction();
+
+    try {
+
+        const [oTaller] = await dbConnection.query(
+            `SELECT idTaller, idSale, idSucursal, bInterno, IFNULL(bTrabajoInterno, 0) AS bTrabajoInterno
+             FROM taller WHERE idTaller = :idTaller LIMIT 1 FOR UPDATE`,
+            { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oTaller || Number(oTaller.bInterno) !== 1) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: MSG_CAPTURA_EXPIRADA, data: { bCapturaExpirada: true } });
+        }
+
+        if (Number(oTaller.bTrabajoInterno) !== 1) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Este folio no es un trabajo interno.' });
+        }
+
+        if (!String(descripcion || '').trim()) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Debe capturar la descripción del trabajo interno.' });
+        }
+
+        if (!(await _fn_tieneAccion(idUserLogON, 'tall_CrearInterno', transaction))) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No tienes permiso para crear trabajos internos.' });
+        }
+
+        const oTipo = await _fn_getTipoTallerInterno(transaction);
+
+        if (!oTipo) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Falta configurar el folio de trabajos internos (correr SQL/insert_trabajo_interno_datos.sql).' });
+        }
+
+        const oCliente = await _fn_getClienteInterno(transaction);
+
+        if (!oCliente) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: MSG_SIN_CLIENTE_INTERNO });
+        }
+
+        // ── Las dos firmas ──
+        const oFirmaTaller = await _fn_resolverEncargado(oTaller, idUserLogON, Number(auth_idUserTaller) || 0, transaction, ENCARGADO_TALLER_FOLIO, true);
+
+        if (!oFirmaTaller.bOK) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: `Firma del encargado de taller: ${ oFirmaTaller.message }` });
+        }
+
+        const oFirmaSucursal = await _fn_resolverEncargado(oTaller, idUserLogON, Number(auth_idUserSucursal) || 0, transaction, ENCARGADO_SUCURSAL_FOLIO, true);
+
+        if (!oFirmaSucursal.bOK) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: `Firma del encargado de sucursal: ${ oFirmaSucursal.message }` });
+        }
+
+        if (oFirmaTaller.idUserResponsable === oFirmaSucursal.idUserResponsable) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'Las dos firmas deben ser de personas distintas.' });
+        }
+
+        const oldIdSale = oTaller.idSale;
+
+        // ── Encabezado: cliente fijo, vendedor = quien crea, sin fecha ──
+        await dbConnection.query(
+            `UPDATE sales SET idSeller_idUser = :idUserLogON, idCustomer = :idCustomer WHERE idSale = :oldIdSale`,
+            { replacements: { idUserLogON, idCustomer: oCliente.idCustomer, oldIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        await dbConnection.query(
+            `UPDATE taller
+             SET descripcion     = :descripcion,
+                 fechaIngreso    = :fechaIngreso,
+                 fechaPrometida  = NULL,
+                 idCustomer      = :idCustomer,
+                 idSeller_idUser = :idUserLogON,
+                 bRapida         = 0
+             WHERE idTaller = :idTaller`,
+            {
+                replacements: {
+                    descripcion: String(descripcion).substring(0, 5000),
+                    fechaIngreso: fIngreso,
+                    idCustomer: oCliente.idCustomer,
+                    idUserLogON,
+                    idTaller
+                },
+                type: dbConnection.QueryTypes.UPDATE,
+                transaction
+            }
+        );
+
+        // ── Folio real TALLI en Pedido ──
+        const oPedido = await _fn_pasarAPedido({
+            idTaller,
+            oldIdSale,
+            idSucursal: oTaller.idSucursal,
+            bEsRapida: false,
+            oGetDateNow,
+            idUserLogON,
+            transaction,
+            bIncluirLogs: true,
+            idSaleTypeInterno: oTipo.idSaleType
+        });
+
+        if (!oPedido.bOK) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: oPedido.message });
+        }
+
+        const newIdSale = oPedido.newIdSale;
+
+        await dbConnection.query(
+            `UPDATE taller SET bInterno = 0, createDate = :oGetDateNow, idTallerStatus = :idTallerStatus WHERE idTaller = :idTaller`,
+            { replacements: { oGetDateNow, idTallerStatus: EST_TALLER.PEDIDO, idTaller }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        await dbConnection.query(
+            `UPDATE sales SET createDate = :oGetDateNow WHERE idSale = :newIdSale`,
+            { replacements: { oGetDateNow, newIdSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        // ── Firmas aprobadas, con quién firmó ──
+        for (const oFirma of [
+            { idUser: oFirmaTaller.idUserResponsable, sComentario: 'Trabajo interno: encargado de taller' },
+            { idUser: oFirmaSucursal.idUserResponsable, sComentario: 'Trabajo interno: encargado de sucursal' }
+        ]) {
+            await dbConnection.query(
+                `INSERT INTO taller_firmas_status
+                    (createDate, firmaDate, idTaller, idTallerStatus, idUserCreate, firma, idUserFirma, comentario)
+                 VALUES
+                    (:oGetDateNow, :oGetDateNow, :idTaller, :idTallerStatus, :idUserLogON, 1, :idUserFirma, :sComentario)`,
+                {
+                    replacements: {
+                        oGetDateNow, idTaller, idTallerStatus: EST_TALLER.PEDIDO, idUserLogON,
+                        idUserFirma: oFirma.idUser, sComentario: oFirma.sComentario
+                    },
+                    type: dbConnection.QueryTypes.INSERT, transaction
+                }
+            );
+        }
+
+        const oMetalCliente = await _fn_aplicarMetalClienteTaller(idTaller, oGetDateNow, idUserLogON, transaction);
+
+        if (!oMetalCliente.bOK) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: oMetalCliente.message });
+        }
+
+        await fn_recalcularUtilidadTaller(idTaller, transaction);
+
+        // Guarda de integridad: mismo folio en `sales` y `taller`, con su
+        // tipo TALLI y ya sin la marca de borrador.
+        const [oCheck] = await dbConnection.query(
+            `SELECT
+                ( SELECT COUNT(*) FROM sales WHERE idSale = :newIdSale AND idSaleType = :idSaleType ) AS enSales
+                , ( SELECT COUNT(*) FROM taller WHERE idSale = :newIdSale AND idTaller = :idTaller AND bInterno = 0 AND bTrabajoInterno = 1 ) AS enTaller`,
+            { replacements: { newIdSale, idTaller, idSaleType: oTipo.idSaleType }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oCheck || Number(oCheck.enSales) !== 1 || Number(oCheck.enTaller) !== 1) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se pudo crear el folio de forma consistente. No se guardó nada.' });
+        }
+
+        await transaction.commit();
+
+        // El total del folio (lo que costó) con lo capturado en el borrador.
+        await _fn_recalcularTotalSaleTaller(newIdSale, idTaller);
+
+        res.json({
+            status: 0,
+            message: `Trabajo interno ${ newIdSale } creado.`,
+            data: { idTaller, idSale: newIdSale, idTallerStatus: EST_TALLER.PEDIDO }
+        });
+
+    } catch (error) {
+
+        await dbConnection.query(`SET FOREIGN_KEY_CHECKS = 1`, { transaction, type: dbConnection.QueryTypes.RAW }).catch(() => {});
+        await transaction.rollback();
+
         const bDuplicado = ( error && error.original && error.original.code === 'ER_DUP_ENTRY' )
             || /Duplicate entry/i.test( ( error && error.message ) || '' );
 

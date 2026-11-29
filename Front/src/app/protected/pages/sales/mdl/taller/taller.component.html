@@ -46,7 +46,7 @@
           </div>
           <div *ngIf="oFirmaStatus?.comentario" class="taller-header-firma-comentario">{{ oFirmaStatus?.comentario }}</div>
         </div>
-        <button *ngIf="(oFirmaStatus?.firma === 0 || !oFirmaStatus) && (tallerForm.idTallerStatus === 3 || tallerForm.idTallerStatus === 4 || tallerForm.idTallerStatus === 5) && !bVueltaAnterior"
+        <button *ngIf="(oFirmaStatus?.firma === 0 || !oFirmaStatus) && (tallerForm.idTallerStatus === 3 || tallerForm.idTallerStatus === 4 || tallerForm.idTallerStatus === 5) && !bVueltaAnterior && !bInternoTerminado"
                 mat-raised-button
                 class="taller-btn-firma"
                 (click)="fn_openFirmaModal()">
@@ -64,7 +64,7 @@
       <!-- Botones de acción (todos en una línea, alineados a la derecha) -->
       <div class="taller-header-actions">
 
-        <button *ngIf="tall_MakePayment && tallerForm.pendingAmount > 0 && !bCancelado && !bVueltaAnterior && !bInterno"
+        <button *ngIf="tall_MakePayment && tallerForm.pendingAmount > 0 && !bCancelado && !bVueltaAnterior && !bInterno && !bTrabajoInterno"
           mat-raised-button color="primary" type="submit" class="taller-btn-compact"
           (click)="fn_ShowPayments()">
           <mat-icon>payment</mat-icon>Pagar: {{ tallerForm.pendingAmount | currency }}
@@ -90,14 +90,14 @@
              Desde "Nuevo taller": Crear cotización y Crear pedido de
              taller. Desde "Nueva rápida": solo Crear Rápida, que la deja
              en Pedido, editable y pendiente de entregar (analisis/031). -->
-        <button *ngIf="bInterno && !bRapida && tall_CreateEditHeader"
+        <button *ngIf="bInterno && !bRapida && !bTrabajoInterno && tall_CreateEditHeader"
           mat-raised-button color="primary" type="button" class="taller-btn-compact"
           [disabled]="bShowSpinner"
           (click)="fn_convertirInterno('COTIZACION')">
           <mat-icon>request_quote</mat-icon>Crear cotización
         </button>
 
-        <button *ngIf="bInterno && !bRapida && tall_CreateOrder"
+        <button *ngIf="bInterno && !bRapida && !bTrabajoInterno && tall_CreateOrder"
           mat-raised-button color="warn" type="button" class="taller-btn-compact"
           [disabled]="bShowSpinner"
           (click)="fn_convertirInterno('PEDIDO')">
@@ -109,6 +109,15 @@
           [disabled]="bShowSpinner"
           (click)="fn_convertirInterno('PEDIDO')">
           <mat-icon>bolt</mat-icon>Crear Rápida
+        </button>
+
+        <!-- Trabajo interno (analisis/052): firman el encargado de taller y
+             el de sucursal, y nace en Pedido de taller con folio TALLI. -->
+        <button *ngIf="bInterno && bTrabajoInterno && tall_CrearInterno"
+          mat-raised-button color="warn" type="button" class="taller-btn-compact"
+          [disabled]="bShowSpinner || bShowActionAuthorization"
+          (click)="fn_crearTrabajoInterno()">
+          <mat-icon>home_repair_service</mat-icon>Crear trabajo interno
         </button>
 
         <!-- La rápida ya no tiene botón Entregar: queda entregada sola
@@ -131,7 +140,7 @@
         <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 3 && oFirmaStatus?.firma === 1 && tall_PasarAEncargado"
           mat-raised-button color="primary" type="button" class="taller-btn-compact"
           (click)="fn_pasarAEncargado()">
-          <mat-icon>engineering</mat-icon>Pasar a encargado de taller
+          <mat-icon>engineering</mat-icon>Pasar a {{ bTrabajoInterno ? 'encargado de sucursal' : 'encargado de taller' }}
         </button>
 
         <!-- Estatus 8: el encargado revisa. Acepta (pasa a mostrador y se
@@ -139,7 +148,7 @@
         <!-- Deshabilitado si un técnico no cubre el metal que entregó
              (analisis/044); el porqué se ve en Mano de Obra. El span lleva
              el tooltip porque un botón deshabilitado no lo muestra. -->
-        <span *ngIf="tallerForm.idTaller > 0 && bEnEncargado && (bSoyEncargado || tall_AceptarComoEncargado)"
+        <span *ngIf="tallerForm.idTaller > 0 && bEnEncargado && (bSoyEncargado || bPuedeAutorizarEncargado)"
           [matTooltip]="bMetalEntregadoNoCubre ? 'Un técnico no tiene en su inventario el metal que entregó: revise Mano de Obra' : ''">
           <button
             mat-raised-button color="success" type="button" class="taller-btn-compact"
@@ -148,7 +157,7 @@
           </button>
         </span>
 
-        <button *ngIf="tallerForm.idTaller > 0 && bEnEncargado && (bSoyEncargado || tall_AceptarComoEncargado)"
+        <button *ngIf="tallerForm.idTaller > 0 && bEnEncargado && (bSoyEncargado || bPuedeAutorizarEncargado)"
           mat-raised-button color="warn" type="button" class="taller-btn-compact"
           (click)="fn_rechazarComoEncargado()" [disabled]="bShowActionAuthorization">
           <mat-icon>thumb_down</mat-icon>Rechazar
@@ -156,19 +165,20 @@
 
         <!-- Editar en lugar del encargado: la autorización se pide una
              vez y queda vigente mientras el folio siga abierto. -->
-        <button *ngIf="tallerForm.idTaller > 0 && bEnEncargado && !bSoyEncargado && tall_AceptarComoEncargado && idUserAutorizaEncargado === 0"
+        <button *ngIf="tallerForm.idTaller > 0 && bEnEncargado && !bSoyEncargado && bPuedeAutorizarEncargado && idUserAutorizaEncargado === 0"
           mat-raised-button type="button" class="taller-btn-compact taller-btn-edit-estado"
           (click)="fn_autorizarEdicionComoEncargado()" [disabled]="bShowActionAuthorization">
           <mat-icon>lock_open</mat-icon>Editar como encargado
         </button>
 
-        <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 4 && oFirmaStatus?.firma === 1"
+        <!-- Un trabajo interno termina en mostrador: no se entrega ni se devuelve (analisis/052). -->
+        <button *ngIf="tallerForm.idTaller > 0 && tallerForm.idTallerStatus === 4 && oFirmaStatus?.firma === 1 && !bTrabajoInterno"
           mat-raised-button color="success" type="button" class="taller-btn-compact"
           (click)="fn_deliverTallerOrder()">
           <mat-icon>check_circle</mat-icon>Entregado
         </button>
 
-        <button *ngIf="tallerForm.idTaller > 0 && (tallerForm.idTallerStatus === 4 || tallerForm.idTallerStatus === 5) && tall_DevolutionClient && !bVueltaAnterior"
+        <button *ngIf="tallerForm.idTaller > 0 && (tallerForm.idTallerStatus === 4 || tallerForm.idTallerStatus === 5) && tall_DevolutionClient && !bVueltaAnterior && !bTrabajoInterno"
           mat-raised-button color="warn" type="button" class="taller-btn-compact"
           (click)="fn_devolutionTallerOrder()" [disabled]="bShowActionAuthorization">
           <mat-icon>assignment_return</mat-icon>Devolución
@@ -236,13 +246,13 @@
 
         <!-- Total: pill compacto, alineado con los botones -->
         <div class="taller-header-total">
-          Total: {{ totalTaller | currency }}
+          {{ bTrabajoInterno ? 'Costo total' : 'Total' }}: {{ totalTaller | currency }}
         </div>
 
         <!-- Utilidad guardada del folio (analisis/023). Solo para quien
              puede ver costos, y solo en folios ya generados. -->
         <div class="taller-header-utilidad"
-             *ngIf="tall_verCostos && tallerForm.idTaller > 0 && !bInterno"
+             *ngIf="tall_verCostos && tallerForm.idTaller > 0 && !bInterno && !bTrabajoInterno"
              matTooltip="Utilidad del folio y la parte que ya se cobró">
           Utilidad: {{ tallerForm.utilidad | currency }}
           <span class="thu-cobrada">cobrada {{ tallerForm.utilidadCobrada | currency }}</span>
@@ -318,7 +328,7 @@
     <div class="gar-band-body">
       El folio está en <b>{{ sStatusCatNombre }}</b>: no se puede modificar el
       encabezado, la mano de obra, las refacciones, los servicios externos,
-      el metal ni los precios. Los pagos sí se siguen recibiendo.
+      el metal ni los precios.<span *ngIf="!bTrabajoInterno"> Los pagos sí se siguen recibiendo.</span>
       <span *ngIf="tallerForm.idTallerStatus === 4 && tall_DesbloquearTaller">
         Para corregirlo hay que regresarlo de estatus con autorización especial.
       </span>
@@ -331,11 +341,11 @@
   <div class="gar-band gar-band--encargado" *ngIf="bEnEncargado">
     <div class="gar-band-tit">
       <mat-icon>engineering</mat-icon>
-      <span>Folio <b>en revisión del encargado de taller</b></span>
+      <span>Folio <b>en revisión del {{ sEncargado }}</b></span>
     </div>
     <div class="gar-band-body">
       <span *ngIf="bSinEncargado" class="gar-band-aviso">
-        Esta sucursal no tiene encargado de taller capturado: se necesita
+        Esta sucursal no tiene {{ sEncargado }} capturado: se necesita
         autorización especial para aceptar o rechazar el folio.
       </span>
       <span *ngIf="!bSinEncargado && bSoyEncargado">
@@ -458,10 +468,23 @@
   <!-- ENCABEZADO: campos normales, mismo formato   -->
   <!-- que la venta (nsale).                        -->
   <!-- ─────────────────────────────────────────── -->
+  <!-- Trabajo interno (analisis/052): para la joyería, no se cobra. -->
+  <div class="gar-band gar-band--encargado" *ngIf="bTrabajoInterno">
+    <div class="gar-band-tit">
+      <mat-icon>home_repair_service</mat-icon>
+      <span><b>Trabajo interno</b> — para la joyería, no se cobra</span>
+    </div>
+    <div class="gar-band-body">
+      Todo es costo: refacciones, metal y servicios externos van a su costo; la
+      mano de obra se captura para el destajo del técnico ("Destajo taller interno").
+      <span *ngIf="bInternoTerminado"> <b>Terminado</b>: queda en mostrador.</span>
+    </div>
+  </div>
+
   <div class="th-grid">
 
-    <!-- VENDEDOR -->
-    <div class="th-field th-col-6">
+    <!-- VENDEDOR (un trabajo interno no lleva) -->
+    <div class="th-field th-col-6" *ngIf="!bTrabajoInterno">
       <label class="th-label">Vendedor</label>
       <div class="th-wrap">
         <input #cbxSellerCBX
@@ -490,6 +513,7 @@
                         #cbxSeller="matAutocomplete"
                         appCbxPaginado (cargarMas)="oCbxSellers.fn_cargarMas()"
                         (paginaVisible)="oCbxSellers.iPaginaVisible = $event"
+                        [displayWith]="fn_txtVendedor"
                         (optionSelected)="cbxSellers_SelectedOption($event)">
         <mat-option *ngFor="let item of cbxSellers" [value]="item">
           {{ item.name }}
@@ -517,12 +541,12 @@
                (keyup)="comboBoxKeyUp('cbxCustomerCBX', cbxCustomerCBX.value, $event)"
                (click)="cbxCustomers_Clear()"
                placeholder="Selecciona un cliente..."
-               [disabled]="!bEncabezadoEditable">
-        <button *ngIf="tallerForm.customerDesc && bEncabezadoEditable" class="th-clear" mat-icon-button type="button" aria-label="Limpiar" (click)="cbxCustomers_Clear()">
+               [disabled]="!bEncabezadoEditable || bTrabajoInterno">
+        <button *ngIf="tallerForm.customerDesc && bEncabezadoEditable && !bTrabajoInterno" class="th-clear" mat-icon-button type="button" aria-label="Limpiar" (click)="cbxCustomers_Clear()">
           <mat-icon>close</mat-icon>
         </button>
         <!-- Mismo candado que el vendedor (analisis/029 punto 7). -->
-        <button *ngIf="bMostrarCandadoEncabezado" class="th-clear th-candado" mat-icon-button type="button"
+        <button *ngIf="bMostrarCandadoEncabezado && !bTrabajoInterno" class="th-clear th-candado" mat-icon-button type="button"
                 aria-label="Autorizar cambio de cliente"
                 matTooltip="Ya es pedido de taller: se necesita autorización para cambiar el cliente"
                 (click)="fn_autorizarEdicionEncabezado()">
@@ -533,6 +557,7 @@
                         #cbxCustomer="matAutocomplete"
                         appCbxPaginado (cargarMas)="oCbxCustomers.fn_cargarMas()"
                         (paginaVisible)="oCbxCustomers.iPaginaVisible = $event"
+                        [displayWith]="fn_txtCliente"
                         (optionSelected)="cbxCustomers_SelectedOption($event)">
         <mat-option *ngFor="let item of cbxCustomers" [value]="item">
           {{ item.name }}
@@ -550,7 +575,7 @@
     <!-- FECHA INGRESO: es la fecha en que llegó la pieza. Siempre el día
          actual al capturarla y, de Pedido en adelante (punto 7), solo se
          corrige con la autorización especial vigente. -->
-    <div class="th-field" [ngClass]="bRapida ? 'th-col-6' : 'th-col-4'">
+    <div class="th-field" [ngClass]="( bRapida || bTrabajoInterno ) ? 'th-col-6' : 'th-col-4'">
       <label class="th-label">Fecha de ingreso</label>
 
       <div class="th-wrap"
@@ -585,8 +610,8 @@
       </div>
     </div>
 
-    <!-- FECHA PROMETIDA (no aplica en rápidas) -->
-    <div *ngIf="!bRapida" class="th-field th-col-4">
+    <!-- FECHA PROMETIDA (no aplica en rápidas ni en trabajos internos) -->
+    <div *ngIf="!bRapida && !bTrabajoInterno" class="th-field th-col-4">
       <label class="th-label">Fecha prometida</label>
       <div class="th-wrap">
         <input #cbxFechaPrometidaInput
@@ -606,9 +631,9 @@
     </div>
 
     <!-- FECHA ENTREGADA: se llena sola al entregar -->
-    <div class="th-field" [ngClass]="bRapida ? 'th-col-6' : 'th-col-4'">
-      <label class="th-label">Fecha entregada</label>
-      <div class="th-wrap" matTooltip="Se llena automáticamente al entregar">
+    <div class="th-field" [ngClass]="( bRapida || bTrabajoInterno ) ? 'th-col-6' : 'th-col-4'">
+      <label class="th-label">{{ bTrabajoInterno ? 'Fecha terminado' : 'Fecha entregada' }}</label>
+      <div class="th-wrap" [matTooltip]="bTrabajoInterno ? 'Se llena sola al quedar en mostrador' : 'Se llena automáticamente al entregar'">
         <input type="text" class="th-input th-input-con-boton"
                [value]="tallerForm.fechaEntrega ? (tallerForm.fechaEntrega | date:'dd/MM/yyyy') : ''"
                placeholder="Automática"
@@ -723,15 +748,26 @@
                            [ngModel]="oMetal.form.gramos"
                            (ngModelChange)="fn_onDecimalInputChange($event, oMetal.form, 'gramos', 1)"
                            (blur)="fn_normalizeDecimalBlur(oMetal.form, 'gramos', 1)"
-                           (keyup.enter)="fn_agregarMetalEntregado(oMetal)"
+                           (keyup.enter)="fn_focusCampoMetalEntregado( meKilates, true )"
                            placeholder="Gramos">
-                    <select class="inline-input me-kilates" [(ngModel)]="oMetal.form.kilates">
-                        <option [ngValue]="0" disabled>{{ oMetal.form.tipo === 'plata' ? 'Ley...' : 'Kilataje...' }}</option>
-                        <option *ngFor="let kilate of ( oMetal.form.tipo === 'plata' ? kilatajes_plata : kilatajes_oro )" [ngValue]="kilate">
-                            {{ oMetal.form.tipo === 'plata' ? 'Ley ' + kilate : kilate + ' K' }}
-                        </option>
-                    </select>
-                    <input class="inline-input me-descripcion"
+                    <!-- Captura por teclado (Rubén, 2026-11-28): Enter en gramos
+                         pasa al kilataje y lo abre; al escogerlo (o al cerrarlo
+                         con Enter sobre el que ya estaba) pasa a la descripción;
+                         Enter ahí agrega. mat-select y no <select> nativo: en el
+                         nativo las flechas cambian el valor al instante y
+                         brincaba con el primer kilataje. Mismo patrón que
+                         "Poner metal" y "Metal cliente". -->
+                    <mat-form-field class="vl-mff field-kilates-slim me-kilates" subscriptSizing="dynamic">
+                        <mat-select #meKilates
+                                    [placeholder]="oMetal.form.tipo === 'plata' ? 'Ley...' : 'Kilataje...'"
+                                    [(ngModel)]="oMetal.form.kilates"
+                                    (closed)="fn_focusCampoMetalEntregado( meDescripcion )">
+                            <mat-option *ngFor="let kilate of ( oMetal.form.tipo === 'plata' ? kilatajes_plata : kilatajes_oro )" [value]="kilate">
+                                {{ oMetal.form.tipo === 'plata' ? 'Ley ' + kilate : kilate + ' K' }}
+                            </mat-option>
+                        </mat-select>
+                    </mat-form-field>
+                    <input #meDescripcion class="inline-input me-descripcion"
                            type="text" maxlength="200"
                            [(ngModel)]="oMetal.form.descripcion"
                            (keyup.enter)="fn_agregarMetalEntregado(oMetal)"
@@ -822,7 +858,7 @@
                                                                         <mat-icon *ngIf="manoObraForm.tecnicoDesc"
                                                                                   class="clear-icon"
                                                                                   (click)="cbxTecnicos_Clear()">close</mat-icon>
-                                                                        <mat-autocomplete autoActiveFirstOption #_cbxTecnicos="matAutocomplete" (optionSelected)="cbxTecnicos_SelectedOption($event)"
+                                                                        <mat-autocomplete autoActiveFirstOption #_cbxTecnicos="matAutocomplete" [displayWith]="fn_txtTecnico" (optionSelected)="cbxTecnicos_SelectedOption($event)"
                                                                             appCbxPaginado (cargarMas)="oCbxTecnicos.fn_cargarMas()" (paginaVisible)="oCbxTecnicos.iPaginaVisible = $event">
                                                                             <mat-option *ngFor="let tecnico of cbxTecnicos" [value]="tecnico">{{ tecnico.nombre }}</mat-option>
                                                                             <mat-option value="" *ngIf="cbxTecnicos.length == 0 && manoObraForm.tecnicoDesc">No se encontró nada...</mat-option>
@@ -956,6 +992,7 @@
                         </div>
                         <mat-autocomplete autoActiveFirstOption
                                             #cbxProduct="matAutocomplete"
+                                            [displayWith]="fn_txtRefaccion"
                                             (optionSelected)="cbxProducts_SelectedOption( $event )"
                             appCbxPaginado (cargarMas)="oCbxProducts.fn_cargarMas()" (paginaVisible)="oCbxProducts.iPaginaVisible = $event">
                             <mat-option *ngFor="let item of cbxProducts" [value]="item">
@@ -983,12 +1020,14 @@
                         </div>
                     </div>
                     <div class="col-6 col-md-2">
-                        <label class="inline-label">Precio</label>
+                        <!-- Trabajo interno (analisis/052): el precio es el costo, no se captura. -->
+                        <label class="inline-label">{{ bTrabajoInterno ? 'Costo' : 'Precio' }}</label>
                         <div class="inline-con-boton">
                         <div class="inline-wrap">
                             <input #refaccionProductoPrecioInput
                                    class="inline-input with-suffix text-right"
                                    type="number" [(ngModel)]="refaccionForm.precio" min="0" placeholder="0.00"
+                                   [readonly]="bTrabajoInterno"
                                    (blur)="fn_validateRefaccionProductoPrecio()"
                                    (keyup.enter)="fn_agregarRefaccion()">
                             <span class="inline-suffix">$</span>
@@ -1027,7 +1066,7 @@
                         </div>
                     </div>
                     <div class="col-6 col-md-2">
-                        <label class="inline-label">Precio</label>
+                        <label class="inline-label">{{ bTrabajoInterno ? 'Costo' : 'Precio' }}</label>
                         <div class="inline-con-boton">
                         <div class="inline-wrap">
                             <input #refaccionPorDefinirPrecioInput
@@ -1141,7 +1180,7 @@
                                               matTooltip="Limpiar"
                                               (click)="cbxServiciosExternos_Clear(); $event.stopPropagation()">close</mat-icon>
                         </div>
-                        <mat-autocomplete autoActiveFirstOption #_cbxServiciosExternos="matAutocomplete" (optionSelected)="cbxServiciosExternos_SelectedOption($event)"
+                        <mat-autocomplete autoActiveFirstOption #_cbxServiciosExternos="matAutocomplete" [displayWith]="fn_txtServicioExterno" (optionSelected)="cbxServiciosExternos_SelectedOption($event)"
                             appCbxPaginado (cargarMas)="oCbxServiciosExternos.fn_cargarMas()" (paginaVisible)="oCbxServiciosExternos.iPaginaVisible = $event">
                             <mat-option *ngFor="let role of cbxServiciosExternos" [value]="role">{{ role.name }}</mat-option>
                             <mat-option value="" *ngIf="cbxServiciosExternos.length == 0 && servicioExternoForm.servicioExternoDesc">No se encontró nada...</mat-option>
@@ -1157,10 +1196,10 @@
                             <input #servicioExternoCantidadInput
                                    class="inline-input text-right"
                                    type="number" [(ngModel)]="servicioExternoForm.cantidad" min="1" placeholder="1"
-                                   (keyup.enter)="tall_verCostos ? fn_focusServicioExternoCosto() : fn_focusServicioExternoPrecio()">
+                                   (keyup.enter)="( tall_verCostos && !bTrabajoInterno ) ? fn_focusServicioExternoCosto() : fn_focusServicioExternoPrecio()">
                         </div>
                     </div>
-                    <div class="col-6 col-md-2" *ngIf="tall_verCostos">
+                    <div class="col-6 col-md-2" *ngIf="tall_verCostos && !bTrabajoInterno">
                         <label class="inline-label">Costo</label>
                         <div class="inline-wrap">
                             <input #servicioExternoCostoInput
@@ -1171,7 +1210,8 @@
                         </div>
                     </div>
                     <div class="col-6 col-md-2">
-                        <label class="inline-label">Precio</label>
+                        <!-- Trabajo interno: se captura solo el costo (precio = costo). -->
+                        <label class="inline-label">{{ bTrabajoInterno ? 'Costo' : 'Precio' }}</label>
                         <div class="inline-con-boton">
                         <div class="inline-wrap">
                             <input #servicioExternoPrecioInput
@@ -1295,7 +1335,7 @@
                                                 </mat-select>
                                             </mat-form-field>
                                         </div>
-                    <div class="col-12 col-md-3" *ngIf="tall_verCostos">
+                    <div class="col-12 col-md-3" *ngIf="tall_verCostos && !bTrabajoInterno">
                         <label class="inline-label">Costo del Metal</label>
                         <div class="inline-wrap">
                             <!-- Solo lectura (analisis/023): sale de la cotización
@@ -1310,9 +1350,21 @@
                         </div>
                     </div>
                     <div class="col-12" [ngClass]="tall_verCostos ? 'col-md-3' : 'col-md-4'">
-                        <label class="inline-label">Valor del Metal</label>
+                        <label class="inline-label">{{ bTrabajoInterno ? 'Costo del Metal' : 'Valor del Metal' }}</label>
                         <div class="inline-con-boton">
-                        <div class="inline-wrap">
+                        <!-- Trabajo interno (analisis/052): el valor es el costo del día. -->
+                        <div class="inline-wrap" *ngIf="bTrabajoInterno">
+                            <input #metalAgranelCostoInternoInput
+                                   class="inline-input with-suffix text-right"
+                                   type="text"
+                                   [ngModel]="metalAgranelForm.costoMetal"
+                                   placeholder="0.00"
+                                   matTooltip="Se calcula con la cotización del día; no se captura"
+                                   readonly tabindex="-1"
+                                   (keyup.enter)="fn_agregarMetalAgranel()">
+                            <span class="inline-suffix">$</span>
+                        </div>
+                        <div class="inline-wrap" *ngIf="!bTrabajoInterno">
                             <input #metalAgranelValorMetalInput
                                    class="inline-input with-suffix text-right"
                                    type="text" inputmode="decimal"
@@ -1367,7 +1419,8 @@
         </div>
 
         <!-- SECCIÓN ACTIVO DEL CLIENTE: mismo patrón que Metal Agranel / Refacciones. -->
-        <div class="card-refacciones top30px" *ngIf="fn_mostrarSeccion( metalClienteList )">
+        <!-- Un trabajo interno no lleva metal del cliente (analisis/052). -->
+        <div class="card-refacciones top30px" *ngIf="!bTrabajoInterno && fn_mostrarSeccion( metalClienteList )">
             <div class="header-refacciones">
                 <h3 class="header-refacciones-h3">
                     <button *ngIf="tall_AddMetalCliente && !bIsReadOnly"

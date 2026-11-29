@@ -67,9 +67,14 @@
             </button>
         </div>
 
-        <!-- TimeCard (analisis/011, T17): solo informativo — el sistema no
-             convierte horas extra/retardos/faltas a dinero, quien captura
-             decide el monto con este dato a la vista. -->
+        <!-- TimeCard (analisis/011) + ajuste por horas (analisis/019): la
+             diferencia trabajadas − esperadas se paga o se descuenta sola
+             con el valor de la hora (sueldo base ÷ horas de la semana). -->
+        <div class="pcm-banner pcm-banner-error" *ngIf="!bSoloLectura && iIncompletas > 0">
+            <mat-icon>error</mat-icon>
+            <span>Tiene {{ iIncompletas }} día(s) incompleto(s) en el periodo: corrige los marcajes antes de pagar.</span>
+        </div>
+
         <div class="rc-horas" *ngIf="recibo.horasTrabajadas > 0 || recibo.horasEsperadas > 0">
             <div class="rc-horas-item">
                 <span class="rc-horas-valor">{{ recibo.horasTrabajadas }}</span>
@@ -102,7 +107,29 @@
         <p class="pcm-slim-hint rc-horas-aviso"
             *ngIf="recibo.bHorasVivas && (recibo.horasTrabajadas > 0 || recibo.horasEsperadas > 0)">
             <mat-icon>sync</mat-icon>
-            Horas al día: se actualizan solas si se corrige un marcaje, y quedan fijas al pagar.
+            Horas al día (solo días ya cerrados): se actualizan solas si se corrige un marcaje, y quedan fijas al pagar.
+        </p>
+
+        <div class="rc-ajuste" *ngIf="bAjusteCalculado">
+            <div class="rc-ajuste-calculo">
+                <mat-icon>calculate</mat-icon>
+                <span>{{ ajusteHorasDesc }}</span>
+            </div>
+            <div class="rc-ajuste-detalle">{{ valorHoraDesc }}</div>
+            <div class="rc-ajuste-manual" *ngIf="bAjusteManual">
+                <span class="rc-chip rc-chip--manual">Ajustado a mano</span>
+                <span>El sistema calculó: {{ montoCalculadoDesc }}</span>
+                <button mat-stroked-button type="button" *ngIf="!bSoloLectura && bAutorizado"
+                    (click)="fn_restablecerAjuste()">
+                    <mat-icon matPrefix class="my-icon">restart_alt</mat-icon>
+                    Volver al cálculo</button>
+            </div>
+        </div>
+
+        <p class="pcm-slim-hint" *ngIf="motivoSinAjusteDesc">{{ motivoSinAjusteDesc }}</p>
+
+        <p class="pcm-slim-hint" *ngIf="!bSoloLectura && bMostrarNotaSancion">
+            "Descuento por falta/retardo" es una sanción adicional: el tiempo no trabajado ya se descuenta en "Horas no trabajadas".
         </p>
 
         <!-- Estado de cuenta: percepciones a la izquierda, deducciones a la derecha -->
@@ -116,6 +143,8 @@
                     <div class="rc-linea-nombre">
                         {{ item.conceptoDesc }}
                         <mat-icon class="nr-icon-comisiones" *ngIf="item.bEsComisiones" matTooltip="Suma de la bitácora de comisiones del periodo">info</mat-icon>
+                        <span class="rc-chip" *ngIf="item.bAjusteHoras" [class.rc-chip--manual]="bAjusteManual"
+                            [matTooltip]="bAjusteManual ? 'Ya no se recalcula sola' : 'Se recalcula sola con las horas del checador'">{{ bAjusteManual ? 'Ajustado a mano' : 'Automático' }}</span>
                     </div>
                     <div class="rc-linea-monto">{{ item.monto | currency }}</div>
                     <div class="rc-linea-acciones" *ngIf="!bSoloLectura && bAutorizado">
@@ -139,6 +168,8 @@
                     <div class="rc-linea-nombre">
                         {{ item.conceptoDesc }}
                         <mat-icon class="nr-icon-comisiones" *ngIf="item.bEsComisiones" matTooltip="Suma de la bitácora de comisiones del periodo">info</mat-icon>
+                        <span class="rc-chip" *ngIf="item.bAjusteHoras" [class.rc-chip--manual]="bAjusteManual"
+                            [matTooltip]="bAjusteManual ? 'Ya no se recalcula sola' : 'Se recalcula sola con las horas del checador'">{{ bAjusteManual ? 'Ajustado a mano' : 'Automático' }}</span>
                     </div>
                     <div class="rc-linea-monto">{{ (item.bEsComisiones ? -item.monto : item.monto) | currency }}</div>
                     <div class="rc-linea-acciones" *ngIf="!bSoloLectura && bAutorizado">
@@ -182,11 +213,13 @@
             <mat-icon matPrefix class="my-icon">cancel</mat-icon>
             Cancelar pago</button>
 
-        <button mat-raised-button color="primary" type="button"
-        *ngIf="recibo?.estatus === 'BORRADOR' && fn_hasPermission('nomina_Pagar')"
-        (click)="fn_pagar()">
-            <mat-icon matPrefix class="my-icon">payments</mat-icon>
-            Pagar a este empleado</button>
+        <span *ngIf="recibo?.estatus === 'BORRADOR' && fn_hasPermission('nomina_Pagar')"
+            [matTooltip]="bPagable ? '' : 'Tiene ' + iIncompletas + ' día(s) incompleto(s): corrige los marcajes antes de pagar'">
+            <button mat-raised-button color="primary" type="button" [disabled]="!bPagable"
+            (click)="fn_pagar()">
+                <mat-icon matPrefix class="my-icon">payments</mat-icon>
+                Pagar a este empleado</button>
+        </span>
 
         <button mat-raised-button type="button" (click)="fn_close()">
             <mat-icon matPrefix class="my-icon">close</mat-icon>
