@@ -648,17 +648,19 @@ const insertUpdateConceptoBase = async(req, res = response) => {
                 { replacements: { idNominaConcepto, monto, updateDate: oGetDateNow, id }, type: dbConnection.QueryTypes.UPDATE }
             );
 
-            return res.json({ status: 0, message: "Concepto modificado con éxito." });
+            return res.json({ status: 0, message: "Concepto modificado con éxito.", data: { id } });
 
         }
 
-        await dbConnection.query(
+        const [insertId] = await dbConnection.query(
             `INSERT INTO empleado_conceptos_base (idEmpleado, idNominaConcepto, monto, createDate, idCreateUser)
              VALUES (:idEmpleado, :idNominaConcepto, :monto, :createDate, :idCreateUser)`,
             { replacements: { idEmpleado, idNominaConcepto, monto, createDate: oGetDateNow, idCreateUser: idUserLogON }, type: dbConnection.QueryTypes.INSERT }
         );
 
-        res.json({ status: 0, message: "Concepto agregado con éxito." });
+        // El modal de empleado guarda en lote: con el id, un renglón recién
+        // agregado se puede editar o quitar sin recargar la lista.
+        res.json({ status: 0, message: "Concepto agregado con éxito.", data: { id: insertId } });
 
     }catch(error){
 

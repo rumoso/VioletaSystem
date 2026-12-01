@@ -392,8 +392,41 @@ export class UserComponent implements OnInit, OnDestroy {
     return true;
   }
 
+  // Los cambios de la pestaña Empleado (datos laborales, conceptos base y
+  // horario) quedan pendientes hasta el botón Guardar: al cerrar se avisa.
   fn_close() {
-    this.dialogRef.close( this.huboCambios );
+
+    if( !this.empleadoDatos?.bHayPendientes ){
+      this.dialogRef.close( this.huboCambios );
+      return;
+    }
+
+    this.servicesGServ.showDialog('Cambios sin guardar'
+      , 'Hay cambios en la pestaña Empleado que no se han guardado'
+      , '¿Cerrar sin guardarlos?'
+      , 'Cerrar sin guardar', 'Volver')
+    .afterClosed().subscribe({
+      next: ( resp ) => {
+        if( resp ){
+          this.dialogRef.close( this.huboCambios );
+        }
+      }
+    });
+  }
+
+  // Después de guardar los datos de la persona, guarda lo pendiente de la
+  // pestaña Empleado. Regresa el mensaje de error, o '' si todo quedó.
+  private async fn_guardarEmpleado(): Promise<string> {
+
+    if( !this.empleadoDatos ){
+      return '';
+    }
+
+    const res = await this.empleadoDatos.fn_guardarPendientes();
+    if( res.bGuardo ){
+      this.huboCambios = true;
+    }
+    return res.ok ? '' : res.mensaje;
   }
 
   hasPermissionAction( action: string ): boolean{
@@ -424,15 +457,24 @@ export class UserComponent implements OnInit, OnDestroy {
         .subscribe({
           next: (resp: ResponseDB_CRUD) => {
 
-            if( resp.status === 0 ){
-              this.huboCambios = true;
-              if( data.pwd ){
-                this.bTienePwd = true;
-                this.userForm.pwd = '';
-              }
+            if( resp.status !== 0 ){
+              this.servicesGServ.showAlertIA( resp );
+              this.bShowSpinner = false;
+              return;
             }
-            this.servicesGServ.showAlertIA( resp );
-            this.bShowSpinner = false;
+
+            this.huboCambios = true;
+            if( data.pwd ){
+              this.bTienePwd = true;
+              this.userForm.pwd = '';
+            }
+
+            this.fn_guardarEmpleado().then( ( mensajeError ) => {
+              this.servicesGServ.showAlertIA( mensajeError
+                ? { status: 1, message: `Se guardaron los datos de la persona, pero no los de la pestaña Empleado: ${ mensajeError }` }
+                : resp );
+              this.bShowSpinner = false;
+            });
 
           },
           error: (ex) => {

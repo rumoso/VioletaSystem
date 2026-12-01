@@ -9,7 +9,7 @@
 
     <mat-dialog-content class="ucm-content">
 
-        <mat-tab-group (selectedTabChange)="fn_tabCambio($event)">
+        <mat-tab-group [preserveContent]="true" (selectedTabChange)="fn_tabCambio($event)">
 
             <mat-tab label="Datos">
 
@@ -348,7 +348,8 @@
                     [nombre]="sNombreCompleto"
                     [sucursalesAsignadas]="sucursalesByUserList"
                     [bSoloLectura]="bSoloLectura"
-                    (cambios)="huboCambios = true">
+                    (cambios)="huboCambios = true"
+                    (pedirGuardar)="fn_validFormPrincipal() && fn_saveUser()">
                 </app-empleado-datos>
             </mat-tab>
 

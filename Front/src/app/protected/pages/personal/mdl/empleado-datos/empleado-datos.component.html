@@ -14,14 +14,15 @@
 
         <div class="ed-seccion-titulo">
             <span>Datos laborales</span>
+            <span class="ed-chip-pendiente" *ngIf="!bSoloLectura && !bCargando && id > 0 && bDatosPendientes">Sin guardar</span>
             <span class="pcm-chip-baja" *ngIf="fechaBajaDesc">
                 Baja registrada el {{ fechaBajaDesc | date:'dd-MM-yyyy' }}
             </span>
         </div>
 
         <p class="pcm-slim-hint" *ngIf="!bCargando && id === 0">
-            Todavía no tiene datos de empleado. Captura al menos la fecha de ingreso y guarda para
-            habilitar sus conceptos de nómina y su horario.
+            Todavía no tiene datos de empleado. Captura al menos la fecha de ingreso y presiona
+            Guardar para habilitar sus conceptos de nómina y su horario.
         </p>
 
         <form [formGroup]="myForm" autocomplete="off" class="pcm-form">
@@ -90,7 +91,7 @@
                     <label class="pcm-slim-label">Horas de trabajo por semana *</label>
                     <input #horasInput class="pcm-slim-input" type="number" min="1" step="0.5"
                         formControlName="horasSemana"
-                        (keydown.enter)="fn_guardar()">
+                        (keydown.enter)="pedirGuardar.emit()">
                     <span class="pcm-slim-hint">Solo referencia — el control de horas usa el horario de abajo</span>
                 </div>
 
@@ -98,15 +99,10 @@
 
         </form>
 
-        <div class="ed-acciones" *ngIf="!bSoloLectura">
-            <button mat-raised-button type="button" *ngIf="id > 0" (click)="fn_verHistorialNomina()">
+        <div class="ed-acciones" *ngIf="!bSoloLectura && id > 0">
+            <button mat-raised-button type="button" (click)="fn_verHistorialNomina()">
                 <mat-icon matPrefix class="my-icon">history</mat-icon>
                 Historial de nómina</button>
-            <button mat-raised-button color="accent" type="button"
-                [disabled]="bGuardando"
-                (click)="fn_guardar()">
-                <mat-icon matPrefix class="my-icon">save</mat-icon>
-                {{ bGuardando ? 'Guardando...' : 'Guardar datos de empleado' }}</button>
         </div>
 
     </div>
@@ -114,7 +110,10 @@
     <!-- ═══ Conceptos base de nómina ═══ -->
     <div class="ed-seccion" *ngIf="id > 0">
 
-        <div class="ed-seccion-titulo"><span>Conceptos base de nómina</span></div>
+        <div class="ed-seccion-titulo">
+            <span>Conceptos base de nómina</span>
+            <span class="ed-chip-pendiente" *ngIf="bConceptosPendientes">Sin guardar</span>
+        </div>
 
         <div class="pcm-conceptos">
 
@@ -136,11 +135,11 @@
                     <label class="pcm-slim-label">Monto</label>
                     <input #montoInput class="pcm-slim-input" type="number" min="0.01" step="0.01"
                         placeholder="0.00" [formControl]="nuevoMontoControl"
-                        (keydown.enter)="fn_guardarConcepto()">
+                        (keydown.enter)="fn_aplicarConcepto()">
                 </div>
-                <button mat-raised-button color="accent" type="button" (click)="fn_guardarConcepto()">
-                    <mat-icon matPrefix class="my-icon">{{ conceptoEditando ? 'save' : 'add' }}</mat-icon>
-                    {{ conceptoEditando ? 'Guardar' : 'Agregar' }}</button>
+                <button mat-raised-button color="accent" type="button" (click)="fn_aplicarConcepto()">
+                    <mat-icon matPrefix class="my-icon">{{ conceptoEditando ? 'check' : 'add' }}</mat-icon>
+                    {{ conceptoEditando ? 'Cambiar' : 'Agregar' }}</button>
                 <button mat-icon-button type="button" *ngIf="conceptoEditando"
                     matTooltip="Cancelar edición"
                     (click)="fn_cancelarEdicion()">
@@ -155,6 +154,7 @@
                     <span class="pcm-secundario">
                         {{ item.tipo === 'PERCEPCION' ? 'Percepción (suma)' : 'Deducción (resta)' }}
                         <ng-container *ngIf="!item.conceptoActive"> · concepto inactivo</ng-container>
+                        <ng-container *ngIf="item.bPendiente"> · <b class="ed-texto-pendiente">sin guardar</b></ng-container>
                     </span>
                 </div>
                 <span class="pcm-chip-tipo"
@@ -175,6 +175,11 @@
                 Sin conceptos base — agrega al menos el sueldo base.
             </p>
 
+            <p class="pcm-slim-hint" *ngIf="conceptosQuitados.length > 0">
+                Se quitará{{ conceptosQuitados.length === 1 ? '' : 'n' }} al guardar:
+                <ng-container *ngFor="let q of conceptosQuitados; let ultimo = last">{{ q.conceptoDesc }}{{ ultimo ? '' : ', ' }}</ng-container>
+            </p>
+
         </div>
 
     </div>
@@ -182,16 +187,12 @@
     <!-- ═══ Horario ═══ -->
     <div class="ed-seccion" *ngIf="id > 0">
 
-        <div class="ed-seccion-titulo"><span>Horario</span></div>
+        <div class="ed-seccion-titulo">
+            <span>Horario</span>
+            <span class="ed-chip-pendiente" *ngIf="bHorarioPendiente">Sin guardar</span>
+        </div>
 
         <div class="pcm-timecard">
-
-            <div class="pcm-banner" *ngIf="bannerHorario"
-                [class.pcm-banner-ok]="bannerHorario.tipo === 'ok'"
-                [class.pcm-banner-error]="bannerHorario.tipo === 'error'">
-                <mat-icon>{{ bannerHorario.tipo === 'ok' ? 'check_circle' : 'error' }}</mat-icon>
-                <span>{{ bannerHorario.mensaje }}</span>
-            </div>
 
             <p class="pcm-slim-hint">
                 Horario propio (opcional). Si no capturas ningún día, se usa el horario de su sucursal.
@@ -215,12 +216,6 @@
                     Toma el de su sucursal / descanso
                 </div>
             </div>
-
-            <button mat-raised-button color="accent" type="button" *ngIf="!bSoloLectura"
-                [disabled]="bGuardandoHorario"
-                (click)="fn_guardarHorarioPropio()">
-                <mat-icon matPrefix class="my-icon">save</mat-icon>
-                {{ bGuardandoHorario ? 'Guardando...' : 'Guardar horario' }}</button>
 
         </div>
 
