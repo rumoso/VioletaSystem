@@ -10,7 +10,8 @@ import { AuthService } from 'src/app/auth/services/auth.service';
 // `descriptor` solo en algunos cuadros.
 export interface CapturaRostro {
   idReto: string;
-  frames: Array<{ t: number; landmarks: number[][]; descriptor?: number[] }>;
+  // score: confianza de la detección (analisis/060).
+  frames: Array<{ t: number; landmarks: number[][]; score?: number; descriptor?: number[] }>;
   // Miniatura del final de la grabación (analisis/039): el servidor la
   // guarda como evidencia solo en SIN_VIDA y en marcajes del checador.
   imgEvidencia?: string;

@@ -87,6 +87,7 @@ const fn_validarSecuencia = (frames) => {
 
     const oFrames = [];
     const descriptores = [];
+    const scores = [];
     let tAnterior = -1;
 
     for (const f of frames) {
@@ -106,6 +107,14 @@ const fn_validarSecuencia = (frames) => {
             descriptores.push(f.descriptor);
         }
 
+        // analisis/060: confianza de la detección (opcional; el registro la exige).
+        if (f.score !== undefined && f.score !== null) {
+            if (typeof f.score !== 'number' || !Number.isFinite(f.score) || f.score < 0 || f.score > 1) {
+                return fnError('La captura no es válida.');
+            }
+            scores.push(f.score);
+        }
+
         const m = fn_medirFrame(f.landmarks);
 
         if (!Number.isFinite(m.dx) || m.ipd <= 0) {
@@ -120,7 +129,7 @@ const fn_validarSecuencia = (frames) => {
         return fnError('La captura no es válida.');
     }
 
-    return { ok: true, frames: oFrames, descriptores };
+    return { ok: true, frames: oFrames, descriptores, scores };
 };
 
 // Dirección del giro respecto a la postura de frente, o null si no llega
@@ -262,7 +271,29 @@ const fn_validarVida = (oSecuencia, pasos) => {
     return { ok: true };
 };
 
+// ── Calidad del REGISTRO (analisis/060, de RH faceVida.revisarCalidad) ──
+// Tamaño del rostro (mediana de la distancia entre ojos) y confianza
+// mediana de la detección. Regresa { ok, motivo?, calidad: { ipd, score } }.
+const IPD_MINIMO_PX = 40;
+
+const fn_revisarCalidad = (oSecuencia, nCalidadMinima) => {
+    const ipd = _fn_mediana(oSecuencia.frames.map((f) => f.ipd));
+    const scores = oSecuencia.scores || [];
+    const score = scores.length ? _fn_mediana(scores) : null;
+    const calidad = { ipd: Math.round(ipd), score: score === null ? null : Math.round(score * 100) / 100 };
+
+    if (ipd < IPD_MINIMO_PX) {
+        return { ok: false, motivo: 'El rostro se ve muy pequeño: acércate a la cámara.', calidad };
+    }
+    if (score === null || score < nCalidadMinima) {
+        return { ok: false, motivo: 'La imagen no tiene la calidad mínima: busca buena luz de frente y mira a la cámara.', calidad };
+    }
+    return { ok: true, calidad };
+};
+
 module.exports = {
+    IPD_MINIMO_PX,
+    fn_revisarCalidad,
     PUNTOS_POR_FRAME,
     MS_POSTURA_INICIAL,
     fn_medirFrame,

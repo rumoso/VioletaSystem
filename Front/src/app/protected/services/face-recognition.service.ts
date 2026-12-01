@@ -41,6 +41,9 @@ export interface FaceDeteccion {
   puntos: number[][];
   // Distancia entre los centros de los ojos, en pixeles del video.
   ipdPx: number;
+  // Confianza de la detección (0 a 1): el servidor la usa para la calidad
+  // del registro (analisis/060, de RH).
+  score: number;
   descriptor?: number[];
 }
 
@@ -57,6 +60,7 @@ export class FaceRecognitionService {
 
   private faceapi: typeof FaceApi | null = null;
   private modelsLoadingPromise: Promise<void> | null = null;
+  private lienzoLuz: HTMLCanvasElement | null = null;
 
   async loadModels(): Promise<void> {
 
@@ -100,6 +104,9 @@ export class FaceRecognitionService {
         audio: false
       });
 
+      // Enfoque continuo donde la cámara lo permite (analisis/060, de RH).
+      try { await stream.getVideoTracks()[0]?.applyConstraints({ advanced: [{ focusMode: 'continuous' } as any] }); } catch { /* no lo soporta */ }
+
       videoEl.srcObject = stream;
       await videoEl.play();
 
@@ -138,7 +145,9 @@ export class FaceRecognitionService {
       return null;
     }
 
-    const opciones = new faceapi.TinyFaceDetectorOptions({ inputSize: iTamDetector });
+    // Confianza 0.4 (analisis/060, de RH): detecta también con luz regular;
+    // la calidad del registro la decide el servidor con el score.
+    const opciones = new faceapi.TinyFaceDetectorOptions({ inputSize: iTamDetector, scoreThreshold: 0.4 });
 
     const deteccion: any = bConDescriptor
       ? await faceapi.detectSingleFace(videoEl, opciones).withFaceLandmarks().withFaceDescriptor()
@@ -159,6 +168,7 @@ export class FaceRecognitionService {
       videoHeight: videoEl.videoHeight,
       puntos,
       ipdPx: this.fn_ipd(puntos),
+      score: Math.round((deteccion.detection.score ?? 0) * 1000) / 1000,
       // 4 decimales: no cambia la comparación y la petición cabe en el
       // límite del servidor.
       descriptor: bConDescriptor ? Array.from(deteccion.descriptor as Float32Array).map(n => Math.round(n * 10000) / 10000) : undefined
@@ -198,6 +208,25 @@ export class FaceRecognitionService {
     const s = [...arr].sort((a, b) => a - b);
     const m = Math.floor(s.length / 2);
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+
+  // Luz promedio (0–255) en la zona del rostro: solo para guiar ("busca
+  // más luz"). analisis/060, de RH.
+  fn_luz(videoEl: HTMLVideoElement, box: FaceDeteccion['box']): number {
+    const c = this.lienzoLuz ??= document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      return 128;
+    }
+    ctx.drawImage(videoEl, box.x, box.y, box.width, box.height, 0, 0, 32, 32);
+    const d = ctx.getImageData(0, 0, 32, 32).data;
+    let s = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      s += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    }
+    return s / (d.length / 4);
   }
 
   // Miniatura en base64 del centro del video (la del Face ID).

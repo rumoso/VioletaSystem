@@ -71,14 +71,24 @@
         <div class="fv-camera-wrap" [hidden]="!bCameraReady || bLoadingModels || resultadoPendiente || candidatosPendientes">
             <div class="fv-camera-stage">
                 <video #video class="fv-video" autoplay playsinline muted></video>
-                <div class="fv-guia-ovalo"
+                <!-- Lector de rostro (analisis/060, de RH): óvalo con esquinas, malla y láser que sigue la cara. -->
+                <div class="fv-cara" [ngClass]="estadoLector" aria-hidden="true"
                     [style.left.%]="ovaloXPct"
                     [style.top.%]="ovaloYPct"
                     [style.width.%]="ovaloAnchoPct"
-                    [style.height.%]="ovaloAltoPct"
-                    [class.buscando]="guiaEstado === 'buscando' && !bGrabando"
-                    [class.reacomoda]="guiaEstado === 'reacomoda' && !bGrabando"
-                    [class.alineado]="guiaEstado === 'alineado' || bGrabando"></div>
+                    [style.height.%]="ovaloAltoPct">
+                    <span class="fc-esq si"></span><span class="fc-esq sd"></span><span class="fc-esq ii"></span><span class="fc-esq id"></span>
+                    <div class="fc-ovalo"></div>
+                    <div class="fc-dentro">
+                        <div class="fc-malla"></div>
+                        <div class="fc-laser"></div>
+                    </div>
+                    <div class="fc-pulso" *ngIf="bGrabando"></div>
+                </div>
+                <div class="fc-estado" [ngClass]="estadoLector" aria-hidden="true">
+                    <span class="fc-punto"></span>
+                    {{ TEXTO_LECTOR[estadoLector] }}
+                </div>
                 <div class="fv-punto" *ngIf="puntoActual"
                     [class.izq]="puntoActual === 'IZQ'"
                     [class.der]="puntoActual === 'DER'"

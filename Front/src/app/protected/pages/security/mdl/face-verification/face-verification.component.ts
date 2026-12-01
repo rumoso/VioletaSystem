@@ -4,6 +4,7 @@ import { AuthService } from 'src/app/auth/services/auth.service';
 import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { CapturaRostro, FaceReferenceService, fn_faceReferenciaEstado } from 'src/app/protected/services/face-reference.service';
 import { DETECTOR_GRABACION, FaceDeteccion, FaceMedida, FaceRecognitionService } from 'src/app/protected/services/face-recognition.service';
+import { SonidoEscaneoService } from 'src/app/protected/services/sonido-escaneo.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ActionAuthorizationComponent } from '../../users/mdl/action-authorization/action-authorization.component';
 
@@ -87,6 +88,13 @@ export class FaceVerificationComponent implements OnDestroy {
   ovaloAnchoPct: number = 45;
   ovaloAltoPct: number = 60;
 
+  // Lector del rostro (analisis/060, de RH): clase de la animación y su
+  // letrero.
+  get estadoLector(): 'buscando' | 'reacomoda' | 'alineado' | 'escaneando' {
+    return this.bGrabando || this.bCapturing ? 'escaneando' : this.guiaEstado;
+  }
+  readonly TEXTO_LECTOR = { buscando: 'BUSCANDO ROSTRO', reacomoda: 'AJUSTANDO', alineado: 'ROSTRO DETECTADO', escaneando: 'ESCANEANDO' };
+
   // ── Grabación de la secuencia con el reto (analisis/037) ──
   bGrabando: boolean = false;
   puntoActual: string | null = null; // IZQ | DER
@@ -132,11 +140,15 @@ export class FaceVerificationComponent implements OnDestroy {
   // (analisis/042): los cm se estimaban con un campo de visión supuesto y
   // con la cámara frontal de un celular o una gran angular salían mal.
   // El rostro debe ocupar una fracción del lado corto del video.
-  private readonly RATIO_MIN = 0.28;     // más chico: "acércate"
+  private readonly RATIO_MIN = 0.26;     // más chico: "acércate"
   private readonly RATIO_MAX = 0.75;     // más grande: "aléjate"
   private readonly RATIO_IDEAL = 0.45;   // óvalo de guía cuando no hay rostro
   // Menos de esto entre los ojos y el descriptor sale de mala calidad.
   private readonly IPD_MINIMO_PX = 45;
+  // Luz promedio mínima en la cara (0–255) y giro máximo para "de frente"
+  // (analisis/060, de RH).
+  private readonly LUZ_MINIMA = 55;
+  private readonly DX_FRENTE = 0.1;
   // Ancho del rostro ≈ 2.4 distancias entre ojos.
   private readonly ANCHO_X_IPD = 2.4;
   // El óvalo rodea al rostro con un poco de aire.
@@ -148,10 +160,13 @@ export class FaceVerificationComponent implements OnDestroy {
   // caro y mientras se calcula no se ven los ojos. Límites dentro de lo
   // que acepta el servidor (faceLiveness.js: 8–200 cuadros, 3–15
   // descriptores).
+  // analisis/060 (de RH): el registro toma más tomas y más seguido (el
+  // servidor exige FACIAL_TOMAS_REGISTRO, 5 por defecto); identificar y
+  // verificar, pocas y ágiles.
   private readonly MS_FRAME = 60;
-  private readonly MS_DESCRIPTOR = 700;
-  private readonly MAX_DESCRIPTORES = 8;
-  private readonly MIN_DESCRIPTORES = 3;
+  private get MS_DESCRIPTOR(): number { return this.modo === 'ENROLAR' ? 450 : 650; }
+  private get MAX_DESCRIPTORES(): number { return this.modo === 'ENROLAR' ? 10 : 6; }
+  private get MIN_DESCRIPTORES(): number { return this.modo === 'ENROLAR' ? 5 : 3; }
   private readonly MIN_FRAMES = 8;
   private readonly MAX_FRAMES = 190;
   private readonly MS_MIN_GRABACION = 1200;
@@ -169,6 +184,7 @@ export class FaceVerificationComponent implements OnDestroy {
     , private faceRecognitionServ: FaceRecognitionService
     , private faceReferenceServ: FaceReferenceService
     , private authServ: AuthService
+    , private sonido: SonidoEscaneoService
     ) { }
 
   async ngOnInit() {
@@ -412,7 +428,7 @@ export class FaceVerificationComponent implements OnDestroy {
       return;
     }
 
-    const bAlineado = this.fn_evaluarEncuadre(det);
+    const bAlineado = this.fn_evaluarEncuadre(det, video);
 
     if (bAlineado) {
 
@@ -467,7 +483,7 @@ export class FaceVerificationComponent implements OnDestroy {
 
   }
 
-  private fn_evaluarEncuadre(det: FaceDeteccion): boolean {
+  private fn_evaluarEncuadre(det: FaceDeteccion, video: HTMLVideoElement): boolean {
 
     const vw = det.videoWidth;
     const vh = det.videoHeight;
@@ -499,6 +515,20 @@ export class FaceVerificationComponent implements OnDestroy {
     if (!bCentrado) {
       this.guiaEstado = 'reacomoda';
       this.guiaMensaje = 'Centra tu rostro en la pantalla';
+      return false;
+    }
+
+    // analisis/060 (de RH): de frente y con luz; si no, el descriptor sale
+    // malo.
+    if (Math.abs(this.faceRecognitionServ.fn_medir(det.puntos).dx) > this.DX_FRENTE) {
+      this.guiaEstado = 'reacomoda';
+      this.guiaMensaje = 'Mira de frente a la cámara';
+      return false;
+    }
+
+    if (this.faceRecognitionServ.fn_luz(video, box) < this.LUZ_MINIMA) {
+      this.guiaEstado = 'reacomoda';
+      this.guiaMensaje = 'Busca más luz de frente';
       return false;
     }
 
@@ -540,6 +570,7 @@ export class FaceVerificationComponent implements OnDestroy {
     }
 
     this.oReto = oResp.data;
+    this.sonido.iniciar();
     this.tRetoRecibido = Date.now();
     this.t0Grabacion = performance.now();
     this.tUltimoDescriptor = 0;
@@ -573,7 +604,12 @@ export class FaceVerificationComponent implements OnDestroy {
 
   }
 
-  private fn_cancelarGrabacion() {
+  // bConservarSonido: la captura va al servidor y el sonido se cierra con
+  // su respuesta.
+  private fn_cancelarGrabacion(bConservarSonido: boolean = false) {
+    if (this.bGrabando && !bConservarSonido) {
+      this.sonido.parar();
+    }
     this.bGrabando = false;
     this.puntoActual = null;
     this.instruccionReto = '';
@@ -613,7 +649,7 @@ export class FaceVerificationComponent implements OnDestroy {
 
     if (det) {
 
-      const frame: CapturaRostro['frames'][number] = { t, landmarks: det.puntos };
+      const frame: CapturaRostro['frames'][number] = { t, landmarks: det.puntos, score: det.score };
 
       if (det.descriptor) {
         frame.descriptor = det.descriptor;
@@ -640,6 +676,7 @@ export class FaceVerificationComponent implements OnDestroy {
 
     if (this.frames.length < this.MIN_FRAMES || this.iDescriptores < this.MIN_DESCRIPTORES) {
       this.fn_cancelarGrabacion();
+      this.sonido.fallo();
       this.mensaje = 'No se pudo ver bien tu rostro. Intenta de nuevo.';
       this.tPausaHasta = Date.now() + this.MS_PAUSA_TRAS_FALLO;
       return;
@@ -699,6 +736,7 @@ export class FaceVerificationComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.sonido.parar();
     this.fn_detenerSondeoGuia();
     this.fn_cancelarGrabacion();
     this.faceRecognitionServ.stopCamera(this.stream);
@@ -735,7 +773,7 @@ export class FaceVerificationComponent implements OnDestroy {
       imgEvidencia: this.faceRecognitionServ.captureThumb(this.videoRef.nativeElement)
     };
 
-    this.fn_cancelarGrabacion();
+    this.fn_cancelarGrabacion(true);
     this.bCapturing = true;
     this.mensaje = '';
 
@@ -772,6 +810,8 @@ export class FaceVerificationComponent implements OnDestroy {
   // para que se lea el mensaje.
   private fn_rechazoDelServidor(resp: ResponseGet, sMensajeDefault: string) {
 
+    this.sonido.fallo();
+
     this.mensaje = resp.message || sMensajeDefault;
     this.tPausaHasta = Date.now() + this.MS_PAUSA_TRAS_FALLO;
 
@@ -787,6 +827,7 @@ export class FaceVerificationComponent implements OnDestroy {
   // frente a la cámara sin entender por qué no pasaba nada. Quien abrió el
   // modal recibe `null`, igual que si cancelaran.
   private fn_rostroNoReconocido(sMensaje: string) {
+    this.sonido.fallo();
     this.fn_close();
     this.servicesGServ.showAlert('W', 'Rostro no reconocido', sMensaje);
   }
@@ -809,6 +850,8 @@ export class FaceVerificationComponent implements OnDestroy {
 
           if (d.resultado === 'UNICO') {
 
+            this.sonido.listo();
+
             // No se cierra todavía: se muestra a quién identificó y se
             // espera que el operador lo acepte.
             this.resultadoPendiente = {
@@ -823,6 +866,8 @@ export class FaceVerificationComponent implements OnDestroy {
 
           } else if (d.resultado === 'VARIOS') {
 
+            this.sonido.parar();
+
             // Más de una persona plausible: no se elige sola, se le
             // pregunta al operador cuál de ellas es.
             this.candidatosPendientes = (d.candidatos || []).map((c: any) => ({ referencia: c }));
@@ -834,6 +879,7 @@ export class FaceVerificationComponent implements OnDestroy {
         },
         error: () => {
           this.bCapturing = false;
+          this.sonido.fallo();
           this.mensaje = 'Problemas con el servicio. Intenta de nuevo.';
           this.tPausaHasta = Date.now() + this.MS_PAUSA_TRAS_FALLO;
         }
@@ -859,6 +905,8 @@ export class FaceVerificationComponent implements OnDestroy {
 
           if (d.resultado === 'COINCIDE') {
 
+            this.sonido.listo();
+
             this.resultadoPendiente = {
               nombre: d.persona.nombrePersona || nombrePersona || 'la persona esperada',
               similitud: d.persona.similitud,
@@ -876,6 +924,7 @@ export class FaceVerificationComponent implements OnDestroy {
         },
         error: () => {
           this.bCapturing = false;
+          this.sonido.fallo();
           this.mensaje = 'Problemas con el servicio. Intenta de nuevo.';
           this.tPausaHasta = Date.now() + this.MS_PAUSA_TRAS_FALLO;
         }
@@ -969,11 +1018,13 @@ export class FaceVerificationComponent implements OnDestroy {
         this.bShowSpinner = false;
         this.bCapturing = false;
         if (resp.status === 0) {
+          this.sonido.listo();
           this.servicesGServ.showAlertIA(resp, false);
           this.fn_close({ ok: true });
         } else {
-          // Prueba de vida fallida o reto vencido: se avisa en el modal y
-          // se vuelve a intentar solo.
+          // Prueba de vida fallida, reto vencido o calidad baja: se avisa
+          // en el modal y se vuelve a intentar solo.
+          this.sonido.fallo();
           this.mensaje = resp.message || 'No se pudo registrar el rostro. Intenta de nuevo.';
           this.tPausaHasta = Date.now() + this.MS_PAUSA_TRAS_FALLO;
         }
@@ -983,6 +1034,7 @@ export class FaceVerificationComponent implements OnDestroy {
         this.servicesGServ.showSnakbar( ex?.status === 401
           ? ( ex.error?.message || 'Tu sesión venció. Vuelve a iniciar sesión.' )
           : 'Error al guardar el Face ID' );
+        this.sonido.fallo();
         this.bShowSpinner = false;
         this.bCapturing = false;
         this.tPausaHasta = Date.now() + this.MS_PAUSA_TRAS_FALLO;

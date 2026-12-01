@@ -6,7 +6,7 @@ const { dbConnection } = require('../database/config');
 const { fn_parsearDescriptor, fn_comparar, fn_umbral } = require('../helpers/faceMatch');
 const { fn_propositoValido, fn_emitirComprobante } = require('../helpers/faceTicket');
 const { fn_logVerificacion } = require('../helpers/faceBitacora');
-const { fn_validarSecuencia, fn_validarVida, fn_descriptorPromedio } = require('../helpers/faceLiveness');
+const { fn_validarSecuencia, fn_validarVida, fn_descriptorPromedio, fn_revisarCalidad } = require('../helpers/faceLiveness');
 const { fn_ipCliente } = require('../helpers/ipCliente');
 const { fn_guardarEvidenciaPendiente, fn_esquemaEvidencia } = require('../helpers/faceEvidencia');
 const { fn_tieneMenu, fn_tieneAccion } = require('../helpers/permisos');
@@ -82,7 +82,8 @@ const _fn_leerCaptura = (idReto, frames, proposito) => {
 
     return {
         descriptor: fn_descriptorPromedio(oSecuencia.descriptores),
-        vida: fn_validarVida(oSecuencia, oReto.pasos)
+        vida: fn_validarVida(oSecuencia, oReto.pasos),
+        secuencia: oSecuencia
     };
 };
 
@@ -556,6 +557,38 @@ const saveFaceReference = async(req, res = response) => {
         });
 
         return res.json({ status: 1, message: MENSAJE_SIN_VIDA, data: { resultado: 'SIN_VIDA' } });
+    }
+
+    // analisis/060 (de RH): un registro de mala calidad empeora todas las
+    // identificaciones de esa persona. Se exigen tomas y calidad mínimas;
+    // el Face ID anterior, si hay, se queda como estaba.
+    try {
+
+        const nTomasMin = await fn_getConstanteNumero('FACIAL_TOMAS_REGISTRO', 5, 3, 12);
+        const nTomas = oCaptura.secuencia.descriptores.length;
+
+        if (nTomas < nTomasMin) {
+            return res.json({
+                status: 1,
+                message: `Se necesitan ${ nTomasMin } tomas del rostro; hubo ${ nTomas }. Intenta de nuevo con más calma.`,
+                data: { resultado: 'CALIDAD_BAJA' }
+            });
+        }
+
+        const oCalidad = fn_revisarCalidad(oCaptura.secuencia, await fn_getConstanteNumero('FACIAL_CALIDAD_MINIMA', 0.6, 0.3, 0.99));
+
+        if (!oCalidad.ok) {
+            return res.json({ status: 1, message: oCalidad.motivo, data: { resultado: 'CALIDAD_BAJA', calidad: oCalidad.calidad } });
+        }
+
+    } catch (error) {
+
+        return res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
     }
 
     const descriptor = oCaptura.descriptor;
