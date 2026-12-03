@@ -188,10 +188,5 @@
 
 /* Recibos con días incompletos: no se pueden pagar (analisis/019) */
 .nl-incompletos {
-    color: #c62828;
-}
-
-.nl-icon-deshabilitado {
-    color: #bdbdbd !important;
-    cursor: not-allowed;
+    color: #4527a0;
 }

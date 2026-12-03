@@ -1,0 +1,40 @@
+<div class="brs-vacio" *ngIf="aVista.length === 0">{{ sVacio }}</div>
+
+<ng-container *ngIf="aVista.length > 0">
+
+  <div class="brs-leyenda" *ngIf="bConSegunda && ( sLeyenda1 || sLeyenda2 )">
+    <span class="brs-leyenda-item"><span class="brs-punto"></span>{{ sLeyenda1 }}</span>
+    <span class="brs-leyenda-item"><span class="brs-punto brs-punto--2"></span>{{ sLeyenda2 }}</span>
+  </div>
+
+  <!-- Renglones: categorías con nombre largo. -->
+  <div class="brs-renglones" *ngIf="bHorizontal">
+    <div class="brs-renglon" *ngFor="let b of aVista; let i = index"
+         [class.brs-clic]="bClic" (click)="fn_clic( i )"
+         [matTooltip]="b.sTooltip" [matTooltipDisabled]="!b.sTooltip">
+      <span class="brs-renglon-etq" [title]="b.etiqueta">{{ b.etiqueta }}</span>
+      <span class="brs-renglon-pista">
+        <span class="brs-renglon-barra" [ngStyle]="{ 'width.%': b.pct }"></span>
+        <span class="brs-renglon-barra brs-renglon-barra--2" *ngIf="bConSegunda" [ngStyle]="{ 'width.%': b.pct2 }"></span>
+      </span>
+      <span class="brs-renglon-valor">{{ b.valor | currency:'MXN':'symbol-narrow':'1.0-0' }}</span>
+    </div>
+  </div>
+
+  <!-- Columnas: series en el tiempo. -->
+  <div class="brs-scroll" *ngIf="!bHorizontal">
+    <div class="brs-columnas" [class.brs-columnas--ancha]="bAncha">
+      <div class="brs-col" *ngFor="let b of aVista; let i = index"
+           [class.brs-clic]="bClic" (click)="fn_clic( i )"
+           [matTooltip]="b.sTooltip || ( b.etiqueta + ': ' + ( b.valor | currency ) + ( b.valor2 !== null ? ' · ' + sLeyenda2 + ': ' + ( b.valor2 | currency ) : '' ) )">
+        <span class="brs-col-valor">{{ b.sValor }}</span>
+        <div class="brs-col-barras">
+          <span class="brs-col-barra" [ngStyle]="{ 'height.%': b.pct }"></span>
+          <span class="brs-col-barra brs-col-barra--2" *ngIf="bConSegunda" [ngStyle]="{ 'height.%': b.pct2 }"></span>
+        </div>
+        <span class="brs-col-etq">{{ b.etiqueta }}</span>
+      </div>
+    </div>
+  </div>
+
+</ng-container>

@@ -12,26 +12,26 @@ import { fnLimpiarTexto } from '../../protected/utils/limpiar-texto.util';
  *
  * Aplica sola (sin tocar templates). No aplica a contraseñas, combos
  * (matAutocomplete), montos (currencyMask, appDecimalNumber) ni a campos
- * con el atributo `sinLimpiar`.
+ * con el atributo `sinLimpiar` o `campoSecreto` (contraseñas type="text").
  */
 @Directive({
   // Literal (el compilador AOT no evalúa .join()).
   selector:
-    'input[ngModel]:not([type]):not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar])' +
+    'input[ngModel]:not([type]):not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar]):not([campoSecreto])' +
     ', ' +
-    'input[type=text][ngModel]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar])' +
+    'input[type=text][ngModel]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar]):not([campoSecreto])' +
     ', ' +
-    'input[type=search][ngModel]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar])' +
+    'input[type=search][ngModel]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar]):not([campoSecreto])' +
     ', ' +
-    'textarea[ngModel]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar])' +
+    'textarea[ngModel]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar]):not([campoSecreto])' +
     ', ' +
-    'input[formControlName]:not([type]):not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar])' +
+    'input[formControlName]:not([type]):not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar]):not([campoSecreto])' +
     ', ' +
-    'input[type=text][formControlName]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar])' +
+    'input[type=text][formControlName]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar]):not([campoSecreto])' +
     ', ' +
-    'input[type=search][formControlName]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar])' +
+    'input[type=search][formControlName]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar]):not([campoSecreto])' +
     ', ' +
-    'textarea[formControlName]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar])'
+    'textarea[formControlName]:not([matAutocomplete]):not([currencyMask]):not([appDecimalNumber]):not([appDecimalNumberNeg]):not([sinLimpiar]):not([campoSecreto])'
 })
 export class LimpiarTextoDirective {
 

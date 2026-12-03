@@ -2,11 +2,14 @@ const { Router } = require('express');
 const { check } = require('express-validator');
 
 const { validarCampos } = require('../middlewares/validar-campos');
+const { validarSesion } = require('../middlewares/validar-sesion');
 
 const {
     getEstadoTimecard
     , insertMarcaje
     , insertMarcajeManual
+    , insertComentarioAsistencia
+    , getReporteAsistencia
     , getAsistenciaList
     , getAsistenciaSemanal
     , getHorarioSucursal
@@ -30,16 +33,29 @@ router.post('/insertMarcaje', [
     validarCampos
 ], insertMarcaje);
 
-// --- Captura/corrección manual (permiso especial) ---
+// --- Captura/corrección manual: RETIRADA (analisis/062) ---
+// Responde que no se puede, sin tocar la base.
 
-router.post('/insertMarcajeManual', [
-    check('idEmpleado', 'El empleado es obligatorio').not().isEmpty(),
-    check('tipo', 'El tipo de marcaje es obligatorio').not().isEmpty(),
-    check('fechaHora', 'La fecha/hora es obligatoria').not().isEmpty(),
-    check('motivo', 'El motivo es obligatorio').not().isEmpty(),
-    check('auth_idUser', 'La autorización especial es obligatoria').isInt({ gt: 0 }),
+router.post('/insertMarcajeManual', insertMarcajeManual);
+
+// --- Comentarios de RH (analisis/062): solo altas ---
+
+router.post('/insertComentarioAsistencia', [
+    validarSesion,
+    check('idEmpleado', 'El empleado es obligatorio').isInt({ gt: 0 }),
+    check('fecha', 'La fecha es obligatoria').not().isEmpty(),
+    check('comentario', 'El comentario es obligatorio').not().isEmpty(),
     validarCampos
-], insertMarcajeManual);
+], insertComentarioAsistencia);
+
+// --- Reporte de asistencia (analisis/062) ---
+
+router.post('/getReporteAsistencia', [
+    validarSesion,
+    check('startDate', 'La fecha de inicio es obligatoria').not().isEmpty(),
+    check('endDate', 'La fecha final es obligatoria').not().isEmpty(),
+    validarCampos
+], getReporteAsistencia);
 
 // --- Consulta ---
 

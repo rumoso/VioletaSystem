@@ -25,7 +25,12 @@
 --    - tall_CrearInterno: ver y usar el botón "Taller interno".
 --    - tall_FirmarComoEncargadoSucursal (especial, código o rostro):
 --      firmar o aceptar en lugar del encargado de la sucursal.
---    La asignación a puestos se hace desde la pantalla de Puestos.
+--    Admin y CEO las reciben aquí.
+-- 6. Puesto "Encargado de sucursal" con el tipo 5, y su permiso de
+--    `tall_FirmarComoEncargadoSucursal` (2026-11-30). Sin el puesto,
+--    ninguna sucursal tiene encargado y solo Admin o CEO pueden firmar.
+--    QUIÉN lo ocupa se elige en Puestos, y esa persona necesita además
+--    la sucursal asignada.
 -- ============================================================
 
 -- ── 1. Tipo de folio ──
@@ -76,15 +81,51 @@ LIMIT 1;
 
 UPDATE actions SET nSpecial = 1 WHERE name = 'tall_FirmarComoEncargadoSucursal';
 
--- Admin y CEO, como las demás acciones de taller. Los encargados firman
--- con su código o rostro: el modal de autorización solo acepta a quien
--- tenga la acción, así que al puesto "Encargado de sucursal" se le da
--- `tall_FirmarComoEncargadoSucursal` (y al de taller,
--- `tall_AceptarComoEncargado`) desde la pantalla de Puestos.
+-- Admin y CEO, como las demás acciones de taller.
 INSERT INTO actionsconf (createDate, relationType, idRelation, idAction, active)
 SELECT NOW(), 'R', R.idRol, A.idAction, 1
 FROM roles R CROSS JOIN actions A
 WHERE R.name IN ('Admin', 'CEO') AND A.name IN ('tall_CrearInterno', 'tall_FirmarComoEncargadoSucursal')
+  AND NOT EXISTS ( SELECT 1 FROM actionsconf AC WHERE AC.relationType = 'R' AND AC.idRelation = R.idRol AND AC.idAction = A.idAction );
+
+-- ── 6. Puesto "Encargado de sucursal" ──
+-- Mismo patrón que "Encargado de taller" (taller_encargado.sql): el id
+-- sale de getIDKeyByUserWithOUT, como cuando se crea desde la pantalla de
+-- Puestos, y se busca por NOMBRE para no duplicarlo. Si ya existía (por
+-- ejemplo creado a mano), solo se le asegura el tipo.
+DROP PROCEDURE IF EXISTS `tmp_insert_puesto_encargado_sucursal`;
+
+DELIMITER $$
+
+CREATE PROCEDURE `tmp_insert_puesto_encargado_sucursal`()
+BEGIN
+
+    DECLARE v_idUserC BIGINT;
+
+    IF NOT EXISTS ( SELECT 1 FROM roles WHERE name = 'Encargado de sucursal' ) THEN
+        SET v_idUserC = ( SELECT MIN(idUser) FROM users );
+        CALL getIDKeyByUserWithOUT( v_idUserC, @idNewEncargadoSucursal );
+        INSERT INTO roles ( idRol, createDate, name, description, idTipoRol, bSistema, active )
+        VALUES ( @idNewEncargadoSucursal, NOW(), 'Encargado de sucursal',
+                 'Firma al crear un trabajo interno de taller y lo acepta para pasarlo a mostrador.', 5, 0, 1 );
+    ELSE
+        UPDATE roles SET idTipoRol = 5 WHERE name = 'Encargado de sucursal';
+    END IF;
+
+END$$
+
+DELIMITER ;
+
+CALL `tmp_insert_puesto_encargado_sucursal`();
+DROP PROCEDURE IF EXISTS `tmp_insert_puesto_encargado_sucursal`;
+
+-- El encargado firma con su código o rostro, y el modal de autorización
+-- solo acepta a quien tenga la acción: por eso va al puesto. (Al de
+-- taller, `tall_AceptarComoEncargado`, se le da desde Puestos.)
+INSERT INTO actionsconf (createDate, relationType, idRelation, idAction, active)
+SELECT NOW(), 'R', R.idRol, A.idAction, 1
+FROM roles R CROSS JOIN actions A
+WHERE R.name = 'Encargado de sucursal' AND A.name = 'tall_FirmarComoEncargadoSucursal'
   AND NOT EXISTS ( SELECT 1 FROM actionsconf AC WHERE AC.relationType = 'R' AND AC.idRelation = R.idRol AND AC.idAction = A.idAction );
 
 -- Confirmación:
@@ -94,3 +135,6 @@ WHERE R.name IN ('Admin', 'CEO') AND A.name IN ('tall_CrearInterno', 'tall_Firma
 --   SELECT sKey, sValue FROM constantes WHERE sKey = 'conf_VioletaInterno';
 --   SELECT * FROM roles_tipo WHERE idTipoRol = 5;
 --   SELECT name, nSpecial FROM actions WHERE name IN ('tall_CrearInterno', 'tall_FirmarComoEncargadoSucursal');
+--   SELECT idRol, name, idTipoRol, active FROM roles WHERE name = 'Encargado de sucursal';
+--   SELECT R.name, A.name FROM actionsconf AC INNER JOIN roles R ON R.idRol = AC.idRelation AND AC.relationType = 'R'
+--     INNER JOIN actions A ON A.idAction = AC.idAction WHERE R.name = 'Encargado de sucursal' AND AC.active = 1;

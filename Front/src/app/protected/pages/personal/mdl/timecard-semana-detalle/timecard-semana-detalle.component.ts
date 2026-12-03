@@ -3,13 +3,14 @@ import { Component, Inject, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { TimecardService } from 'src/app/protected/services/timecard.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
-import { ActionAuthorizationComponent } from '../../../security/users/mdl/action-authorization/action-authorization.component';
-import { TimecardMarcajeManualComponent } from '../timecard-marcaje-manual/timecard-marcaje-manual.component';
+import { TimecardComentarComponent } from '../timecard-comentar/timecard-comentar.component';
+import { fn_minutosDesc, fn_tiempoDesc } from 'src/app/protected/utils/numero.util';
 import {
   RangoSemana,
   ResumenSemanalItem,
   fn_toISODate,
   fn_diaLargoDesc,
+  fn_rangoConsulta,
   fn_rangoCorto,
   fn_horasColumna,
   fn_horasColor,
@@ -23,14 +24,23 @@ import {
 // listado (resumenItem), para que listado y detalle nunca puedan
 // mostrar números distintos de la misma semana.
 
-const GRUPO_ROL_A_TIPO: { [key: string]: string } = {
-  'JORNADA:inicio': 'ENTRADA_JORNADA',
-  'JORNADA:fin': 'SALIDA_JORNADA',
-  'COMIDA:inicio': 'SALIDA_COMIDA',
-  'COMIDA:fin': 'ENTRADA_COMIDA',
-  'PERMISO:inicio': 'SALIDA_PERMISO',
-  'PERMISO:fin': 'ENTRADA_PERMISO'
-};
+// Los marcajes son intocables (analisis/062): aquí no se capturan ni se
+// corrigen. Quien tiene timecard_Comentar deja comentarios de RH sobre
+// el día; no cambian horas ni retardos y no se editan ni se borran.
+
+// Vista del detalle: un renglón por día (hoja de asistencia) con una
+// barra de tiempo. La barra es solo lectura de los marcajes: verde lo
+// trabajado, huecos la comida y el permiso, rojo un marcaje sin pareja.
+interface SegmentoBarra { izquierda: number; ancho: number; clase: string; titulo: string; }
+interface MarcaEje { izquierda: number; texto: string; }
+
+const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+// Eje por default de la barra: 8:00 a 20:00. Se ensancha solo (a horas
+// cerradas) si algún marcaje de la semana cae fuera.
+const EJE_INICIO_DEFAULT = 8 * 60;
+const EJE_FIN_DEFAULT = 20 * 60;
 
 const GRUPO_LABEL: { [key: string]: string } = {
   'JORNADA': 'Jornada laboral',
@@ -47,12 +57,15 @@ export class TimecardSemanaDetalleComponent implements OnInit {
 
   resumenItem!: ResumenSemanalItem;
   semana!: RangoSemana;
-  bModoEdicion: boolean = false;
+  bPuedeComentar: boolean = false;
 
   bShowSpinner: boolean = false;
   huboCambios: boolean = false;
 
   dias: any[] = [];
+  marcasEje: MarcaEje[] = [];
+  private iEjeInicio: number = EJE_INICIO_DEFAULT;
+  private iEjeFin: number = EJE_FIN_DEFAULT;
   hoyISO: string = fn_toISODate(new Date());
 
   constructor(
@@ -67,7 +80,8 @@ export class TimecardSemanaDetalleComponent implements OnInit {
 
     this.resumenItem = this.ODataP.resumenItem;
     this.semana = this.ODataP.semana;
-    this.bModoEdicion = !!this.ODataP.bModoEdicion && !this.resumenItem.bPagada;
+    // Comentar también aplica a semanas pagadas: no cambia el recibo.
+    this.bPuedeComentar = !!this.ODataP.bPuedeComentar;
 
     this.fn_cargar();
 
@@ -111,6 +125,7 @@ export class TimecardSemanaDetalleComponent implements OnInit {
       .subscribe({
         next: (resp: any) => {
           this.dias = resp.status === 0 ? (resp.data.dias || []) : [];
+          this.fn_prepararBarras();
           this.bShowSpinner = false;
         },
         error: (ex: HttpErrorResponse) => {
@@ -124,6 +139,119 @@ export class TimecardSemanaDetalleComponent implements OnInit {
 
   fn_diaTitulo( dia: any ): string {
     return fn_diaLargoDesc(dia.fecha);
+  }
+
+  // 'YYYY-MM-DD' → "Sáb 28 nov" (sin pasar por zona horaria).
+  fn_diaCorto( dia: any ): string {
+    const [ y, m, d ] = String(dia.fecha || '').split('-').map(Number);
+    if (!d) {
+      return String(dia.fecha || '');
+    }
+    return `${ DIAS_CORTOS[ new Date(y, m - 1, d).getDay() ] } ${ d } ${ MESES_CORTOS[m - 1] }`;
+  }
+
+  // ── Barra de tiempo ──
+
+  // Minuto del día de un marcaje (misma lectura que fn_horaDesc).
+  private fn_minutoDelDia( fechaHora: string | null ): number | null {
+    if (!fechaHora) {
+      return null;
+    }
+    const d = new Date(fechaHora);
+    return d.getUTCHours() * 60 + d.getUTCMinutes();
+  }
+
+  private fn_pct( minuto: number ): number {
+    const total = this.iEjeFin - this.iEjeInicio;
+    const pct = ((minuto - this.iEjeInicio) / total) * 100;
+    return Math.round(Math.min(100, Math.max(0, pct)) * 100) / 100;
+  }
+
+  // Calcula el eje de la semana y deja en cada día sus segmentos y sus
+  // textos ya armados (nada de cálculos en el template).
+  private fn_prepararBarras() {
+
+    let iMin = EJE_INICIO_DEFAULT;
+    let iMax = EJE_FIN_DEFAULT;
+
+    for (const dia of this.dias) {
+      for (const op of (dia.operaciones || [])) {
+        for (const m of [ this.fn_minutoDelDia(op.inicio), this.fn_minutoDelDia(op.fin) ]) {
+          if (m !== null) {
+            iMin = Math.min(iMin, Math.floor(m / 60) * 60);
+            iMax = Math.max(iMax, Math.ceil(m / 60) * 60);
+          }
+        }
+      }
+    }
+
+    this.iEjeInicio = iMin;
+    this.iEjeFin = iMax;
+
+    // Marcas cada 2 h (cada 3 h si el eje es muy largo).
+    const iPaso = (iMax - iMin) > 14 * 60 ? 180 : 120;
+    this.marcasEje = [];
+    for (let m = iMin; m <= iMax; m += iPaso) {
+      this.marcasEje.push({ izquierda: this.fn_pct(m), texto: `${ m / 60 }:00` });
+    }
+
+    for (const dia of this.dias) {
+      dia.segmentos = this.fn_segmentos(dia);
+      dia.sJornada = this.fn_textoGrupo(dia, 'JORNADA');
+      dia.sComida = this.fn_textoGrupo(dia, 'COMIDA');
+      dia.sPermiso = this.fn_textoGrupo(dia, 'PERMISO');
+      dia.bJornadaIncompleta = (dia.operaciones || []).some((op: any) => op.grupo === 'JORNADA' && (!op.inicio || !op.fin));
+      dia.bManual = (dia.operaciones || []).some((op: any) => op.bManual);
+    }
+  }
+
+  private fn_segmentos( dia: any ): SegmentoBarra[] {
+
+    // La jornada va primero para que comida y permiso se pinten encima.
+    const ops = [ ...(dia.operaciones || []) ].sort((a: any, b: any) =>
+      (a.grupo === 'JORNADA' ? 0 : 1) - (b.grupo === 'JORNADA' ? 0 : 1));
+
+    const segmentos: SegmentoBarra[] = [];
+
+    for (const op of ops) {
+
+      const ini = this.fn_minutoDelDia(op.inicio);
+      const fin = this.fn_minutoDelDia(op.fin);
+      const label = this.fn_operacionLabel(op.grupo);
+
+      if (ini !== null && fin !== null) {
+        const izquierda = this.fn_pct(ini);
+        segmentos.push({
+          izquierda,
+          ancho: Math.max(0.6, Math.round((this.fn_pct(fin) - izquierda) * 100) / 100),
+          clase: String(op.grupo || '').toLowerCase(),
+          titulo: `${ label }: ${ this.fn_horaDesc(op.inicio) } – ${ this.fn_horaDesc(op.fin) } (${ this.fn_duracionDesc(op.duracionMinutos) })`
+        });
+      } else if (ini !== null || fin !== null) {
+        // Marcaje sin pareja: una marca roja donde sí hubo registro.
+        const m = (ini !== null ? ini : fin) as number;
+        segmentos.push({
+          izquierda: Math.min(98.8, this.fn_pct(m)),
+          ancho: 1.2,
+          clase: 'incompleta',
+          titulo: `${ label }: ${ ini !== null ? this.fn_horaDesc(op.inicio) + ' – falta la salida' : 'falta la entrada – ' + this.fn_horaDesc(op.fin) }`
+        });
+      }
+    }
+
+    return segmentos;
+  }
+
+  // "08:59 – 18:02"; si hay varias del mismo tipo, separadas por " · ".
+  private fn_textoGrupo( dia: any, grupo: string ): string {
+    return (dia.operaciones || [])
+      .filter((op: any) => op.grupo === grupo)
+      .map((op: any) => {
+        if (!op.inicio) { return `falta entrada – ${ this.fn_horaDesc(op.fin) }`; }
+        if (!op.fin) { return `${ this.fn_horaDesc(op.inicio) } – falta salida`; }
+        return `${ this.fn_horaDesc(op.inicio) } – ${ this.fn_horaDesc(op.fin) }`;
+      })
+      .join(' · ');
   }
 
   fn_diaEsFuturo( dia: any ): boolean {
@@ -168,90 +296,65 @@ export class TimecardSemanaDetalleComponent implements OnInit {
     if (minutos === null || minutos === undefined) {
       return '—';
     }
-    const horas = Math.floor(minutos / 60);
-    const mins = minutos % 60;
-    if (horas === 0) {
-      return `${ mins } min`;
-    }
-    return `${ horas } h ${ mins } min`;
+    return fn_minutosDesc(minutos);
   }
 
-  // ── Captura / corrección manual (analisis/011, mismo camino) ──
+  // Horas del día en tiempo, nunca decimales: "8 h 13 min / 9 h esperadas".
+  fn_tiempoDesc( horas: any ): string {
+    return fn_tiempoDesc(horas);
+  }
 
-  fn_capturarEnDia( dia: any ) {
+  // ── Comentarios de RH (analisis/062) ──
 
-    if (!this.bModoEdicion) {
+  // createDate llega como 'YYYY-MM-DD HH:MM:SS' (hora de la tienda).
+  fn_comentarioFechaDesc( createDate: string ): string {
+    if (!createDate) {
+      return '';
+    }
+    const [ f, h ] = String(createDate).split(' ');
+    const [ y, m, d ] = f.split('-');
+    return `${ d }-${ m }-${ y } ${ (h || '').substring(0, 5) }`;
+  }
+
+  fn_comentar( dia: any ) {
+
+    if (!this.bPuedeComentar) {
       return;
     }
 
-    this.fn_autorizarYAbrirModal({
-      fechaHora: `${ dia.fecha } 09:00:00`
-    });
-
-  }
-
-  fn_corregirLeg( op: any, rol: 'inicio' | 'fin' ) {
-
-    if (!this.bModoEdicion) {
-      return;
-    }
-
-    const idMarcaje = rol === 'inicio' ? op.idMarcajeInicio : op.idMarcajeFin;
-    const fechaHora = rol === 'inicio' ? op.inicio : op.fin;
-
-    if (!idMarcaje) {
-      return;
-    }
-
-    this.fn_autorizarYAbrirModal({
-      idMarcajeCorrige: idMarcaje,
-      tipo: GRUPO_ROL_A_TIPO[`${ op.grupo }:${ rol }`],
-      fechaHora
-    });
-
-  }
-
-  private fn_autorizarYAbrirModal( extra: any ) {
-
-    this.servicesGServ.showModalWithParams(ActionAuthorizationComponent, {
-      actionName: 'timecard_CapturarManual'
-      , bShowAlert: false
-    }, '400px')
+    this.servicesGServ.showModalWithParams(TimecardComentarComponent, {
+      idEmpleado: this.resumenItem.idEmpleado,
+      nombreEmpleado: this.resumenItem.nombre,
+      fecha: dia.fecha,
+      fechaDesc: fn_diaLargoDesc(dia.fecha)
+    }, '520px')
     .afterClosed().subscribe({
-      next: (auth_idUser: any) => {
-
-        if (!auth_idUser) {
-          return;
+      next: (bGuardado: any) => {
+        if (bGuardado) {
+          this.huboCambios = true;
+          this.fn_cargar();
+          this.fn_refrescarResumen();
         }
-
-        this.servicesGServ.showModalWithParams(TimecardMarcajeManualComponent, {
-          idEmpleado: this.resumenItem.idEmpleado,
-          nombreEmpleado: this.resumenItem.nombre,
-          auth_idUser,
-          ...extra
-        }, '440px')
-        .afterClosed().subscribe({
-          next: (huboCambios: any) => {
-            if (huboCambios) {
-              this.huboCambios = true;
-              this.fn_cargar();
-              this.fn_refrescarResumen();
-            }
-          }
-        });
-
       }
     });
 
   }
 
-  // Tras corregir un marcaje, el encabezado (horas/chips) de ESTE
-  // modal también debe reflejarlo — si no, se queda mostrando el
+  // Tras comentar, el encabezado de ESTE modal se vuelve a pedir (el
+  // conteo de comentarios del listado cambia; horas y chips no). Antes
+  // de analisis/062 esto servía para la corrección manual: debía reflejarlo — si no, se queda mostrando el
   // resumen viejo con el que se abrió hasta que se cierre y se
   // reabra. El listado detrás se refresca aparte, al cerrar (huboCambios).
   private fn_refrescarResumen() {
 
-    this.timecardServ.CGetAsistenciaSemanal(this.semana.startDate, this.semana.endDate, this.resumenItem.idEmpleado)
+    // Mismo rango que el listado (solo días ya cerrados): con la semana
+    // completa, los días que faltan contarían como faltas.
+    const rango = fn_rangoConsulta(this.semana);
+    if (!rango) {
+      return;
+    }
+
+    this.timecardServ.CGetAsistenciaSemanal(rango.startDate, rango.endDate, this.resumenItem.idEmpleado)
       .subscribe({
         next: (resp: any) => {
           if (resp.status === 0 && resp.data && resp.data.length > 0) {

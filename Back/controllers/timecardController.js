@@ -7,6 +7,7 @@ const { fn_logExitoComprobante } = require('../helpers/faceBitacora');
 const { fn_imgPersona } = require('../helpers/facePersona');
 const { ID_ROL_EMPLEADO } = require('../helpers/constantes');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
+const { fn_tieneAccion } = require('../helpers/permisos');
 
 // TimeCard: control de horas trabajadas (analisis/011-timecard.md).
 // Cinco capas, cada una se corrige distinto:
@@ -815,111 +816,112 @@ const insertMarcaje = async(req, res = response) => {
     }
 };
 
-// Captura/corrección manual — SIEMPRE con autorización especial
-// (auth_idUser, validado en la ruta). No revalida la secuencia: es
-// precisamente el camino para el caso que la secuencia normal no
-// permite (olvido de checar, reabrir una jornada cerrada).
+// Captura/corrección manual RETIRADA (analisis/062): los marcajes son la
+// evidencia del checador y no se capturan ni se corrigen a mano. La ruta
+// se conserva para que un cliente viejo o un intento directo reciba un
+// mensaje claro; no toca la base. Lo único que RH puede hacer es comentar
+// (insertComentarioAsistencia).
 const insertMarcajeManual = async(req, res = response) => {
+    res.json({
+        status: 1,
+        message: 'Los marcajes no se capturan ni se corrigen a mano. Deja un comentario en el día.'
+    });
+};
+
+// ================================================================
+// Comentarios de RH (analisis/062)
+// Solo altas: un comentario no se edita ni se borra, y no cambia
+// marcajes, horas, retardos ni faltas.
+// ================================================================
+
+const COMENTARIO_MAX = 500;
+
+// Comentarios de un empleado en un rango, con autor, en orden de captura.
+// Una sola consulta; regresa una lista plana (cada uno con su `fecha`).
+const fn_getComentariosAsistencia = async(idEmpleado, fechaInicio, fechaFin, transaction) => {
+
+    const filas = await dbConnection.query(
+        `SELECT C.idComentario AS id, C.idEmpleado, DATE_FORMAT(C.fecha, '%Y-%m-%d') AS fecha,
+                C.comentario, C.idMarcaje,
+                DATE_FORMAT(C.createDate, '%Y-%m-%d %H:%i:%s') AS createDate,
+                IFNULL(U.name, '') AS autor
+         FROM timecard_comentarios AS C
+         LEFT JOIN users AS U ON U.idUser = C.idCreateUser
+         WHERE C.idEmpleado = :idEmpleado AND C.fecha BETWEEN :fechaInicio AND :fechaFin
+         ORDER BY C.fecha ASC, C.createDate ASC, C.idComentario ASC`,
+        { replacements: { idEmpleado, fechaInicio, fechaFin }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    return filas;
+};
+
+const insertComentarioAsistencia = async(req, res = response) => {
 
     const {
         idEmpleado
-        , tipo
-        , fechaHora
-        , idSucursal = null
-        , motivo
-        , idMarcajeCorrige = null
-        , auth_idUser = 0
-
-        , idUserLogON
+        , fecha
+        , idMarcaje = null
     } = req.body;
 
-    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
-
-    if (auth_idUser == 0) {
-        return res.json({ status: 1, message: "No se pudo capturar el marcaje porque no fue autorizada la acción." });
-    }
-    if (!TIPOS_MARCAJE.includes(tipo)) {
-        return res.json({ status: 1, message: "Tipo de marcaje inválido." });
-    }
-    if (!motivo || !motivo.trim()) {
-        return res.json({ status: 1, message: "El motivo es obligatorio." });
-    }
-
-    const transaction = await dbConnection.transaction();
+    const comentario = String(req.body.comentario || '').trim();
+    const idUser = req.idUserSesion;
 
     try {
 
+        if (!await fn_tieneAccion(idUser, 'timecard_Comentar')) {
+            return res.json({ status: 1, message: 'No tienes permiso para comentar la asistencia.' });
+        }
+
+        if (comentario.length === 0) {
+            return res.json({ status: 1, message: 'Escribe el comentario.' });
+        }
+        if (comentario.length > COMENTARIO_MAX) {
+            return res.json({ status: 1, message: `El comentario no puede pasar de ${ COMENTARIO_MAX } caracteres.` });
+        }
+
+        const sFecha = String(fecha || '').substring(0, 10);
+        if (!moment(sFecha, 'YYYY-MM-DD', true).isValid()) {
+            return res.json({ status: 1, message: 'La fecha no es válida.' });
+        }
+
         const [empleado] = await dbConnection.query(
-            `SELECT E.idEmpleado, E.idUser, U.name AS nombre
-             FROM empleados AS E
-             INNER JOIN users AS U ON U.idUser = E.idUser
-             WHERE E.idEmpleado = :idEmpleado LIMIT 1`,
-            { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT, transaction }
+            `SELECT idEmpleado FROM empleados WHERE idEmpleado = :idEmpleado LIMIT 1`,
+            { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT }
         );
 
         if (!empleado) {
-            await transaction.rollback();
-            return res.json({ status: 1, message: "El empleado no existe." });
+            return res.json({ status: 1, message: 'El empleado no existe.' });
         }
 
-        const sFecha = fechaHora.substring(0, 10);
-
-        if (idMarcajeCorrige) {
-
-            const [original] = await dbConnection.query(
-                `SELECT idMarcaje, idEmpleado, fecha FROM timecard_marcajes WHERE idMarcaje = :idMarcajeCorrige LIMIT 1`,
-                { replacements: { idMarcajeCorrige }, type: dbConnection.QueryTypes.SELECT, transaction }
+        if (idMarcaje) {
+            const [marcaje] = await dbConnection.query(
+                `SELECT idMarcaje FROM timecard_marcajes
+                 WHERE idMarcaje = :idMarcaje AND idEmpleado = :idEmpleado AND fecha = :sFecha LIMIT 1`,
+                { replacements: { idMarcaje, idEmpleado, sFecha }, type: dbConnection.QueryTypes.SELECT }
             );
-
-            if (!original || original.idEmpleado !== empleado.idEmpleado) {
-                await transaction.rollback();
-                return res.json({ status: 1, message: "El marcaje a corregir no existe o no es de este empleado." });
+            if (!marcaje) {
+                return res.json({ status: 1, message: 'El marcaje no es de este empleado ni de este día.' });
             }
-
-            await dbConnection.query(
-                `UPDATE timecard_marcajes SET bAnulado = 1 WHERE idMarcaje = :idMarcajeCorrige`,
-                { replacements: { idMarcajeCorrige }, type: dbConnection.QueryTypes.UPDATE, transaction }
-            );
         }
 
-        await dbConnection.query(
-            `INSERT INTO timecard_marcajes
-                (idEmpleado, idUser, fecha, fechaHora, tipo, idSucursal, origen, idMarcajeCorrige, motivo, auth_idUser, createDate, idCreateUser)
-             VALUES
-                (:idEmpleado, :idUser, :fecha, :fechaHora, :tipo, :idSucursal, 'MANUAL', :idMarcajeCorrige, :motivo, :auth_idUser, :createDate, :idCreateUser)`,
+        const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+
+        const [idComentario] = await dbConnection.query(
+            `INSERT INTO timecard_comentarios (idEmpleado, fecha, comentario, idMarcaje, createDate, idCreateUser)
+             VALUES (:idEmpleado, :sFecha, :comentario, :idMarcaje, :createDate, :idUser)`,
             {
-                replacements: {
-                    idEmpleado: empleado.idEmpleado, idUser: empleado.idUser, fecha: sFecha, fechaHora, tipo,
-                    idSucursal, idMarcajeCorrige, motivo, auth_idUser,
-                    createDate: oGetDateNow, idCreateUser: idUserLogON
-                },
-                type: dbConnection.QueryTypes.INSERT, transaction
+                replacements: { idEmpleado, sFecha, comentario, idMarcaje: idMarcaje || null, createDate: oGetDateNow, idUser },
+                type: dbConnection.QueryTypes.INSERT
             }
         );
 
-        await fn_recalcularJornada(empleado.idEmpleado, sFecha, idUserLogON, transaction);
-
-        if (idMarcajeCorrige) {
-            const [original2] = await dbConnection.query(
-                `SELECT fecha FROM timecard_marcajes WHERE idMarcaje = :idMarcajeCorrige LIMIT 1`,
-                { replacements: { idMarcajeCorrige }, type: dbConnection.QueryTypes.SELECT, transaction }
-            );
-            if (original2 && original2.fecha !== sFecha) {
-                // El marcaje corregido pertenecia a otro dia: recalcular tambien ese dia
-                await fn_recalcularJornada(empleado.idEmpleado, moment(original2.fecha).format('YYYY-MM-DD'), idUserLogON, transaction);
-            }
-        }
-
-        await transaction.commit();
-
         res.json({
             status: 0,
-            message: "Marcaje capturado con éxito."
+            message: 'Comentario agregado.',
+            insertID: idComentario
         });
 
     } catch (error) {
-
-        await transaction.rollback();
 
         res.json({
             status: 2,
@@ -967,19 +969,21 @@ const _fn_construirOperacionesDia = (marcajesDelDia) => {
 
         if (info.rol === 'inicio') {
             pendientesPorGrupo[info.grupo].push({
-                grupo: info.grupo, inicio: m.fechaHora, idMarcajeInicio: m.id, fin: null, idMarcajeFin: null
+                grupo: info.grupo, inicio: m.fechaHora, idMarcajeInicio: m.id, fin: null, idMarcajeFin: null,
+                bManual: m.origen === 'MANUAL'
             });
         } else {
             const pendiente = pendientesPorGrupo[info.grupo].shift();
             if (pendiente) {
                 pendiente.fin = m.fechaHora;
                 pendiente.idMarcajeFin = m.id;
+                pendiente.bManual = pendiente.bManual || m.origen === 'MANUAL';
                 operaciones.push(pendiente);
             } else {
                 // Un "fin" sin "inicio" previo no debería pasar por la
                 // máquina de estados normal, pero una captura manual
                 // podría producirlo — se muestra igual, con el inicio vacío.
-                operaciones.push({ grupo: info.grupo, inicio: null, idMarcajeInicio: null, fin: m.fechaHora, idMarcajeFin: m.id });
+                operaciones.push({ grupo: info.grupo, inicio: null, idMarcajeInicio: null, fin: m.fechaHora, idMarcajeFin: m.id, bManual: m.origen === 'MANUAL' });
             }
         }
     }
@@ -1038,8 +1042,17 @@ const getAsistenciaList = async(req, res = response) => {
             marcajesPorDia[fechaStr].push(m);
         }
 
+        // Comentarios de RH por día (analisis/062), en orden de captura.
+        const comentarios = await fn_getComentariosAsistencia(idEmpleado, startDate.substring(0, 10), endDate.substring(0, 10));
+        const comentariosPorDia = {};
+        for (const c of comentarios) {
+            if (!comentariosPorDia[c.fecha]) comentariosPorDia[c.fecha] = [];
+            comentariosPorDia[c.fecha].push(c);
+        }
+
         for (const dia of resumen.dias) {
             dia.operaciones = _fn_construirOperacionesDia(marcajesPorDia[dia.fecha] || []);
+            dia.comentarios = comentariosPorDia[dia.fecha] || [];
         }
 
         res.json({
@@ -1078,16 +1091,242 @@ const getAsistenciaSemanal = async(req, res = response) => {
 
     try {
 
-        const resultado = await fn_getResumenSemanal(
-            startDate.substring(0, 10),
-            endDate.substring(0, 10),
-            idEmpleado || null
+        const sIni = startDate.substring(0, 10);
+        const sFin = endDate.substring(0, 10);
+
+        const resultado = await fn_getResumenSemanal(sIni, sFin, idEmpleado || null);
+
+        // Comentarios de RH de la semana (analisis/062): una sola consulta
+        // agrupada para todos los empleados.
+        const conteos = await dbConnection.query(
+            `SELECT idEmpleado, COUNT(*) AS n FROM timecard_comentarios
+             WHERE fecha BETWEEN :sIni AND :sFin
+             GROUP BY idEmpleado`,
+            { replacements: { sIni, sFin }, type: dbConnection.QueryTypes.SELECT }
         );
+        const nPorEmpleado = {};
+        for (const c of conteos) nPorEmpleado[c.idEmpleado] = Number(c.n) || 0;
+        for (const r of resultado) r.iComentarios = nPorEmpleado[r.idEmpleado] || 0;
 
         res.json({
             status: 0,
             message: "Ejecutado correctamente.",
             data: resultado
+        });
+
+    } catch (error) {
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+// ================================================================
+// Reporte de asistencia (analisis/062): un renglón por empleado y día,
+// con los marcajes, las horas, la condición y los comentarios de RH.
+// Todo en bloque (empleados, jornadas, marcajes, comentarios y horarios
+// en una consulta cada uno); los días sin jornada se resuelven con el
+// mismo criterio que fn_getResumenPeriodo, para que reporte y pantalla
+// den lo mismo.
+// ================================================================
+
+const REPORTE_MAX_DIAS = 93;
+
+const _fn_hora = (fechaHora) => fechaHora ? moment.utc(fechaHora).format('HH:mm') : '';
+
+const getReporteAsistencia = async(req, res = response) => {
+
+    const { idEmpleado = null } = req.body;
+    const sIni = String(req.body.startDate || '').substring(0, 10);
+    const sFin = String(req.body.endDate || '').substring(0, 10);
+
+    try {
+
+        if (!await fn_tieneAccion(req.idUserSesion, 'timecard_Consultar')) {
+            return res.json({ status: 1, message: 'No tienes permiso para consultar la asistencia.' });
+        }
+
+        const mIni = moment(sIni, 'YYYY-MM-DD', true);
+        const mFin = moment(sFin, 'YYYY-MM-DD', true);
+        if (!mIni.isValid() || !mFin.isValid() || mFin.isBefore(mIni)) {
+            return res.json({ status: 1, message: 'El rango de fechas no es válido.' });
+        }
+        if (mFin.diff(mIni, 'days') + 1 > REPORTE_MAX_DIAS) {
+            return res.json({ status: 1, message: `El rango no puede pasar de ${ REPORTE_MAX_DIAS } días.` });
+        }
+
+        const filtroEmpleado = idEmpleado ? 'AND E.idEmpleado = :idEmpleado' : '';
+        const repl = { sIni, sFin, idEmpleado };
+
+        // Mismo universo que la pantalla de Asistencia (fn_getResumenSemanal).
+        const empleados = await dbConnection.query(
+            `SELECT E.idEmpleado, E.idSucursal, U.name AS nombre,
+                    DATE_FORMAT(E.fechaIngreso, '%Y-%m-%d') AS fechaIngreso,
+                    DATE_FORMAT(E.fechaBaja, '%Y-%m-%d') AS fechaBaja
+             FROM empleados AS E
+             INNER JOIN users AS U ON U.idUser = E.idUser
+             WHERE E.fechaIngreso <= :sFin
+               AND (E.fechaBaja IS NULL OR E.fechaBaja >= :sIni)
+               AND EXISTS ( SELECT 1 FROM rolesconfig AS RC7 WHERE RC7.idUser = U.idUser AND RC7.idRol = ${ ID_ROL_EMPLEADO } )
+               ${ filtroEmpleado }
+             ORDER BY U.name ASC`,
+            { replacements: repl, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        if (empleados.length === 0) {
+            return res.json({ status: 0, message: 'Ejecutado correctamente.', data: { dias: [], totales: [] } });
+        }
+
+        const aIds = empleados.map(e => e.idEmpleado);
+        const aSuc = [ ...new Set(empleados.map(e => e.idSucursal).filter(x => x)) ];
+        const replIds = { sIni, sFin, aIds };
+
+        const [ jornadas, marcajes, comentarios, horariosEmp, horariosSuc ] = await Promise.all([
+            dbConnection.query(
+                `SELECT idEmpleado, DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha, horasTrabajadas, horasEsperadas,
+                        bIncompleta, bFalta, bRetardo, minutosRetardo, estatus
+                 FROM timecard_jornadas WHERE idEmpleado IN (:aIds) AND fecha BETWEEN :sIni AND :sFin`,
+                { replacements: replIds, type: dbConnection.QueryTypes.SELECT }),
+            dbConnection.query(
+                `SELECT idEmpleado, DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha, tipo, fechaHora, origen
+                 FROM timecard_marcajes
+                 WHERE idEmpleado IN (:aIds) AND fecha BETWEEN :sIni AND :sFin AND bAnulado = 0
+                 ORDER BY fechaHora ASC`,
+                { replacements: replIds, type: dbConnection.QueryTypes.SELECT }),
+            dbConnection.query(
+                `SELECT C.idEmpleado, DATE_FORMAT(C.fecha, '%Y-%m-%d') AS fecha, C.comentario,
+                        DATE_FORMAT(C.createDate, '%d-%m-%Y %H:%i') AS createDateDesc, IFNULL(U.name, '') AS autor
+                 FROM timecard_comentarios AS C
+                 LEFT JOIN users AS U ON U.idUser = C.idCreateUser
+                 WHERE C.idEmpleado IN (:aIds) AND C.fecha BETWEEN :sIni AND :sFin
+                 ORDER BY C.createDate ASC, C.idComentario ASC`,
+                { replacements: replIds, type: dbConnection.QueryTypes.SELECT }),
+            dbConnection.query(
+                `SELECT idEmpleado, diaSemana, horaEntrada, horaSalida FROM empleado_horarios WHERE idEmpleado IN (:aIds)`,
+                { replacements: replIds, type: dbConnection.QueryTypes.SELECT }),
+            aSuc.length > 0
+                ? dbConnection.query(
+                    `SELECT idSucursal, diaSemana, horaEntrada, horaSalida FROM sucursal_horarios WHERE idSucursal IN (:aSuc)`,
+                    { replacements: { aSuc }, type: dbConnection.QueryTypes.SELECT })
+                : Promise.resolve([])
+        ]);
+
+        const k = (idE, f) => `${ idE }|${ f }`;
+        const mJornada = {}; for (const j of jornadas) mJornada[k(j.idEmpleado, j.fecha)] = j;
+        const mMarcajes = {}; for (const m of marcajes) (mMarcajes[k(m.idEmpleado, m.fecha)] = mMarcajes[k(m.idEmpleado, m.fecha)] || []).push(m);
+        const mComent = {}; for (const c of comentarios) (mComent[k(c.idEmpleado, c.fecha)] = mComent[k(c.idEmpleado, c.fecha)] || []).push(c);
+        const mHorEmp = {}; for (const h of horariosEmp) (mHorEmp[h.idEmpleado] = mHorEmp[h.idEmpleado] || []).push(h);
+        const mHorSuc = {}; for (const h of horariosSuc) (mHorSuc[h.idSucursal] = mHorSuc[h.idSucursal] || []).push(h);
+
+        // Mismo criterio que fn_getHorarioEsperado: el horario propio (si
+        // tiene aunque sea un renglón) gana completo sobre el de la sucursal.
+        const fn_horario = (emp, diaSemana) => {
+            const propios = mHorEmp[emp.idEmpleado] || [];
+            const lista = propios.length > 0 ? propios : ( mHorSuc[emp.idSucursal] || [] );
+            return lista.find(h => Number(h.diaSemana) === diaSemana) || null;
+        };
+
+        const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+        const mAyer = moment().startOf('day').subtract(1, 'day');
+        const dias = [];
+        const totales = [];
+
+        for (const emp of empleados) {
+
+            const t = { idEmpleado: emp.idEmpleado, nombre: emp.nombre, horasTrabajadas: 0, horasEsperadas: 0, iRetardos: 0, iFaltas: 0, iIncompletas: 0, iComentarios: 0 };
+
+            // Solo días ya cerrados (hasta ayer, igual que la pantalla de
+            // Asistencia) y dentro de la vigencia del empleado: hoy, el
+            // futuro o antes del ingreso no pueden contar como falta.
+            let mDesde = mIni.clone();
+            let mHasta = moment.min(mFin.clone(), mAyer.clone());
+            if (emp.fechaIngreso && moment(emp.fechaIngreso, 'YYYY-MM-DD').isAfter(mDesde)) mDesde = moment(emp.fechaIngreso, 'YYYY-MM-DD');
+            if (emp.fechaBaja && moment(emp.fechaBaja, 'YYYY-MM-DD').isBefore(mHasta)) mHasta = moment(emp.fechaBaja, 'YYYY-MM-DD');
+
+            const cursor = mDesde.clone();
+
+            while (cursor.isSameOrBefore(mHasta, 'day')) {
+
+                const fecha = cursor.format('YYYY-MM-DD');
+                const diaSemana = cursor.isoWeekday();
+                cursor.add(1, 'day');
+
+                const jornada = mJornada[k(emp.idEmpleado, fecha)];
+                const aM = mMarcajes[k(emp.idEmpleado, fecha)] || [];
+                const aC = mComent[k(emp.idEmpleado, fecha)] || [];
+
+                let horasTrabajadas = 0, horasEsperadas = 0, bRetardo = false, minutosRetardo = 0, bFalta = false, bIncompleta = false, bDescanso = false;
+
+                if (jornada) {
+                    horasTrabajadas = parseFloat(jornada.horasTrabajadas) || 0;
+                    horasEsperadas = parseFloat(jornada.horasEsperadas) || 0;
+                    bRetardo = !!jornada.bRetardo;
+                    minutosRetardo = Number(jornada.minutosRetardo) || 0;
+                    bFalta = !!jornada.bFalta;
+                    bIncompleta = !!jornada.bIncompleta;
+                } else {
+                    const horario = fn_horario(emp, diaSemana);
+                    if (horario) {
+                        horasEsperadas = r2(_fn_horasEntreHoras(horario.horaEntrada, horario.horaSalida));
+                        bFalta = true;
+                    } else {
+                        bDescanso = true;
+                    }
+                }
+
+                // Descanso sin nada que contar: no se lista.
+                if (bDescanso && aM.length === 0 && aC.length === 0) continue;
+
+                const primero = (tipo) => { const m = aM.find(x => x.tipo === tipo); return m ? _fn_hora(m.fechaHora) : ''; };
+
+                const aCond = [];
+                if (bFalta) aCond.push('Falta');
+                if (bIncompleta) aCond.push('Incompleto');
+                if (bRetardo) aCond.push(`Retardo ${ minutosRetardo } min`);
+                if (bDescanso) aCond.push('Descanso');
+
+                t.horasTrabajadas += horasTrabajadas;
+                t.horasEsperadas += horasEsperadas;
+                if (bRetardo) t.iRetardos++;
+                if (bFalta) t.iFaltas++;
+                if (bIncompleta) t.iIncompletas++;
+                t.iComentarios += aC.length;
+
+                dias.push({
+                    idEmpleado: emp.idEmpleado,
+                    nombre: emp.nombre,
+                    fecha,
+                    entrada: primero('ENTRADA_JORNADA'),
+                    salidaComida: primero('SALIDA_COMIDA'),
+                    regresoComida: primero('ENTRADA_COMIDA'),
+                    salidaPermiso: primero('SALIDA_PERMISO'),
+                    regresoPermiso: primero('ENTRADA_PERMISO'),
+                    salida: primero('SALIDA_JORNADA'),
+                    horasTrabajadas: r2(horasTrabajadas),
+                    horasEsperadas: r2(horasEsperadas),
+                    diferencia: r2(horasTrabajadas - horasEsperadas),
+                    bRetardo, minutosRetardo, bFalta, bIncompleta, bDescanso,
+                    condicion: aCond.join(', '),
+                    bManual: aM.some(m => m.origen === 'MANUAL'),
+                    bPagado: !!jornada && jornada.estatus === 'INCLUIDA_EN_NOMINA',
+                    comentarios: aC.map(c => ({ comentario: c.comentario, autor: c.autor, createDateDesc: c.createDateDesc }))
+                });
+            }
+
+            t.horasTrabajadas = r2(t.horasTrabajadas);
+            t.horasEsperadas = r2(t.horasEsperadas);
+            t.diferencia = r2(t.horasTrabajadas - t.horasEsperadas);
+            totales.push(t);
+        }
+
+        res.json({
+            status: 0,
+            message: 'Ejecutado correctamente.',
+            data: { dias, totales }
         });
 
     } catch (error) {
@@ -1282,6 +1521,8 @@ module.exports = {
     getEstadoTimecard
     , insertMarcaje
     , insertMarcajeManual
+    , insertComentarioAsistencia
+    , getReporteAsistencia
     , getAsistenciaList
     , getAsistenciaSemanal
     , getHorarioSucursal
@@ -1293,4 +1534,8 @@ module.exports = {
     , fn_getResumenPeriodo
     , fn_getResumenPendiente
     , fn_getHorasSemanaHorario
+    , fn_getComentariosAsistencia
+
+    // Para Back/demo-asistencia.js (datos de demostración, solo desarrollo)
+    , fn_recalcularJornada
 }

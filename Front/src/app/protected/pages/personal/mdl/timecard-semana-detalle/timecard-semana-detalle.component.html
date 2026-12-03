@@ -30,74 +30,100 @@
                 <span>{{ pagoDesc }}</span>
             </div>
 
-            <div class="pcm-banner pcm-banner-error" *ngIf="resumenItem.bEnNominaBorrador">
-                Esta semana está incluida en una nómina en borrador. Si corriges algo aquí, esa nómina deberá regenerarse para tomar el cambio.
-            </div>
 
         </div>
 
-        <!-- ═══ Días ═══ -->
-        <div class="tsd-dias" *ngIf="!bShowSpinner">
+        <!-- ═══ Días: un renglón por día + barra de tiempo ═══ -->
+        <div class="tsd-tabla-wrap" *ngIf="!bShowSpinner">
+        <div class="tsd-tabla">
 
-            <div class="tsd-dia" *ngFor="let dia of dias"
-                [ngClass]="'tsd-dia--' + fn_diaClase(dia)"
-                [class.tsd-dia--futuro]="fn_diaEsFuturo(dia)">
-
-                <div class="tsd-dia-header">
-                    <span class="tsd-dia-titulo">{{ fn_diaTitulo(dia) }}</span>
-
-                    <ng-container *ngIf="!fn_diaEsFuturo(dia)">
-                        <span class="tsd-dia-horas">{{ dia.horasTrabajadas }}h / {{ dia.horasEsperadas }}h esperadas</span>
-                        <span class="tcl-chip" *ngIf="fn_diaChip(dia) as chip" [ngClass]="'tcl-chip--' + chip.clase">{{ chip.texto }}</span>
-                    </ng-container>
-                    <span class="tcl-chip tcl-chip--sinhorario" *ngIf="fn_diaEsFuturo(dia)">Aún no llega</span>
-
-                    <button mat-icon-button class="tsd-btn-capturar" *ngIf="bModoEdicion && !fn_diaEsFuturo(dia)"
-                        matTooltip="Capturar marcaje en este día"
-                        (click)="fn_capturarEnDia(dia)">
-                        <mat-icon>add_circle_outline</mat-icon>
-                    </button>
+            <div class="tsd-fila tsd-fila--encabezado">
+                <span>Día</span>
+                <span>Estatus</span>
+                <span><i class="tsd-punto tsd-seg--jornada"></i>Jornada</span>
+                <span><i class="tsd-punto tsd-punto--comida"></i>Comida</span>
+                <span><i class="tsd-punto tsd-punto--permiso"></i>Permiso</span>
+                <span class="tsd-col-horas">Horas</span>
+                <div class="tsd-eje">
+                    <span class="tsd-eje-marca" *ngFor="let m of marcasEje" [style.left.%]="m.izquierda">{{ m.texto }}</span>
                 </div>
-
-                <div class="tsd-operaciones" *ngIf="!fn_diaEsFuturo(dia) && dia.operaciones && dia.operaciones.length > 0">
-
-                    <div class="tsd-operacion" *ngFor="let op of dia.operaciones" [class.tsd-operacion--incompleta]="!op.inicio || !op.fin">
-
-                        <mat-icon class="tsd-operacion-icono">
-                            {{ op.grupo === 'JORNADA' ? 'work' : (op.grupo === 'COMIDA' ? 'restaurant' : 'event_busy') }}
-                        </mat-icon>
-
-                        <div class="tsd-operacion-datos">
-                            <span class="tsd-operacion-label">{{ fn_operacionLabel(op.grupo) }}</span>
-                            <span class="tsd-operacion-horas">
-                                {{ fn_horaDesc(op.inicio) }} — {{ fn_horaDesc(op.fin) }}
-                                <span class="tsd-operacion-duracion" *ngIf="op.duracionMinutos !== null">({{ fn_duracionDesc(op.duracionMinutos) }})</span>
-                            </span>
-                            <span class="tsd-operacion-descontado" *ngIf="op.grupo !== 'JORNADA'">Tiempo descontado, no pagado</span>
-                            <span class="tsd-operacion-falta-pareja" *ngIf="!op.inicio || !op.fin">
-                                Falta {{ !op.inicio ? 'la entrada' : 'la salida' }} — causa de que el día esté incompleto
-                            </span>
-                        </div>
-
-                        <div class="tsd-operacion-acciones" *ngIf="bModoEdicion">
-                            <button mat-icon-button *ngIf="op.inicio" matTooltip="Corregir inicio" (click)="fn_corregirLeg(op, 'inicio')">
-                                <mat-icon>edit</mat-icon>
-                            </button>
-                            <button mat-icon-button *ngIf="op.fin" matTooltip="Corregir fin" (click)="fn_corregirLeg(op, 'fin')">
-                                <mat-icon>edit</mat-icon>
-                            </button>
-                        </div>
-
-                    </div>
-
-                </div>
-
-                <p class="tsd-dia-sin-operaciones" *ngIf="!fn_diaEsFuturo(dia) && (!dia.operaciones || dia.operaciones.length === 0)">
-                    {{ dia.bDescanso ? 'Día de descanso.' : 'Sin marcajes este día.' }}
-                </p>
-
+                <span></span>
             </div>
 
+            <ng-container *ngFor="let dia of dias">
+
+                <div class="tsd-fila"
+                    [ngClass]="'tsd-fila--' + fn_diaClase(dia)"
+                    [class.tsd-fila--futuro]="fn_diaEsFuturo(dia)"
+                    [class.tsd-fila--con-comentarios]="dia.comentarios && dia.comentarios.length > 0">
+
+                    <span class="tsd-dia-titulo" [matTooltip]="fn_diaTitulo(dia)">{{ fn_diaCorto(dia) }}</span>
+
+                    <span>
+                        <span class="tcl-chip" *ngIf="fn_diaChip(dia) as chip" [ngClass]="'tcl-chip--' + chip.clase">{{ chip.texto }}</span>
+                        <span class="tcl-chip tcl-chip--sinhorario" *ngIf="fn_diaEsFuturo(dia)">Aún no llega</span>
+                    </span>
+
+                    <ng-container *ngIf="!fn_diaEsFuturo(dia); else futuroCeldas">
+                        <span class="tsd-hora tsd-hora--jornada" [class.tsd-hora--mal]="dia.bJornadaIncompleta" [class.tsd-hora--vacio]="!dia.sJornada">
+                            {{ dia.sJornada || (dia.bDescanso ? '—' : 'Sin marcajes') }}
+                            <span class="tsd-manual" *ngIf="dia.bManual" matTooltip="Capturado a mano antes de que los marcajes se volvieran intocables">manual</span>
+                        </span>
+                        <span class="tsd-hora tsd-hora--comida" [class.tsd-hora--vacio]="!dia.sComida">{{ dia.sComida || '—' }}</span>
+                        <span class="tsd-hora tsd-hora--permiso" [class.tsd-hora--vacio]="!dia.sPermiso">{{ dia.sPermiso || '—' }}</span>
+                        <span class="tsd-col-horas">
+                            <ng-container *ngIf="!dia.bDescanso; else sinHoras">
+                                <b [class.tsd-horas-menos]="dia.horasTrabajadas < dia.horasEsperadas" [class.tsd-horas-mas]="dia.horasTrabajadas > dia.horasEsperadas">{{ fn_tiempoDesc(dia.horasTrabajadas) }}</b> de {{ fn_tiempoDesc(dia.horasEsperadas) }}
+                            </ng-container>
+                        </span>
+                        <ng-container *ngTemplateOutlet="barraDia; context: { dia: dia }"></ng-container>
+                        <span>
+                            <button mat-icon-button class="tsd-btn-comentar" *ngIf="bPuedeComentar"
+                                matTooltip="Comentar este día (control de RH)"
+                                (click)="fn_comentar(dia)">
+                                <mat-icon>add_comment</mat-icon>
+                            </button>
+                        </span>
+                    </ng-container>
+
+                </div>
+
+                <div class="tsd-comentarios" *ngIf="dia.comentarios && dia.comentarios.length > 0">
+                    <div class="tsd-comentario" *ngFor="let c of dia.comentarios">
+                        <mat-icon class="tsd-comentario-icono">chat</mat-icon>
+                        <div class="tsd-comentario-datos">
+                            <span class="tsd-comentario-texto">{{ c.comentario }}</span>
+                            <span class="tsd-comentario-autor">{{ c.autor || '—' }} · {{ fn_comentarioFechaDesc(c.createDate) }}</span>
+                        </div>
+                    </div>
+                </div>
+
+            </ng-container>
+
+        </div>
+        </div>
+
+        <ng-template #futuroCeldas>
+            <span class="tsd-hora tsd-hora--vacio">—</span><span class="tsd-hora tsd-hora--vacio">—</span><span class="tsd-hora tsd-hora--vacio">—</span><span class="tsd-col-horas">—</span>
+            <div class="tsd-barra"><span class="tsd-barra-guia" *ngFor="let m of marcasEje" [style.left.%]="m.izquierda"></span></div>
+            <span></span>
+        </ng-template>
+        <ng-template #barraDia let-dia="dia">
+            <div class="tsd-barra">
+                <span class="tsd-barra-guia" *ngFor="let m of marcasEje" [style.left.%]="m.izquierda"></span>
+                <span class="tsd-seg" *ngFor="let seg of dia.segmentos"
+                    [ngClass]="'tsd-seg--' + seg.clase"
+                    [style.left.%]="seg.izquierda" [style.width.%]="seg.ancho"
+                    [matTooltip]="seg.titulo"></span>
+            </div>
+        </ng-template>
+        <ng-template #sinHoras>—</ng-template>
+
+        <div class="tsd-leyenda" *ngIf="!bShowSpinner">
+            <span><i class="tsd-seg-muestra tsd-seg--jornada"></i> Trabajado</span>
+            <span><i class="tsd-seg-muestra tsd-seg--comida"></i> Comida (no pagada)</span>
+            <span><i class="tsd-seg-muestra tsd-seg--permiso"></i> Permiso (no pagado)</span>
+            <span><i class="tsd-seg-muestra tsd-seg--incompleta"></i> Marcaje sin pareja</span>
         </div>
 
     </mat-dialog-content>

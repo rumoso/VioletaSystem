@@ -31,16 +31,21 @@ import { DevoluInventarioComponent } from "./pages/operation/devolu-inventario/d
 import { IngresosListComponent } from "./pages/sales/ingresos-list/ingresos-list.component";
 import { PagosCanceladosComponent } from "./pages/reports/pagos-cancelados/pagos-cancelados.component";
 import { RepPaymentsComponent } from "./pages/reports/rep-payments/rep-payments.component";
+import { RepAsistenciaComponent } from "./pages/reports/rep-asistencia/rep-asistencia.component";
 import { SucursalListComponent } from "./pages/configuracion/sucursal-list/sucursal-list.component";
 import { ConstanteListComponent } from "./pages/configuracion/constante-list/constante-list.component";
 import { InfFinancieraComponent } from "./pages/finanzas/inf-financiera/inf-financiera.component";
 import { InventaryLogComponent } from "./pages/sales/mdl/inventary-log/inventary-log.component";
 import { TallerListComponent } from "./pages/sales/taller-list/taller-list.component";
+import { permisosGuard } from "../auth/guards/permisos.guard";
 
 const routes: Routes = [
     {
       path: '',
       component: MainComponent,
+      // Permisos de acciones y menú al día en cada pantalla y con F5
+      // (regla de Rubén, ver permisos.guard.ts). No quitar.
+      canActivateChild: [ permisosGuard ],
       children: [
         {
           path: 'dashboard',
@@ -157,6 +162,10 @@ const routes: Routes = [
         {
           path: 'rep_pagos',
           component: RepPaymentsComponent
+        },
+        {
+          path: 'rep_asistencia',
+          component: RepAsistenciaComponent
         },
         {
           path: 'inffinanciera',

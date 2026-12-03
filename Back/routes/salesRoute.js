@@ -57,6 +57,7 @@ const {
   , getRepPagosCanceladosWithPage
 
   , getRepPagosWithPage
+  , getRepPagosResumen
 
   , addRefaccionTaller
   , deleteRefaccionTaller
@@ -354,6 +355,7 @@ router.post('/getDatosRelacionadosByIDCorteCaja', [
 router.post('/getRepPagosCanceladosWithPage', getRepPagosCanceladosWithPage);
 
 router.post('/getRepPagosWithPage', getRepPagosWithPage);
+router.post('/getRepPagosResumen', getRepPagosResumen);
 
 router.post('/addRefaccionTaller', [
 

@@ -9,7 +9,8 @@ import { NominaService } from 'src/app/protected/services/nomina.service';
 import { PrinterPDFService } from 'src/app/protected/services/printer-pdf.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ActionAuthorizationComponent } from '../../../security/users/mdl/action-authorization/action-authorization.component';
-import { fn_restar, fn_diferenciaDesc, fn_redondear, fn_cantidadDesc } from 'src/app/protected/utils/numero.util';
+import { MotivoCancelacionComponent } from '../../../sales/mdl/motivo-cancelacion/motivo-cancelacion.component';
+import { fn_redondear, fn_tiempoDesc, fn_difTiempoDesc, fn_minutosDeHoras } from 'src/app/protected/utils/numero.util';
 
 // Recibo de un empleado dentro de una nómina (analisis/007), en
 // formato de estado de cuenta contable: columna de percepciones y
@@ -88,12 +89,21 @@ export class NominaReciboComponent implements OnInit {
   // La diferencia de horas se calcula AQUI y redondeada, nunca cruda en
   // el template: 180.02 - 180 da 0.020000000000010232 en JavaScript y
   // eso llegaba tal cual a pantalla.
+  // Se muestra en tiempo ("-1 h 44 min"), nunca en horas decimales.
   get diferenciaHoras(): number {
-    return fn_restar(this.recibo?.horasTrabajadas, this.recibo?.horasEsperadas);
+    return fn_minutosDeHoras(this.recibo?.horasTrabajadas) - fn_minutosDeHoras(this.recibo?.horasEsperadas);
   }
 
   get diferenciaHorasDesc(): string {
-    return fn_diferenciaDesc(this.recibo?.horasTrabajadas, this.recibo?.horasEsperadas);
+    return fn_difTiempoDesc(this.recibo?.horasTrabajadas, this.recibo?.horasEsperadas);
+  }
+
+  get horasTrabajadasDesc(): string {
+    return fn_tiempoDesc(this.recibo?.horasTrabajadas);
+  }
+
+  get horasEsperadasDesc(): string {
+    return fn_tiempoDesc(this.recibo?.horasEsperadas);
   }
 
   // ---- Ajuste por horas (analisis/019) ----
@@ -112,21 +122,21 @@ export class NominaReciboComponent implements OnInit {
     return !!this.recibo?.bAjusteHorasManual;
   }
 
-  // "40 h trabajadas − 42.5 h esperadas = −2.5 h × $1.00/h = −$2.50"
+  // "40 h trabajadas − 42 h 30 min esperadas = -2 h 30 min × $1.00/h = −$2.50"
   get ajusteHorasDesc(): string {
     if (!this.bAjusteCalculado) {
       return '';
     }
     const r = this.recibo;
     const monto = fn_redondear(r.montoAjusteCalculado);
-    return `${ fn_cantidadDesc(r.horasTrabajadas) } h trabajadas − ${ fn_cantidadDesc(r.horasEsperadas) } h esperadas`
-      + ` = ${ this.diferenciaHorasDesc } h × ${ this.fn_moneda(r.valorHora) }/h`
+    return `${ fn_tiempoDesc(r.horasTrabajadas) } trabajadas − ${ fn_tiempoDesc(r.horasEsperadas) } esperadas`
+      + ` = ${ this.diferenciaHorasDesc } × ${ this.fn_moneda(r.valorHora) }/h`
       + ` = ${ monto < 0 ? '−' : '' }${ this.fn_moneda(Math.abs(monto)) }`;
   }
 
   get valorHoraDesc(): string {
     const r = this.recibo;
-    return `${ this.fn_moneda(r?.valorHora) } por hora (sueldo base ÷ ${ fn_cantidadDesc(r?.horasSemanaHorario) } h de su horario semanal)`;
+    return `${ this.fn_moneda(r?.valorHora) } por hora (sueldo base ÷ ${ fn_tiempoDesc(r?.horasSemanaHorario) } de su horario semanal)`;
   }
 
   get montoCalculadoDesc(): string {
@@ -151,8 +161,14 @@ export class NominaReciboComponent implements OnInit {
     return Number(this.recibo?.iIncompletas) || 0;
   }
 
-  get bPagable(): boolean {
-    return !!this.recibo?.bPagable;
+  get comentariosAsistencia(): any[] {
+    return this.recibo?.comentariosAsistencia || [];
+  }
+
+  // 'YYYY-MM-DD' → 'DD-MM-YYYY' sin pasar por Date (evita el corrimiento de zona).
+  fn_fechaDiaDesc( fecha: string ): string {
+    const [ y, m, d ] = String(fecha || '').split('-');
+    return d ? `${ d }-${ m }-${ y }` : String(fecha || '');
   }
 
   // "Descuento por falta/retardo" ya no es para el tiempo no trabajado
@@ -373,18 +389,26 @@ export class NominaReciboComponent implements OnInit {
 
   fn_cancelar() {
 
-    const motivo = window.prompt(`Motivo para cancelar el pago de "${ this.recibo.nombreEmpleado }":`);
+    // Motivo en modal Angular, nunca window.prompt (regla del sistema).
+    this.servicesGServ.showModalWithParams(MotivoCancelacionComponent, {
+      titulo: 'Cancelar pago',
+      mensaje: `Se cancelará el pago de "${ this.recibo.nombreEmpleado }".`,
+      sLabelMotivo: 'Motivo de la cancelación',
+      sBotonConfirmar: 'Cancelar pago'
+    }, '520px')
+    .afterClosed().subscribe({
+      next: (motivo: any) => {
+        if (motivo) {
+          this.fn_cancelarConMotivo(motivo);
+        }
+      }
+    });
+  }
 
-    if (motivo === null) {
-      return;
-    }
-    if (!motivo.trim()) {
-      this.servicesGServ.showSnakbar('El motivo es obligatorio.');
-      return;
-    }
+  private fn_cancelarConMotivo( motivo: string ) {
 
     this.bShowSpinner = true;
-    this.nominaServ.CCancelarRecibo(this.recibo.idNominaRecibo, motivo.trim())
+    this.nominaServ.CCancelarRecibo(this.recibo.idNominaRecibo, motivo)
       .subscribe({
         next: (resp2: any) => {
           this.servicesGServ.showSnakbar(resp2.message);

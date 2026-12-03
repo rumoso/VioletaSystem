@@ -2,6 +2,7 @@ const { Router } = require('express');
 const { check } = require('express-validator')
 
 const { validarCampos } = require('../middlewares/validar-campos')
+const { validarSesion } = require('../middlewares/validar-sesion')
 
 const { 
   getUsersListWithPage
@@ -14,6 +15,8 @@ const {
   , cbxGetSellersCombo
   , cbxGetTecnicosCombo
   , updateAuthorizationCode
+  , changePasswordEmpleado
+  , updateAuthorizationCodeEmpleado
   , cbxGetAllUsersCombo
   , getUserPreferences
   , insertUpdateUserPreferences
@@ -80,6 +83,25 @@ router.post('/updateAuthorizationCode', [
   check('authorizationCode','Id obligatorio').not().isEmpty(),
   validarCampos
 ], updateAuthorizationCode);
+
+// Pestaña "Usuario" de Empleados: credenciales de otra persona. Exigen
+// sesión y la acción especial users_changePwd autorizada (auth_idUser).
+router.post('/changePasswordEmpleado', [
+  validarSesion,
+  check('idUser','Id debe ser numérico').isNumeric(),
+  check('auth_idUser','Falta la autorización').isNumeric(),
+  check('pwd','Contraseña obligatoria').not().isEmpty(),
+  check('pwd2','Confirmación de contraseña obligatoria').not().isEmpty(),
+  validarCampos
+], changePasswordEmpleado);
+
+router.post('/updateAuthorizationCodeEmpleado', [
+  validarSesion,
+  check('idUser','Id debe ser numérico').isNumeric(),
+  check('auth_idUser','Falta la autorización').isNumeric(),
+  check('authorizationCode','Clave obligatoria').not().isEmpty(),
+  validarCampos
+], updateAuthorizationCodeEmpleado);
 
 router.post('/cbxGetAllUsersCombo', [
   validarCampos

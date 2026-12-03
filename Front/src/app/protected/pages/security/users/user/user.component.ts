@@ -20,6 +20,7 @@ import { ReglaPwd, fn_evaluarPwd, fn_pwdSegura } from 'src/app/protected/utils/p
 const pwdSeguraValidator = ( control: AbstractControl ): ValidationErrors | null =>
   fn_pwdSegura( control.value ) ? null : { pwdInsegura: true };
 import { ActionsComponent } from '../mdl/actions/actions.component';
+import { ActionAuthorizationComponent } from '../mdl/action-authorization/action-authorization.component';
 import { FotoPerfilComponent } from '../mdl/foto-perfil/foto-perfil.component';
 import { FaceReferenceService } from 'src/app/protected/services/face-reference.service';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
@@ -43,8 +44,21 @@ export class UserComponent implements OnInit, OnDestroy {
   @ViewChild('pwdCambioInput') pwdCambioInputRef?: ElementRef<HTMLInputElement>;
   @ViewChild('pwd2CambioInput') pwd2CambioInputRef?: ElementRef<HTMLInputElement>;
 
+  @ViewChild('claveCambioInput') claveCambioInputRef?: ElementRef<HTMLInputElement>;
+  @ViewChild('clave2CambioInput') clave2CambioInputRef?: ElementRef<HTMLInputElement>;
+
   hidePwd: boolean = true;
   hidePwd2: boolean = true;
+  hideClave: boolean = true;
+
+  // Pestaña Usuario: cambiar contraseña o clave de autorización pide la
+  // acción especial users_changePwd (código o rostro). Se autoriza UNA vez
+  // y vale mientras el modal siga abierto (mismo patrón que el recibo de
+  // nómina); el servidor vuelve a revisar a quien autorizó.
+  bCredAutorizado: boolean = false;
+  private authIdUserCred: number = 0;
+  bTieneClave: boolean = false;
+  claveForm: any = { clave: '', clave2: '' };
 
   bShowSpinner: boolean = false;
   idUser: number = 0;
@@ -139,6 +153,20 @@ export class UserComponent implements OnInit, OnDestroy {
 
   get bPwdCambioValida(): boolean {
     return this.reglasPwdCambio.every( r => r.ok );
+  }
+
+  // Mismas reglas que valida el Back (updateAuthorizationCodeEmpleado).
+  get reglasClaveCambio(): ReglaPwd[] {
+    const clave = ( this.claveForm.clave || '' ).trim();
+    const clave2 = ( this.claveForm.clave2 || '' ).trim();
+    return [
+      { texto: 'Al menos 4 caracteres, sin espacios', ok: clave.length >= 4 && !/\s/.test( clave ) },
+      { texto: 'Las dos claves coinciden', ok: clave.length > 0 && clave === clave2 }
+    ];
+  }
+
+  get bClaveCambioValida(): boolean {
+    return this.reglasClaveCambio.every( r => r.ok );
   }
 
   ActionsByUserList: any[] = [];
@@ -269,6 +297,7 @@ export class UserComponent implements OnInit, OnDestroy {
            };
 
            this.bTienePwd = !!resp.data.pwd;
+           this.bTieneClave = ( resp.data.authorizationCode || '' ).length > 0;
            this.sNombreAnterior = Number( resp.data.bNombrePendiente ) === 1 ? ( resp.data.name || '' ) : '';
 
 
@@ -766,9 +795,88 @@ export class UserComponent implements OnInit, OnDestroy {
     fn_tabCambio( evento: MatTabChangeEvent ){
       if( evento.tab.textLabel === 'Empleado' ){
         this.empleadoDatos?.fn_enfocar();
-      }else if( evento.tab.textLabel === 'Contraseña' ){
-        setTimeout( () => this.pwdCambioInputRef?.nativeElement?.focus(), 150 );
       }
+    }
+
+    // Pide el código o el rostro de alguien con users_changePwd. Si lo
+    // obtiene, abre los dos formularios por el resto de la vida del modal.
+    fn_autorizarCredenciales(){
+
+      this.servicesGServ.showModalWithParams( ActionAuthorizationComponent, {
+        actionName: 'users_changePwd'
+        , bShowAlert: false
+      }, '400px')
+      .afterClosed().subscribe({
+        next: ( auth_idUser: any ) => {
+          if( auth_idUser ){
+            this.bCredAutorizado = true;
+            this.authIdUserCred = Number( auth_idUser );
+            setTimeout( () => ( this.pwdCambioInputRef || this.claveCambioInputRef )?.nativeElement?.focus(), 150 );
+          }
+        }
+      });
+
+    }
+
+    // Enter en "Clave nueva" pasa a "Verificar clave".
+    fn_claveCambioEnter( evento: Event ){
+      evento.preventDefault();
+      this.clave2CambioInputRef?.nativeElement?.focus();
+    }
+
+    // Enter en "Verificar clave" guarda, solo si cumple las reglas.
+    fn_clave2CambioEnter( evento: Event ){
+      evento.preventDefault();
+      if( this.bClaveCambioValida ){
+        this.fn_cambiarClave();
+      }
+    }
+
+    fn_cambiarClave(){
+
+      this.servicesGServ.showDialog('¿Estás seguro?'
+                                        , 'Está a punto de cambiar la clave de autorización de este empleado'
+                                        , '¿Desea continuar?'
+                                        , 'Si', 'No')
+      .afterClosed().subscribe({
+        next: ( resp ) =>{
+          if(resp){
+
+            const sClave = ( this.claveForm.clave || '' ).trim();
+
+            this.bShowSpinner = true;
+            this.usersServ.CUpdateAuthorizationCodeEmpleado({
+              idUser: this.idUser
+              , authorizationCode: sClave
+              , authorizationCode2: ( this.claveForm.clave2 || '' ).trim()
+              , auth_idUser: this.authIdUserCred
+            })
+            .subscribe({
+              next: (resp: ResponseDB_CRUD) => {
+
+                if( resp.status === 0 ){
+                  // El botón Guardar manda la clave junto con los demás
+                  // datos: si no se actualiza aquí, regresaría la anterior.
+                  this.userForm.authorizationCode = sClave;
+                  this.bTieneClave = true;
+                  this.claveForm = { clave: '', clave2: '' };
+                }
+
+                this.servicesGServ.showSnakbar(resp.message);
+                this.bShowSpinner = false;
+
+              },
+              error: (ex: HttpErrorResponse) => {
+                this.servicesGServ.showSnakbar( ex.error?.message || "Problemas con el servicio" );
+                this.bShowSpinner = false;
+              }
+
+            })
+
+          }
+        }
+      });
+
     }
 
     // Enter en "Contraseña" pasa a "Verificar contraseña".
@@ -788,7 +896,7 @@ export class UserComponent implements OnInit, OnDestroy {
     fn_changePassword(){
 
       this.servicesGServ.showDialog('¿Estás seguro?'
-                                        , 'Está a punto de cambiar la contraseña'
+                                        , 'Está a punto de cambiar la contraseña de este empleado'
                                         , '¿Desea continuar?'
                                         , 'Si', 'No')
       .afterClosed().subscribe({
@@ -796,7 +904,7 @@ export class UserComponent implements OnInit, OnDestroy {
           if(resp){
 
             this.bShowSpinner = true;
-            this.usersServ.CChangePassword( this.changePwdForm.value )
+            this.usersServ.CChangePasswordEmpleado({ ...this.changePwdForm.value, auth_idUser: this.authIdUserCred })
             .subscribe({
               next: (resp: ResponseDB_CRUD) => {
 
@@ -810,8 +918,7 @@ export class UserComponent implements OnInit, OnDestroy {
 
               },
               error: (ex: HttpErrorResponse) => {
-                console.log( ex )
-                this.servicesGServ.showSnakbar( ex.error.data );
+                this.servicesGServ.showSnakbar( ex.error?.message || "Problemas con el servicio" );
                 this.bShowSpinner = false;
               }
 

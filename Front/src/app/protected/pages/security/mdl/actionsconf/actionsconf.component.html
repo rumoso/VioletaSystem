@@ -1,98 +1,80 @@
+<div class="pm-modal">
 
-<div class="" style="padding: 30px;">
+  <div mat-dialog-title class="pm-header">
+    <div class="pm-titulo-bloque">
+      <mat-icon class="pm-titulo-icono">checklist</mat-icon>
+      <div class="pm-titulo-texto">
+        <h2>Permisos de acciones</h2>
+        <span class="pm-subtitulo">{{ sSubtitulo }}</span>
+      </div>
+    </div>
+    <button mat-icon-button class="pm-cerrar" type="button" (click)="fn_CerrarMDL()" aria-label="Cerrar">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
 
-    <div class="row">
+  <mat-progress-bar mode="indeterminate" *ngIf="bCargando"></mat-progress-bar>
 
-        <div class="col-md-12">
+  <!-- Buscador: filtra en memoria lo que ya se cargó -->
+  <div class="pm-buscador">
+    <mat-icon class="pm-buscador-icono">search</mat-icon>
+    <input type="text" class="pm-buscador-input"
+           placeholder="Buscar acción, sección o descripción..."
+           autocomplete="off"
+           [(ngModel)]="sFiltro"
+           (ngModelChange)="fn_filtrar()">
+    <ng-container *ngIf="sFiltro">
+      <button mat-icon-button class="pm-buscador-limpiar" type="button" (click)="fn_limpiarFiltro()" matTooltip="Limpiar">
+        <mat-icon>close</mat-icon>
+      </button>
+      <span class="pm-buscador-conteo">{{ iTotalFiltrado }}</span>
+    </ng-container>
+  </div>
 
-            <h1>{{ ODataP.description }}</h1>
+  <div mat-dialog-content class="pm-contenido">
 
-        </div>
-
+    <div class="pm-vacio" *ngIf="sFiltro && aSeccionesFiltradas.length === 0">
+      <mat-icon>search_off</mat-icon>
+      <p>Ninguna acción coincide con "{{ sFiltro }}".</p>
     </div>
 
-    <div class="row top10px">
-        <div class="col-md-12">
-            <div style="float: left;">
-                <button mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-                (click)="fn_insertActionsPermisionsByIdRelation()">
-                <mat-icon matPrefix class="my-icon">save</mat-icon>
-                Guardar</button>
+    <div class="pm-vacio" *ngIf="!bCargando && aSecciones.length === 0">
+      <mat-icon>info</mat-icon>
+      <p>No hay acciones para mostrar.</p>
+    </div>
 
-                <button mat-raised-button
-                type="button"
-                (click)="fn_CerrarMDL()">
-                <mat-icon matPrefix class="my-icon">close</mat-icon>
-                Cerrar</button>
-
+    <div class="pm-seccion" *ngFor="let seccion of aSeccionesFiltradas; trackBy: trackSeccion">
+      <span class="pm-seccion-titulo">
+        <mat-icon class="pm-seccion-icono">folder_open</mat-icon>
+        {{ seccion.sectionName }}
+      </span>
+      <div class="pm-lista">
+        <div class="pm-item"
+             *ngFor="let accion of seccion.acciones; trackBy: trackAccion"
+             [class.pm-item--especial]="accion.nSpecial"
+             [class.pm-item--activo]="accion.asignada">
+          <div class="pm-item-info">
+            <div class="pm-item-titulo">
+              <span>{{ accion.nameHtml }}</span>
+              <mat-icon class="pm-candado" *ngIf="accion.nSpecial" matTooltip="Acción especial">lock</mat-icon>
             </div>
+            <span class="pm-item-desc" *ngIf="accion.description" [matTooltip]="accion.description">{{ accion.description }}</span>
+          </div>
+          <mat-slide-toggle
+            color="primary"
+            [checked]="accion.asignada"
+            [disabled]="fn_deshabilitado( accion )"
+            [matTooltip]="fn_tooltip( accion )"
+            (change)="fn_toggle( accion, $event )">
+          </mat-slide-toggle>
         </div>
+      </div>
     </div>
 
-    <div class="row">
-        <div class="col-md-12">
+  </div>
 
-            <br>
-
-            <div class="row">
-                <ng-container *ngFor="let seccionYPermisos of seccionesYPermisos; let i = index">
-                  <div class="col-md-6">
-                    <div class="row">
-                      <div class="col-md-12">
-                        <div class="badge bg-primary text-wrap" style="font-size: 15px;">{{ seccionYPermisos.sectionName }}</div>
-                        <span class="material-icons manitaSobre colorGreen"
-                          (click)="showActionSection()">
-                          add_circle_outline
-                        </span>
-                      </div>
-                    </div>
-                    <div class="row" *ngFor="let permiso of seccionYPermisos.actions">
-                      <div class="col-md-12" *ngIf="bAdminOrCeo">
-                        <span class="material-icons manitaSobre colorGreen" *ngIf="permiso.nSpecial != 0">
-                          lock
-                        </span>
-                        <mat-checkbox class="example-margin"
-                        [value]="permiso.idAction"
-                        [(ngModel)]="permiso.bPermissionAction"
-                        [matTooltip]="permiso.description"
-                        [disabled]="!(permiso.nSpecial == 0 || bAdminOrCeo)"
-                        matTooltipPosition="above">{{ permiso.nameHtml }}</mat-checkbox>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Añade un salto de línea después de cada segunda columna -->
-                  <div class="clearfix" *ngIf="i % 2 === 1"></div>
-                </ng-container>
-              </div>
-
-        </div>
-    </div>
-
-    <div class="row top10px">
-        <div class="col-md-12">
-            <div style="float: left;">
-                <button mat-raised-button
-                color="primary"
-                type="submit"
-                class="marginRight10px"
-                (click)="fn_insertActionsPermisionsByIdRelation()">
-                <mat-icon matPrefix class="my-icon">save</mat-icon>
-                Guardar</button>
-
-                <button mat-raised-button
-                type="button"
-                (click)="fn_CerrarMDL()">
-                <mat-icon matPrefix class="my-icon">close</mat-icon>
-                Cerrar</button>
-
-            </div>
-        </div>
-    </div>
+  <div mat-dialog-actions class="pm-acciones">
+    <button mat-flat-button type="button" class="vl-btn-primary" (click)="fn_CerrarMDL()">Listo</button>
+  </div>
 
 </div>
-
-<app-spinner [hidden]="!bShowSpinner"></app-spinner>

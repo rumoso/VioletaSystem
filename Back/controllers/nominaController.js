@@ -3,7 +3,7 @@ const moment = require('moment');
 
 const { dbConnection } = require('../database/config');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
-const { fn_getResumenPeriodo, fn_getResumenPendiente, fn_getHorasSemanaHorario } = require('./timecardController');
+const { fn_getResumenPeriodo, fn_getResumenPendiente, fn_getHorasSemanaHorario, fn_getComentariosAsistencia } = require('./timecardController');
 
 // Pago de nómina (analisis/007-pago-nomina.md). Registro histórico en
 // tres niveles (nomina, nomina_recibos, nomina_recibo_detalle) como
@@ -589,7 +589,7 @@ const getNominaDetalle = async(req, res = response) => {
         const recibos = await dbConnection.query(
             `SELECT idNominaRecibo AS id, idEmpleado, nombreEmpleado, totalPercepciones, totalDeducciones, neto, bSinListadoBase,
                     estatus, pagadaDate, motivoCancelacion, iIncompletas, sAjusteHorasMotivo,
-                    ( estatus = 'BORRADOR' AND iIncompletas = 0 ) AS bPagable,
+                    ( estatus = 'BORRADOR' ) AS bPagable,
                     DATE_FORMAT(pagadaDate, '%d-%m-%Y') AS pagadaDateDesc
              FROM nomina_recibos WHERE idNomina = :id ORDER BY nombreEmpleado ASC`,
             { replacements: { id }, type: dbConnection.QueryTypes.SELECT }
@@ -677,7 +677,17 @@ const getRecibo = async(req, res = response) => {
         // congeladas (PAGADA). bHorasVivas solo le dice al Front qué aviso
         // mostrar.
         recibo.bHorasVivas = recibo.estatus === 'BORRADOR';
-        recibo.bPagable = recibo.estatus === 'BORRADOR' && Number(recibo.iIncompletas) === 0;
+        // Un día incompleto ya no impide pagar (analisis/062): los
+        // marcajes no se corrigen a mano, así que ese día simplemente no
+        // suma horas. iIncompletas se sigue entregando para el aviso.
+        recibo.bPagable = recibo.estatus === 'BORRADOR';
+
+        // Comentarios de RH de los días del periodo (analisis/062). Se
+        // leen vivos —no se congelan con el recibo— y no tocan importes.
+        // Sin periodo no hay días que comentar.
+        recibo.comentariosAsistencia = ( recibo.fechaInicio && recibo.fechaFin )
+            ? await fn_getComentariosAsistencia( recibo.idEmpleado, moment(recibo.fechaInicio).format('YYYY-MM-DD'), moment(recibo.fechaFin).format('YYYY-MM-DD') )
+            : [];
 
         const detalle = await dbConnection.query(
             `SELECT idNominaReciboDetalle AS id, idNominaConcepto, conceptoDesc, tipo, monto, bEsComisiones, bAjusteHoras
@@ -1107,15 +1117,9 @@ const _fn_pagarUnRecibo = async(idNominaRecibo, idUserLogON, transaction) => {
     //    momento. Al pasar a PAGADA ya nada de eso se vuelve a tocar.
     //    Va en la MISMA transacción que el ligado de jornadas de abajo —
     //    eso garantiza que recibo y jornadas digan lo mismo.
+    //    Un día incompleto ya no detiene el pago (analisis/062): no aporta
+    //    horas y queda ligado a esta nómina como cualquier otro día.
     const calc = await _fn_aplicarAjusteHoras(idNominaRecibo, idUserLogON, transaction);
-
-    if (calc.iIncompletas > 0) {
-        return {
-            ok: false,
-            bIncompletos: true,
-            message: `El recibo de ${ recibo.nombreEmpleado } tiene ${ calc.iIncompletas } día(s) incompleto(s), corrige los marcajes antes de pagar.`
-        };
-    }
 
     await dbConnection.query(
         `UPDATE nomina_recibos
@@ -1316,27 +1320,17 @@ const pagarNomina = async(req, res = response) => {
             return res.json({ status: 1, message: "Esta nómina ya no tiene recibos pendientes de pago." });
         }
 
-        // Un recibo con días incompletos se omite (analisis/019); los
-        // demás se pagan. Cualquier otro error sí aborta todo el lote.
+        // Los días incompletos ya no omiten recibos (analisis/062):
+        // cualquier error aborta todo el lote.
         let iPagados = 0;
-        const omitidos = [];
 
         for (const p of pendientes) {
             const resultado = await _fn_pagarUnRecibo(p.idNominaRecibo, idUserLogON, transaction);
             if (!resultado.ok) {
-                if (resultado.bIncompletos) {
-                    omitidos.push(resultado.message);
-                    continue;
-                }
                 await transaction.rollback();
                 return res.json({ status: 1, message: resultado.message });
             }
             iPagados++;
-        }
-
-        if (iPagados === 0) {
-            await transaction.rollback();
-            return res.json({ status: 1, message: `No se pagó ningún recibo. ${ omitidos.join(' ') }`, data: { omitidos } });
         }
 
         await _fn_recalcularNomina(id, transaction);
@@ -1344,9 +1338,7 @@ const pagarNomina = async(req, res = response) => {
 
         await transaction.commit();
 
-        const sOmitidos = omitidos.length > 0 ? ` Omitidos por días incompletos: ${ omitidos.join(' ') }` : '';
-
-        res.json({ status: 0, message: `${ iPagados } recibo(s) pagado(s).${ sOmitidos }`, data: { omitidos } });
+        res.json({ status: 0, message: `${ iPagados } recibo(s) pagado(s).`, data: { omitidos: [] } });
 
     }catch(error){
 

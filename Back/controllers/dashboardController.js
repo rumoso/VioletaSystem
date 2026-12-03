@@ -1,4 +1,5 @@
 const { response } = require('express');
+const moment = require('moment');
 
 const { dbConnection } = require('../database/config');
 
@@ -16,6 +17,8 @@ const {
     _SQL_UTILIDAD_MOSTRADOR,
     _SQL_UTILIDAD_TALLER,
     _SQL_VENDIDO_TALLER_VIEJO,
+    _SQL_NOTAS_TALLER_NUEVO,
+    _SQL_NOTAS_TALLER_VIEJO,
     _SQL_COSTO_TRABAJOS_INTERNOS,
     _SQL_DETALLE_TRABAJOS_INTERNOS,
     _SQL_UTILIDAD_MOSTRADOR_POR_VENDEDOR,
@@ -35,6 +38,9 @@ const {
     _INV_ETIQUETAS,
     _CONJUNTOS
 } = require('../helpers/panelDefiniciones');
+
+// Los renglones de la lista de Taller, los mismos que pinta esa pantalla.
+const { fn_sqlTallerRenglones } = require('../helpers/tallerListaSql');
 
 // ══════════════════════════════════════════════════════════════
 // PANEL DEL DIRECTOR (analisis/014-dashboard-directivo.md)
@@ -528,7 +534,9 @@ const _fn_getVenta = async(desde, hasta, sTipo = '') => {
     const bTaller = sTipo !== 'MOSTRADOR';
     const bMostrador = sTipo !== 'TALLER';
 
-    const [filas, aMostrador, aTaller, aTallerViejo, aVendidoMostrador] = await Promise.all([
+    const bSoloTaller = sTipo === 'TALLER';
+
+    const [filas, aMostrador, aTaller, aTallerViejo, aVendidoMostrador, aNotasNuevos, aNotasViejos] = await Promise.all([
         dbConnection.query(
             `SELECT
                 COUNT(DISTINCT S.idSale) AS notas,
@@ -543,7 +551,11 @@ const _fn_getVenta = async(desde, hasta, sTipo = '') => {
         // de mostrador, porque lo de taller se arma aparte.
         sTipo === '' ? dbConnection.query(
             `SELECT ${ _SQL_IMPORTE } AS vendido ${ fn_sqlVentaFrom(_SQL_FILTRO_MOSTRADOR) }`, oRepl)
-            : Promise.resolve([{}])
+            : Promise.resolve([{}]),
+        // Notas del bloque de taller, partidas en nuevas y viejas
+        // (analisis/053): cada clase se abre en su pantalla.
+        bSoloTaller ? dbConnection.query(_SQL_NOTAS_TALLER_NUEVO, oRepl) : Promise.resolve([{}]),
+        bSoloTaller ? dbConnection.query(_SQL_NOTAS_TALLER_VIEJO, oRepl) : Promise.resolve([{}])
     ]);
 
     const oFila = filas[0] || {};
@@ -557,8 +569,13 @@ const _fn_getVenta = async(desde, hasta, sTipo = '') => {
     // tienen folio, siguen contando por sus renglones.
     const nVendidoTaller = _fn_r(_fn_r(oTaller.vendidoTaller) + _fn_r(oTallerViejo.vendidoViejo));
 
-    if (sTipo === 'TALLER') {
+    if (bSoloTaller) {
         oFila.vendido = nVendidoTaller;
+        // El conteo sobre renglones no veía los talleres nuevos (no tienen
+        // renglones): el día salía con dinero y 0 notas, sin clic.
+        oFila.notasNuevos = Number((aNotasNuevos[0] || {}).notas) || 0;
+        oFila.notasViejos = Number((aNotasViejos[0] || {}).notas) || 0;
+        oFila.notas = oFila.notasNuevos + oFila.notasViejos;
     } else if (sTipo === '') {
         oFila.vendido = _fn_r(_fn_r((aVendidoMostrador[0] || {}).vendido) + nVendidoTaller);
     }
@@ -638,13 +655,23 @@ const getResumenDia = async(req, res = response) => {
             _fn_getVenta(oFechas.dia, oFechas.dia, 'TALLER'),
             _fn_getCobrado(oFechas.dia, oFechas.dia),
 
+            // Por forma de pago (analisis/058): los mismos pagos que el
+            // Ingreso, más el dinero electrónico, que sale aparte y marcado
+            // como "no es ingreso". Se agrupa por id adentro y el nombre se
+            // cruza afuera (ONLY_FULL_GROUP_BY).
             dbConnection.query(
-                `SELECT F.name AS formaPagoDesc, SUM(P.pago) AS monto, COUNT(*) AS movimientos
-                 FROM payments AS P
-                 LEFT JOIN forma_pago AS F ON F.idFormaPago = P.idFormaPago
-                 WHERE P.active = 1 AND P.createDate >= CAST(:dia AS DATE) AND P.createDate < CAST(:dia AS DATE) + INTERVAL 1 DAY
-                 GROUP BY F.name
-                 ORDER BY monto DESC`,
+                `SELECT T.idFormaPago, IFNULL(F.name, 'Sin forma de pago') AS formaPagoDesc, T.monto, T.movimientos
+                 FROM (
+                    SELECT P.idFormaPago, SUM(P.pago) AS monto, COUNT(*) AS movimientos
+                    FROM payments AS P
+                    INNER JOIN sales AS S ON S.idSale = P.idRelation AND S.active = 1
+                    WHERE P.active = 1
+                      AND P.relationType = 'V'
+                      AND P.createDate >= CAST(:dia AS DATE) AND P.createDate < CAST(:dia AS DATE) + INTERVAL 1 DAY
+                    GROUP BY P.idFormaPago
+                 ) AS T
+                 LEFT JOIN forma_pago AS F ON F.idFormaPago = T.idFormaPago
+                 ORDER BY (T.idFormaPago = 5), T.monto DESC`,
                 { replacements: { dia: oFechas.dia }, type: dbConnection.QueryTypes.SELECT }
             ),
 
@@ -685,13 +712,26 @@ const getResumenDia = async(req, res = response) => {
             cobrado,
 
             mostrador: _fn_armarVenta(oMostrador, bVerCostos),
-            taller: _fn_armarVenta(oTaller, bVerCostos),
+            taller: {
+                ..._fn_armarVenta(oTaller, bVerCostos),
+                notasNuevos: oTaller.notasNuevos,
+                notasViejos: oTaller.notasViejos
+            },
 
             formasPago: aFormasPago.map((f) => ({
+                idFormaPago: Number(f.idFormaPago) || 0,
                 formaPagoDesc: f.formaPagoDesc || 'Sin forma de pago',
                 monto: _fn_r(f.monto),
-                movimientos: Number(f.movimientos) || 0
+                movimientos: Number(f.movimientos) || 0,
+                bEsIngreso: Number(f.idFormaPago) !== 5
             })),
+
+            dineroElectronico: _fn_r(aFormasPago
+                .filter((f) => Number(f.idFormaPago) === 5)
+                .reduce((s, f) => s + (Number(f.monto) || 0), 0)),
+
+            // Balance del día (analisis/058): solo del día.
+            balance: await _fn_getBalanceDia(oFechas.dia, cobrado.total),
 
             cajasSinCorte: aCajas,
 
@@ -895,18 +935,46 @@ const getResumenMes = async(req, res = response) => {
         const bVerCostos = await _fn_tienePermiso(idUserLogON, 'dashboard_VerCostos');
         const oFechas = _fn_fechas(fecha);
 
-        const [oMes, oMesAnterior, aDiaria] = await Promise.all([
+        const [oMes, oMesAnterior, aDiaria, oIngresoMes, oIngresoAnterior, aIngresoDiario] = await Promise.all([
             _fn_getVenta(oFechas.mesIni, oFechas.mesFin),
             _fn_getVenta(oFechas.mesAntIni, oFechas.mesAntFin),
 
             dbConnection.query(
-                `SELECT DATE(S.createDate) AS fecha, ${ _SQL_IMPORTE } AS vendido, COUNT(DISTINCT S.idSale) AS notas
+                `SELECT DATE_FORMAT(S.createDate, '%Y-%m-%d') AS fecha, ${ _SQL_IMPORTE } AS vendido, COUNT(DISTINCT S.idSale) AS notas
                  ${ fn_sqlVentaFrom() }
-                 GROUP BY DATE(S.createDate)
+                 GROUP BY DATE_FORMAT(S.createDate, '%Y-%m-%d')
                  ORDER BY fecha`,
+                { replacements: { desde: oFechas.mesIni, hasta: oFechas.mesFin }, type: dbConnection.QueryTypes.SELECT }
+            ),
+
+            // Ingreso del mes y del mes anterior al mismo día (analisis/058).
+            _fn_getCobrado(oFechas.mesIni, oFechas.mesFin),
+            _fn_getCobrado(oFechas.mesAntIni, oFechas.mesAntFin),
+
+            dbConnection.query(
+                `SELECT DATE_FORMAT(P.createDate, '%Y-%m-%d') AS fecha, SUM(P.pago) AS ingreso
+                 ${ fn_sqlCobradoFrom() }
+                 GROUP BY DATE_FORMAT(P.createDate, '%Y-%m-%d')`,
                 { replacements: { desde: oFechas.mesIni, hasta: oFechas.mesFin }, type: dbConnection.QueryTypes.SELECT }
             )
         ]);
+
+        // Un día con ingreso y sin venta también entra (con vendido 0):
+        // con el radio en Ingreso tiene barra.
+        const oPorDia = {};
+        for (const d of aDiaria) {
+            oPorDia[d.fecha] = { fecha: d.fecha, vendido: _fn_r(d.vendido), notas: Number(d.notas) || 0, ingreso: 0 };
+        }
+        for (const d of aIngresoDiario) {
+            if (!oPorDia[d.fecha]) {
+                oPorDia[d.fecha] = { fecha: d.fecha, vendido: 0, notas: 0, ingreso: 0 };
+            }
+            oPorDia[d.fecha].ingreso = _fn_r(d.ingreso);
+        }
+        const aDiariaConIngreso = Object.keys(oPorDia).sort().map((k) => oPorDia[k]);
+
+        const nIngreso = _fn_r(oIngresoMes.total);
+        const nIngresoAnterior = _fn_r(oIngresoAnterior.total);
 
         const venta = _fn_armarVenta(oMes, bVerCostos);
         const ventaAnterior = _fn_armarVenta(oMesAnterior, bVerCostos);
@@ -925,14 +993,14 @@ const getResumenMes = async(req, res = response) => {
             ticket: venta.notas > 0 ? _fn_r(venta.vendido / venta.notas) : 0,
             ticketComparativo: ventaAnterior.notas > 0 ? _fn_r(ventaAnterior.vendido / ventaAnterior.notas) : 0,
 
-            diaria: aDiaria.map((d) => ({
-                fecha: d.fecha,
-                vendido: _fn_r(d.vendido),
-                notas: Number(d.notas) || 0
-            })),
+            ingreso: nIngreso,
+            ingresoComparativo: nIngresoAnterior,
+            variacionIngreso: _fn_variacion(nIngreso, nIngresoAnterior),
+
+            diaria: aDiariaConIngreso,
 
             bVerCostos,
-            bSinDatos: venta.notas === 0
+            bSinDatos: venta.notas === 0 && nIngreso === 0
         };
 
         oResp.variacionTicket = _fn_variacion(oResp.ticket, oResp.ticketComparativo);
@@ -946,6 +1014,235 @@ const getResumenMes = async(req, res = response) => {
         }
 
         res.json({ status: 0, message: "Ejecutado correctamente.", data: oResp });
+
+    } catch (error) {
+
+        res.status(500).json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+//////////////////////////////////////////////////////////////////////////////////////////////////
+// BLOQUE 4b — EL ÚLTIMO AÑO (analisis/058)
+//////////////////////////////////////////////////////////////////////////////////////////////////
+
+// Balance del día: ingreso + ingresos manuales − egresos = ingreso real.
+// Solo del día (no va en mes ni en año): los egresos caen en picos (días
+// de nómina) y los ingresos manuales son casi todos fondeo de caja.
+const _fn_getBalanceDia = async(dia, nIngreso) => {
+
+    const oRepl = { replacements: { dia }, type: dbConnection.QueryTypes.SELECT };
+    const sFiltro = `WHERE M.active = 1 AND M.createDate >= CAST(:dia AS DATE) AND M.createDate < CAST(:dia AS DATE) + INTERVAL 1 DAY`;
+
+    const [aIng, aEgr] = await Promise.all([
+        dbConnection.query(`SELECT IFNULL(SUM(M.amount), 0) AS monto, COUNT(*) AS movimientos FROM ingresos AS M ${ sFiltro }`, oRepl),
+        dbConnection.query(`SELECT IFNULL(SUM(M.amount), 0) AS monto, COUNT(*) AS movimientos FROM egresos AS M ${ sFiltro }`, oRepl)
+    ]);
+
+    const ingreso = _fn_r(nIngreso);
+    const ingresosManuales = _fn_r(aIng[0] && aIng[0].monto);
+    const egresos = _fn_r(aEgr[0] && aEgr[0].monto);
+
+    return {
+        ingreso,
+        ingresosManuales,
+        movimientosIngreso: Number(aIng[0] && aIng[0].movimientos) || 0,
+        egresos,
+        movimientosEgreso: Number(aEgr[0] && aEgr[0].movimientos) || 0,
+        ingresoReal: _fn_r(ingreso + ingresosManuales - egresos)
+    };
+
+};
+
+const _MESES_PANEL = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+const _fn_ymdPanel = (d) => `${ d.getFullYear() }-${ String(d.getMonth() + 1).padStart(2, '0') }-${ String(d.getDate()).padStart(2, '0') }`;
+
+// Los 12 meses que terminan en el mes de `sDia`, cada uno con su espejo
+// (el mismo mes, un año antes). El mes en curso va del 1 a `sDia` y su
+// espejo del 1 al mismo día (topado al último día de ese mes: 29 de
+// febrero); los once meses cerrados van completos.
+const _fn_mesesAnuales = (sDia) => {
+
+    const oDia = new Date(`${ sDia }T12:00:00`);
+    const iDia = oDia.getDate();
+    const aMeses = [];
+
+    for (let k = 11; k >= 0; k--) {
+
+        const oIni = new Date(oDia.getFullYear(), oDia.getMonth() - k, 1, 12);
+        const iUltimo = new Date(oIni.getFullYear(), oIni.getMonth() + 1, 0, 12).getDate();
+        const bEnCurso = k === 0;
+        const oFin = new Date(oIni.getFullYear(), oIni.getMonth(), bEnCurso ? iDia : iUltimo, 12);
+
+        const oEspIni = new Date(oIni.getFullYear() - 1, oIni.getMonth(), 1, 12);
+        const iUltimoEsp = new Date(oEspIni.getFullYear(), oEspIni.getMonth() + 1, 0, 12).getDate();
+        const oEspFin = new Date(oEspIni.getFullYear(), oEspIni.getMonth(), bEnCurso ? Math.min(iDia, iUltimoEsp) : iUltimoEsp, 12);
+
+        aMeses.push({
+            sMes: `${ oIni.getFullYear() }-${ String(oIni.getMonth() + 1).padStart(2, '0') }`,
+            etiqueta: `${ _MESES_PANEL[oIni.getMonth()] } ${ oIni.getFullYear() }`,
+            etiquetaEspejo: `${ _MESES_PANEL[oEspIni.getMonth()] } ${ oEspIni.getFullYear() }`,
+            bEnCurso,
+            desde: _fn_ymdPanel(oIni),
+            hasta: _fn_ymdPanel(oFin),
+            desdeEspejo: _fn_ymdPanel(oEspIni),
+            hastaEspejo: _fn_ymdPanel(oEspFin)
+        });
+
+    }
+
+    return aMeses;
+
+};
+
+// Lo de un mes: venta (con o sin costos), ingreso, ticket y trabajos
+// internos. Mismos cálculos que el acumulado del mes, para que el mes en
+// curso del resumen anual dé exactamente lo mismo.
+const _fn_getMesResumen = async(desde, hasta, bVerCostos) => {
+
+    const [oVenta, oCobrado, oInternos] = await Promise.all([
+        _fn_getVenta(desde, hasta),
+        _fn_getCobrado(desde, hasta),
+        bVerCostos ? _fn_getCostoTrabajosInternos(desde, hasta) : Promise.resolve(null)
+    ]);
+
+    const venta = _fn_armarVenta(oVenta, bVerCostos);
+
+    const oMes = {
+        venta,
+        ingreso: _fn_r(oCobrado.total),
+        ticket: venta.notas > 0 ? _fn_r(venta.vendido / venta.notas) : 0
+    };
+
+    if (bVerCostos) {
+        oMes.trabajosInternos = oInternos ? oInternos.costo : 0;
+    }
+
+    return oMes;
+
+};
+
+const _fn_variacionesMes = (o, e, bVerCostos) => {
+
+    const v = {
+        vendido: _fn_variacion(o.venta.vendido, e.venta.vendido),
+        ingreso: _fn_variacion(o.ingreso, e.ingreso),
+        ticket: _fn_variacion(o.ticket, e.ticket)
+    };
+
+    if (bVerCostos) {
+        v.utilidadBruta = _fn_variacion(o.venta.utilidadBruta, e.venta.utilidadBruta);
+        v.comisiones = _fn_variacion(o.venta.comisiones, e.venta.comisiones);
+        v.utilidad = _fn_variacion(o.venta.utilidad, e.venta.utilidad);
+        v.trabajosInternos = _fn_variacion(o.trabajosInternos, e.trabajosInternos);
+        // En puntos, como el acumulado del mes.
+        v.margenPuntos = _fn_r(o.venta.margen - e.venta.margen);
+    }
+
+    return v;
+
+};
+
+// Suma de varios meses. Margen y ticket se RECALCULAN sobre la suma, no
+// se promedian.
+const _fn_sumarMeses = (aMeses, bVerCostos) => {
+
+    const fn_suma = (fn) => _fn_r(aMeses.reduce((s, m) => s + (Number(fn(m)) || 0), 0));
+
+    const venta = {
+        vendido: fn_suma((m) => m.venta.vendido),
+        notas: aMeses.reduce((s, m) => s + (Number(m.venta.notas) || 0), 0),
+        piezas: fn_suma((m) => m.venta.piezas)
+    };
+
+    const oTotal = { venta, ingreso: fn_suma((m) => m.ingreso) };
+    oTotal.ticket = venta.notas > 0 ? _fn_r(venta.vendido / venta.notas) : 0;
+
+    if (bVerCostos) {
+        venta.costo = fn_suma((m) => m.venta.costo);
+        venta.utilidadBruta = fn_suma((m) => m.venta.utilidadBruta);
+        venta.comisiones = fn_suma((m) => m.venta.comisiones);
+        venta.utilidad = fn_suma((m) => m.venta.utilidad);
+        venta.margen = venta.vendido > 0 ? _fn_r(venta.utilidad / venta.vendido * 100) : 0;
+        oTotal.trabajosInternos = fn_suma((m) => m.trabajosInternos);
+    }
+
+    return oTotal;
+
+};
+
+const getResumenAnual = async(req, res = response) => {
+
+    const { idUserLogON, fecha = '' } = req.body;
+
+    try {
+
+        const oNoAcceso = await _fn_validarAcceso(idUserLogON);
+        if (oNoAcceso) {
+            return res.json(oNoAcceso);
+        }
+
+        const bVerCostos = await _fn_tienePermiso(idUserLogON, 'dashboard_VerCostos');
+        const oFechas = _fn_fechas(fecha);
+        const aRangos = _fn_mesesAnuales(oFechas.dia);
+
+        // De 4 en 4 meses (con su espejo): 24 rangos a la vez saturarían
+        // el pool de conexiones.
+        const aResultados = [];
+        for (let i = 0; i < aRangos.length; i += 4) {
+            const aLote = aRangos.slice(i, i + 4);
+            const aR = await Promise.all(aLote.map((m) => Promise.all([
+                _fn_getMesResumen(m.desde, m.hasta, bVerCostos),
+                _fn_getMesResumen(m.desdeEspejo, m.hastaEspejo, bVerCostos)
+            ])));
+            aResultados.push(...aR);
+        }
+
+        const meses = aRangos.map((m, i) => {
+
+            const [oMes, oEspejo] = aResultados[i];
+
+            // Sin información en el espejo (antes de que existiera el
+            // sistema): el Front pinta guion, no "$0".
+            const bSinEspejo = oEspejo.venta.notas === 0 && oEspejo.ingreso === 0;
+            // Hay venta pero sin utilidad guardada.
+            const bSinUtilidadEspejo = bVerCostos && !bSinEspejo && oEspejo.venta.vendido > 0
+                && oEspejo.venta.utilidadBruta === 0 && oEspejo.venta.utilidad === 0;
+
+            return {
+                ...m,
+                ...oMes,
+                espejo: oEspejo,
+                bSinEspejo,
+                bSinUtilidadEspejo,
+                variaciones: bSinEspejo ? null : _fn_variacionesMes(oMes, oEspejo, bVerCostos)
+            };
+
+        });
+
+        const total = _fn_sumarMeses(meses, bVerCostos);
+        const totalEspejo = _fn_sumarMeses(meses.map((m) => m.espejo), bVerCostos);
+        const bSinEspejoTotal = meses.every((m) => m.bSinEspejo);
+
+        res.json({
+            status: 0,
+            message: "Ejecutado correctamente.",
+            data: {
+                desde: aRangos[0].desde,
+                hasta: aRangos[aRangos.length - 1].hasta,
+                meses,
+                total,
+                totalEspejo,
+                bSinEspejoTotal,
+                variacionesTotal: bSinEspejoTotal ? null : _fn_variacionesMes(total, totalEspejo, bVerCostos),
+                bVerCostos
+            }
+        });
 
     } catch (error) {
 
@@ -1501,6 +1798,76 @@ const getVentasConjunto = async(req, res = response) => {
     }
 };
 
+// ── Taller (analisis/053) ──
+// Los talleres NUEVOS del día, con la forma de `getTallerPaginado` (la
+// misma consulta de renglones, helpers/tallerListaSql.js) para que la
+// pantalla de Taller los pinte sin cambios. Misma restricción de
+// sucursal que esa lista: las sucursales del usuario y sin borradores.
+const getTallerConjunto = async(req, res = response) => {
+
+    const { idUserLogON, start = 0, limiter = 10 } = req.body;
+
+    try {
+
+        const o = await _fn_resolverConjunto(req.body, 'taller');
+        if (o.oError) {
+            return res.json(o.oError);
+        }
+
+        const oRepl = {
+            ids: o.sIdsJson,
+            idUserLogON,
+            // Las dos que pide la consulta de renglones: pagos activos y
+            // el "hoy" del negocio para los vencidos.
+            payActive: 1,
+            hoy: moment().format('YYYY-MM-DD'),
+            start: _fn_entero(start, 0, 0, 100000000),
+            limiter: _fn_entero(limiter, 10, 1, 200)
+        };
+
+        // Misma collation que taller.idSale (utf8mb3_general_ci), para que
+        // el cruce use el índice del folio.
+        const sFiltro = `
+            INNER JOIN JSON_TABLE( :ids, '$[*]' COLUMNS ( idSale VARCHAR(100) CHARACTER SET utf8mb3 COLLATE utf8mb3_general_ci PATH '$' ) ) AS CJ
+                    ON CJ.idSale = T.idSale
+            INNER JOIN sucursalesconfig AS SC ON T.idSucursal = SC.idSucursal
+            WHERE SC.idUser = :idUserLogON
+              AND T.bInterno = 0`;
+
+        const [aVisibles, rows] = await Promise.all([
+            dbConnection.query(
+                `SELECT COUNT(*) AS n
+                 FROM taller AS T
+                 ${ sFiltro }`,
+                { replacements: oRepl, type: dbConnection.QueryTypes.SELECT }
+            ),
+            dbConnection.query(
+                `${ fn_sqlTallerRenglones(sFiltro) }
+                 ORDER BY T.idTaller DESC
+                 LIMIT :start, :limiter`,
+                { replacements: oRepl, type: dbConnection.QueryTypes.SELECT }
+            )
+        ]);
+
+        const iVisibles = Number(aVisibles[0] && aVisibles[0].n) || 0;
+
+        res.json({
+            status: 0,
+            message: "Ejecutado correctamente.",
+            data: { count: iVisibles, rows, meta: { ...o.meta, iVisibles } }
+        });
+
+    } catch (error) {
+
+        res.status(500).json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
 // ── Pagos ──
 // Renglones con la forma de `getRepPagosWithPage`, y la suma en
 // `OSQL_Sum[0].sumPagos`, que es donde la pantalla la lee.
@@ -1563,6 +1930,8 @@ const getPagosConjunto = async(req, res = response) => {
                     , S.idCustomer
                     , CONCAT( C.lastName, ' ', C.name ) AS customerName
                     , ROUND( IFNULL( P.pago, 0), 2) AS totalPago
+                    , P.idFormaPago
+                    , IFNULL( ( SELECT F.name FROM forma_pago AS F WHERE F.idFormaPago = P.idFormaPago ), 'Sin forma de pago' ) AS formaPagoDesc
                     , IFNULL( ( SELECT CCI.idCorteCaja FROM corte_caja_ingresos AS CCI WHERE CCI.idPayment = P.idPayment LIMIT 1 ), '') AS idCorteCaja
                  ${ sFromVisibles }
                  ORDER BY P.keyx DESC
@@ -1717,8 +2086,10 @@ module.exports = {
     , getResumenDia
     , getResumenPorVendedor
     , getResumenMes
+    , getResumenAnual
     , getOperacion
     , getVentasConjunto
+    , getTallerConjunto
     , getPagosConjunto
     , getProductosConjunto
 }

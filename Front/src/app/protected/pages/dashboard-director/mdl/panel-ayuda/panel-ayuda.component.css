@@ -1,0 +1,23 @@
+/* Ayuda de una sección del panel (analisis/055). */
+.pay-que-es { margin: 0 0 14px; font-size: 14px; color: #37474f; line-height: 1.45; }
+
+.pay-bloque { margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; background: #f7f8fb; }
+.pay-bloque--ejemplo { background: #f3f5ff; }
+.pay-bloque--no { background: #fff8f0; }
+
+.pay-bloque-titulo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: #3949ab;
+  margin-bottom: 6px;
+}
+.pay-bloque--no .pay-bloque-titulo { color: #e65100; }
+.pay-bloque-titulo mat-icon { font-size: 16px; width: 16px; height: 16px; }
+
+.pay-lista { margin: 0; padding-left: 18px; }
+.pay-lista li { font-size: 13px; color: #37474f; line-height: 1.5; margin: 2px 0; }

@@ -11,9 +11,8 @@
 --    en el catálogo de productos. La estructura la sincroniza Rubén en
 --    el modelo de Workbench; esto es la referencia y el script para los
 --    ambientes.
--- 2. Los productos de metal (`barCode LIKE 'METAL-%'`) quedan en 0.
---    Solo la primera vez (cuando se crea la columna), para no pisar lo
---    que después se cambie a mano en el catálogo.
+-- 2. Los productos de metal (`barCode LIKE 'METAL-%'`) quedan en 0 en
+--    cada corrida: nunca se venden. Los demás productos no se tocan.
 -- 3. `cbxGetProductsCombo` (el único combo de productos: venta,
 --    refacciones de taller y su modal, devolución de inventario y
 --    verificación de entradas) solo trae los `bSalable = 1`.
@@ -40,14 +39,11 @@ PREPARE stmt FROM @sql_alter;
 EXECUTE stmt;
 DEALLOCATE PREPARE stmt;
 
--- Solo al crear la columna: los productos de metal no se venden.
-SET @sql_metal = IF(@col_exists = 0,
-  'UPDATE `products` SET `bSalable` = 0 WHERE `barCode` LIKE ''METAL-%''',
-  'SELECT 1'
-);
-PREPARE stmt FROM @sql_metal;
-EXECUTE stmt;
-DEALLOCATE PREPARE stmt;
+-- Los productos de metal nunca se venden: SIEMPRE, no solo al crear la
+-- columna. En producción la columna llega antes por Workbench, así que
+-- con "solo al crear" los 12 METAL quedaban vendibles (ensayo del
+-- 2026-11-30, corregido 2026-12-01). Idempotente.
+UPDATE `products` SET `bSalable` = 0 WHERE `barCode` LIKE 'METAL-%' AND `bSalable` <> 0;
 
 DROP PROCEDURE IF EXISTS `cbxGetProductsCombo`;
 

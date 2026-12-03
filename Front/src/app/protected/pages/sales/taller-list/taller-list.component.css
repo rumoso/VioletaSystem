@@ -34,6 +34,11 @@
 .tll-filters-row--secondary {
   padding-top: 6px;
 }
+/* La leyenda del panel ocupa todo el renglón de los filtros (analisis/053). */
+.tll-leyenda-panel {
+  flex: 1 1 100%;
+  display: block;
+}
 .tll-field          { flex: 1; min-width: 160px; }
 /* El folio son 5 o 6 dígitos (analisis/024). */
 .tll-field--folio     { min-width: 150px; flex: 0.8; }

@@ -1,0 +1,49 @@
+<div class="vm-modal pay-modal">
+
+  <div class="vm-header" mat-dialog-title>
+    <div class="vm-header-texto">
+      <span class="vm-titulo"><mat-icon>info_outline</mat-icon>{{ oAyuda?.titulo || 'Ayuda' }}</span>
+    </div>
+    <button mat-icon-button type="button" (click)="fn_cerrar()" aria-label="Cerrar"><mat-icon>close</mat-icon></button>
+  </div>
+
+  <mat-dialog-content class="vm-content">
+
+    <ng-container *ngIf="oAyuda; else sinAyuda">
+
+      <p class="pay-que-es">{{ oAyuda.queEs }}</p>
+
+      <div class="pay-bloque">
+        <div class="pay-bloque-titulo"><mat-icon>calculate</mat-icon>Cómo se calcula</div>
+        <ul class="pay-lista">
+          <li *ngFor="let s of aComo">{{ s }}</li>
+        </ul>
+      </div>
+
+      <div class="pay-bloque pay-bloque--ejemplo">
+        <div class="pay-bloque-titulo"><mat-icon>lightbulb_outline</mat-icon>Ejemplo</div>
+        <ul class="pay-lista">
+          <li *ngFor="let s of aEjemplo">{{ s }}</li>
+        </ul>
+      </div>
+
+      <div class="pay-bloque pay-bloque--no" *ngIf="oAyuda.noIncluye?.length">
+        <div class="pay-bloque-titulo"><mat-icon>remove_circle_outline</mat-icon>No incluye</div>
+        <ul class="pay-lista">
+          <li *ngFor="let s of oAyuda.noIncluye">{{ s }}</li>
+        </ul>
+      </div>
+
+    </ng-container>
+
+    <ng-template #sinAyuda>
+      <p class="pay-que-es">No hay ayuda para esta sección.</p>
+    </ng-template>
+
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end" class="vm-actions">
+    <button mat-flat-button type="button" class="vl-btn-primary" (click)="fn_cerrar()" cdkFocusInitial>Entendido</button>
+  </mat-dialog-actions>
+
+</div>

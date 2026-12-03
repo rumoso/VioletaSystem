@@ -24,6 +24,8 @@ import {
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { fn_textoCombo } from '../../../utils/combo-texto.util';
+import { FormapagoService } from 'src/app/protected/services/formapago.service';
+import { Barra } from 'src/app/components/barras/barras.component';
 
 @Component({
   selector: 'app-rep-payments',
@@ -41,7 +43,7 @@ public _idSucursal: number = environment.idSucursal;
 
 private timeCBXskeyup: Subject<any> = new Subject<any>();
 
-title: string = 'Reporte de Pagos cancelados';
+title: string = 'Reporte de Pagos / Ingresos';
 bShowSpinner: boolean = false;
 
 panelOpenState: boolean = false;
@@ -85,9 +87,33 @@ parametersForm: any = {
   // "Vendedor". Sirve para aclaraciones de lo cobrado por vendedor.
   idSeller: 0,
   sellerDesc: '',
-  sellerResp: ''
+  sellerResp: '',
+
+  // analisis/057: forma de pago, tipo de venta (desde la pestaña) y el
+  // switch "Solo ingreso" (sin dinero electrónico). El switch arranca
+  // encendido cada vez que se abre la pantalla.
+  idFormaPago: 0,
+  idSaleType: 0,
+  saleTypeDesc: '',
+  bSoloIngreso: true
 
 };
+
+// ── Resumen del reporte (analisis/057) ──
+aFormasPago: any[] = [];
+oResumen: any = null;
+bCargandoResumen: boolean = false;
+iTab: number = 0;
+
+// Lo que pintan las gráficas, armado una vez al llegar el resumen.
+aBarrasVendedor: Barra[] = [];
+aBarrasTipo: Barra[] = [];
+aBarrasTiempo: Barra[] = [];
+
+// Movimientos de caja: se muestran de 100 en 100.
+iMovVisibles: number = 100;
+
+readonly _AGRUPACION_DESC: any = { hora: 'por hora', dia: 'por día', semana: 'por semana', mes: 'por mes' };
 
 // ── Modo panel (analisis/015) ──
 // Se llega desde un clic en "Cobrado" del panel del director: la pantalla
@@ -136,6 +162,7 @@ constructor(
   , private activatedRoute: ActivatedRoute
   , private router: Router
   , private dashboardServ: DashboardService
+  , private formaPagoServ: FormapagoService
 
   ) { }
 
@@ -147,7 +174,7 @@ constructor(
   async ngOnInit() {
 
     this.authServ.checkSession();
-    this.pageTitleServ.set('payments', 'Reporte de Pagos', 'Detalle de pagos recibidos por periodo');
+    this.pageTitleServ.set('payments', 'Reporte de Pagos / Ingresos', 'Pagos recibidos e ingreso real por periodo');
     this.idUserLogON = await this.authServ.getIdUserSession();
     // this._actionsPermisionList = await this.authServ.CGetActionsPermissionPromise(this.idUserLogON);
     // console.log(this._actionsPermisionList)
@@ -155,6 +182,8 @@ constructor(
 
     this._locale = 'mx';
     this._adapter.setLocale(this._locale);
+
+    this.fn_cargarFormasPago();
 
     this.timeCBXskeyup
     .pipe(
@@ -239,13 +268,19 @@ constructor(
 
       idSeller: 0,
       sellerDesc: '',
-      sellerResp: ''
+      sellerResp: '',
+
+      idFormaPago: 0,
+      idSaleType: 0,
+      saleTypeDesc: '',
+      bSoloIngreso: true
 
     };
 
     this.repList = [];
     this.sumPagos = 0;
     this.pagination.length = 0;
+    this.fn_limpiarResumen();
 
   }
 
@@ -253,6 +288,163 @@ constructor(
   fn_buscar(): void {
     this.pagination.pageIndex = 0;
     this.fn_getRepVentasDetailWithPage();
+    if( !this.bModoPanel ){
+      this.fn_getResumen();
+    }
+  }
+
+  // El switch y la forma de pago cambian lo que se ve: se vuelve a buscar
+  // solo si ya había una búsqueda en pantalla.
+  fn_cambioFiltroRapido(): void {
+    if( this.oResumen || this.repList?.length > 0 ){
+      this.fn_buscar();
+    }
+  }
+
+  get sIngresoOPagos(): string {
+    return this.parametersForm.bSoloIngreso ? 'Ingreso' : 'Pagos';
+  }
+
+  // Clic en un renglón de resumen: pone ese filtro y regresa a Detalle.
+  fn_filtrarPor( sTipo: 'forma' | 'vendedor' | 'tipo', oFila: any ): void {
+
+    if( sTipo === 'forma' ){
+      this.parametersForm.idFormaPago = Number( oFila.id ) || 0;
+      // Filtrar por dinero electrónico con el switch encendido daría vacío.
+      if( this.parametersForm.idFormaPago === 5 ){
+        this.parametersForm.bSoloIngreso = false;
+      }
+    } else if( sTipo === 'vendedor' ){
+      this.parametersForm.idSeller = Number( oFila.id ) || 0;
+      this.parametersForm.sellerDesc = oFila.desc;
+    } else {
+      this.parametersForm.idSaleType = Number( oFila.id ) || 0;
+      this.parametersForm.saleTypeDesc = oFila.desc;
+    }
+
+    this.iTab = 0;
+    this.fn_buscar();
+
+  }
+
+  fn_quitarTipoVenta(): void {
+    this.parametersForm.idSaleType = 0;
+    this.parametersForm.saleTypeDesc = '';
+    this.fn_cambioFiltroRapido();
+  }
+
+  fn_clicBarraVendedor( i: number ): void {
+    const o = this.oResumen?.porVendedor?.[ i ];
+    if( o ){ this.fn_filtrarPor( 'vendedor', o ); }
+  }
+
+  fn_clicBarraTipo( i: number ): void {
+    const o = this.oResumen?.porTipoVenta?.[ i ];
+    if( o ){ this.fn_filtrarPor( 'tipo', o ); }
+  }
+
+  fn_movVisibles( B: any ): any[] {
+    return ( B?.movimientos || [] ).slice( 0, this.iMovVisibles );
+  }
+
+  fn_limpiarResumen(): void {
+    this.oResumen = null;
+    this.aBarrasVendedor = [];
+    this.aBarrasTipo = [];
+    this.aBarrasTiempo = [];
+    this.iMovVisibles = 100;
+  }
+
+  private fn_armarGraficas(): void {
+    const r = this.oResumen;
+    this.aBarrasVendedor = ( r?.porVendedor || [] ).map( ( x: any ) => ({ etiqueta: x.desc, valor: x.monto, sTooltip: `${ x.pagos } ${ x.pagos === 1 ? 'pago' : 'pagos' } · ${ x.porcentaje }%` }) );
+    this.aBarrasTipo = ( r?.porTipoVenta || [] ).map( ( x: any ) => ({ etiqueta: x.desc, valor: x.monto, sTooltip: `${ x.pagos } ${ x.pagos === 1 ? 'pago' : 'pagos' } · ${ x.porcentaje }%` }) );
+    this.aBarrasTiempo = ( r?.enElTiempo?.puntos || [] ).map( ( x: any ) => ({ etiqueta: x.etiqueta, valor: x.monto }) );
+  }
+
+  fn_totalDe( aFilas: any[] ): { pagos: number; monto: number } {
+    const aF = aFilas || [];
+    return {
+      pagos: aF.reduce( ( s, x ) => s + ( Number( x.pagos ) || 0 ), 0 ),
+      monto: Math.round( aF.reduce( ( s, x ) => s + ( Number( x.monto ) || 0 ), 0 ) * 100 ) / 100
+    };
+  }
+
+  fn_claseVariacion( n: number | null ): string {
+    if( n === null || n === undefined ){ return ''; }
+    return n > 0 ? 'rpg-var--sube' : ( n < 0 ? 'rpg-var--baja' : '' );
+  }
+
+  fn_variacionDesc( n: number | null ): string {
+    if( n === null || n === undefined ){ return 'sin comparativo'; }
+    return `${ n > 0 ? '+' : '' }${ n }% vs. periodo anterior`;
+  }
+
+  // ── Exportar a Excel la pestaña visible ──
+  fn_exportar(): void {
+
+    const sFecha = new Date().toISOString().replace(/[:.]/g, '-');
+    const r = this.oResumen;
+    const fn_resumen = ( aFilas: any[], sColumna: string ) => ( aFilas || [] ).map( ( x: any ) => ({
+      [ sColumna ]: x.desc,
+      'Pagos': x.pagos,
+      'Monto': x.monto,
+      '%': x.porcentaje
+    }) );
+    const aFmtResumen = [ { col: 2, currencyFormat: true, textAlignment: 'right' } ];
+
+    switch( this.iTab ){
+      case 1:
+        this.servicesGServ.exportToExcel( fn_resumen( r?.porFormaPago, 'Forma de pago' ), `${ this.sIngresoOPagos }PorFormaPago_${ sFecha }.xlsx`, aFmtResumen as any );
+        return;
+      case 2:
+        this.servicesGServ.exportToExcel( fn_resumen( r?.porVendedor, 'Vendedor' ), `${ this.sIngresoOPagos }PorVendedor_${ sFecha }.xlsx`, aFmtResumen as any );
+        return;
+      case 3:
+        this.servicesGServ.exportToExcel( fn_resumen( r?.porTipoVenta, 'Tipo de venta' ), `${ this.sIngresoOPagos }PorTipoVenta_${ sFecha }.xlsx`, aFmtResumen as any );
+        return;
+      case 4:
+        this.servicesGServ.exportToExcel( ( r?.balance?.movimientos || [] ).map( ( m: any ) => ({
+          'Tipo': m.tipo === 'I' ? 'Ingreso manual' : 'Egreso',
+          'Folio': m.id,
+          'Fecha': m.fechaDesc,
+          'Descripción': m.descripcion,
+          'Caja': m.cajaDesc,
+          'Registró': m.usuarioDesc,
+          'Monto': m.tipo === 'I' ? m.monto : -m.monto
+        }) ), `MovimientosDeCaja_${ sFecha }.xlsx`, [ { col: 6, currencyFormat: true, textAlignment: 'right' } ] as any );
+        return;
+    }
+
+    // Detalle: todos los pagos del filtro, no solo la página.
+    this.bShowSpinner = true;
+    const oParams = { ...this.parametersForm, bExportar: true };
+    this.salesServ.CGetRepPagosWithPage( { ...this.pagination, pageIndex: 0 }, oParams )
+    .subscribe({
+      next: ( resp: ResponseGet ) => {
+        this.bShowSpinner = false;
+        if( resp.status !== 0 ){
+          this.servicesGServ.showAlert( 'W', 'Exportar a Excel', resp.message, false );
+          return;
+        }
+        this.servicesGServ.exportToExcel( ( resp.data.rows || [] ).map( ( x: any ) => ({
+          '# Pago': x.idPayment,
+          'Monto': Number( x.totalPago ) || 0,
+          'Forma de pago': x.formaPagoDesc,
+          'Folio de venta': x.idSale,
+          'Tipo de venta': x.saleTypeDesc,
+          'Corte de caja': x.idCorteCaja,
+          'Fecha': `${ x.createDateDate } ${ x.createDateHours }`,
+          'Cliente': x.customerName,
+          'Vendedor': x.sellerName
+        }) ), `${ this.sIngresoOPagos }Detalle_${ sFecha }.xlsx`, [ { col: 1, currencyFormat: true, textAlignment: 'right' } ] as any );
+      },
+      error: ( ex: HttpErrorResponse ) => {
+        this.bShowSpinner = false;
+        this.servicesGServ.showSnakbar( ex.error?.data || 'No se pudo exportar' );
+      }
+    });
+
   }
 
   fn_ShowCorteCajaDetail( idCorteCaja: any ){
@@ -307,6 +499,44 @@ fn_getRepVentasDetailWithPage() {
     }
   })
 
+}
+
+// Tarjetas, pestañas, gráficas y balance (analisis/057). Se pide al
+// Buscar, no al cambiar de página.
+fn_getResumen() {
+
+  this.fn_limpiarResumen();
+  this.bCargandoResumen = true;
+
+  this.salesServ.CGetRepPagosResumen( { ...this.parametersForm } )
+  .subscribe({
+    next: ( resp: ResponseGet ) => {
+      this.bCargandoResumen = false;
+      if( resp.status === 0 ){
+        this.oResumen = resp.data;
+        this.fn_armarGraficas();
+        // La pestaña de movimientos desaparece si ya no hay balance.
+        if( this.iTab === 4 && !this.oResumen.balance ){
+          this.iTab = 0;
+        }
+      }
+    },
+    error: ( ex: HttpErrorResponse ) => {
+      this.bCargandoResumen = false;
+      this.servicesGServ.showSnakbar( ex.error?.data || 'No se pudo cargar el resumen' );
+    }
+  });
+
+}
+
+fn_cargarFormasPago() {
+  this.formaPagoServ.CCbxGetFormaPagoCombo( '', 0, 0, 20 )
+  .subscribe({
+    next: ( resp: ResponseGet ) => {
+      this.aFormasPago = resp.status === 0 ? ( resp.data || [] ) : [];
+    },
+    error: () => { this.aFormasPago = []; }
+  });
 }
 
 // Los pagos que el panel sumó (analisis/015).

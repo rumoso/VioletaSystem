@@ -6,6 +6,7 @@ const { dbConnection } = require('../database/config');
 const { fn_ejecutarCombo, fn_responderCombo } = require('../helpers/busquedaCombo');
 const { TIPO_ROL, ID_CONCEPTO_SUELDO_BASE } = require('../helpers/constantes');
 const { fn_reglasIncumplidas } = require('../helpers/pwdSegura');
+const { fn_tieneAccion } = require('../helpers/permisos');
 const { fn_recalcularUtilidadTalleresAbiertosByTecnico } = require('../helpers/tallerUtilidad');
 const { fn_recalcularUtilidadVentasAbiertasByVendedor } = require('../helpers/ventaUtilidad');
 
@@ -614,6 +615,124 @@ const updateAuthorizationCode = async(req, res) => {
     }
 }
 
+// --------------------------------------------------------------
+// Pestaña "Usuario" de Empleados: cambiar la contraseña o la clave de
+// autorización de OTRA persona. Las dos piden la acción especial
+// `users_changePwd` autorizada en el momento (código o rostro): el Front
+// manda quién autorizó en `auth_idUser` y aquí se vuelve a revisar que
+// esa persona tenga la acción. Las rutas exigen sesión.
+// "Mi cuenta" (el propio usuario) sigue usando changePassword y
+// updateAuthorizationCode.
+const ACCION_CREDENCIALES = 'users_changePwd';
+
+const _fn_autorizoCredenciales = async (auth_idUser) => {
+    const id = Number(auth_idUser) || 0;
+    return id > 0 && await fn_tieneAccion(id, ACCION_CREDENCIALES);
+};
+
+const changePasswordEmpleado = async(req, res) => {
+
+    const {
+        idUser,
+        pwd = '',
+        pwd2 = '',
+        auth_idUser
+    } = req.body;
+
+    try{
+
+        if (!await _fn_autorizoCredenciales(auth_idUser)) {
+            return res.json({ status: 1, message: 'Quien autorizó no tiene permiso para cambiar contraseñas.' });
+        }
+
+        const oInsegura = _fn_respuestaPwdInsegura(pwd);
+        if (oInsegura) {
+            return res.json(oInsegura);
+        }
+
+        if (pwd !== pwd2) {
+            return res.json({ status: 1, message: 'Las contraseñas no coinciden' });
+        }
+
+        const [oUser] = await dbConnection.query(
+            `SELECT idUser, bAcceso FROM users WHERE idUser = :idUser LIMIT 1`,
+            { replacements: { idUser }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        if (!oUser) {
+            return res.json({ status: 1, message: 'No se encontró el empleado.' });
+        }
+        if (Number(oUser.bAcceso) !== 1) {
+            return res.json({ status: 1, message: 'Este empleado no tiene acceso al sistema: no lleva contraseña.' });
+        }
+
+        const salt = bcryptjs.genSaltSync();
+        const pwdEncrypt = bcryptjs.hashSync( pwd, salt);
+
+        await dbConnection.query(
+            `call updatePWD(:idUser, :pwd)`,
+            { replacements: { idUser, pwd: pwdEncrypt }, type: dbConnection.QueryTypes.RAW }
+        );
+
+        res.json({ status: 0, message: 'Contraseña actualizada con éxito.' });
+
+    }catch(error){
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+}
+
+const updateAuthorizationCodeEmpleado = async(req, res) => {
+
+    const {
+        idUser,
+        auth_idUser
+    } = req.body;
+
+    const authorizationCode = String(req.body.authorizationCode || '').trim();
+    const authorizationCode2 = String(req.body.authorizationCode2 || '').trim();
+
+    try{
+
+        if (!await _fn_autorizoCredenciales(auth_idUser)) {
+            return res.json({ status: 1, message: 'Quien autorizó no tiene permiso para cambiar claves de autorización.' });
+        }
+
+        if (authorizationCode.length < 4 || /\s/.test(authorizationCode)) {
+            return res.json({ status: 1, message: 'La clave de autorización debe tener al menos 4 caracteres, sin espacios.' });
+        }
+
+        if (authorizationCode !== authorizationCode2) {
+            return res.json({ status: 1, message: 'Las claves no coinciden' });
+        }
+
+        // El procedimiento ya rechaza una clave que use otra persona.
+        var OSQL = await dbConnection.query(
+            `call updateAuthorizationCode(:idUser, :authorizationCode)`,
+            { replacements: { idUser, authorizationCode }, type: dbConnection.QueryTypes.RAW }
+        )
+
+        res.json({
+            status: OSQL[0].out_id > 0 ? 0 : 1,
+            message: OSQL[0].out_id > 0 ? 'Clave de autorización actualizada con éxito.' : OSQL[0].message
+        });
+
+    }catch(error){
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+}
+
 const cbxGetAllUsersCombo = async(req, res = response) => {
 
     const { aTiposRol = [] } = req.body;
@@ -708,6 +827,8 @@ module.exports = {
     , cbxGetSellersCombo
     , cbxGetTecnicosCombo
     , updateAuthorizationCode
+    , changePasswordEmpleado
+    , updateAuthorizationCodeEmpleado
     , cbxGetAllUsersCombo
     , getUserPreferences
     , insertUpdateUserPreferences

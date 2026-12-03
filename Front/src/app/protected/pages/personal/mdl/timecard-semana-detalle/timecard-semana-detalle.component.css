@@ -1,5 +1,19 @@
+/* El modal abre a pantalla completa (full-screen-modal, ver el listado).
+   Encabezado y botones quedan fijos y el contenido ocupa todo el alto
+   restante, en vez del tope de 65vh que trae mat-dialog-content. */
+:host {
+  display: block;
+  height: 100%;
+}
+
 .tsd-modal {
-  min-width: 480px;
+  height: 100%;
+}
+
+.tsd-modal .pcm-content {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
 }
 
 /* ══ Chips y columna de horas — el modal no comparte stylesheet con el
@@ -46,12 +60,18 @@
 
 /* ══ Encabezado del empleado/semana ══ */
 .tsd-resumen {
-  padding-bottom: 14px;
+  padding-bottom: 10px;
   margin-bottom: 10px;
   border-bottom: 1px solid #f0f0f0;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+
+.tsd-resumen .pcm-banner {
+  flex: 1 1 100%;
 }
 
 .tsd-resumen-linea1 {
@@ -102,125 +122,279 @@
 .tsd-pago--pagada { color: #2e7d32; }
 .tsd-pago--borrador { color: #ef6c00; }
 
-/* ══ Días ══ */
-.tsd-dias {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+/* ══ Días: hoja de asistencia (un renglón por día) + barra de tiempo ══ */
+.tsd-tabla-wrap {
+  overflow-x: auto;
 }
 
-.tsd-dia {
-  border: 1px solid #ececec;
-  border-left: 4px solid #ececec;
-  border-radius: 10px;
-  padding: 10px 14px;
-  margin-bottom: 10px;
+.tsd-tabla {
+  min-width: 980px;
 }
 
-.tsd-dia--completo   { border-left-color: #2e7d32; }
-.tsd-dia--incompleto { border-left-color: #7e57c2; }
-.tsd-dia--falta      { border-left-color: #c62828; }
-.tsd-dia--retardo    { border-left-color: #ef6c00; }
-.tsd-dia--descanso   { border-left-color: #90a4ae; }
-
-.tsd-dia--futuro {
-  opacity: .55;
-}
-
-.tsd-dia-header {
-  display: flex;
+.tsd-fila {
+  display: grid;
+  grid-template-columns: 96px 118px 150px 120px 120px 170px minmax(260px, 1fr) 36px;
+  gap: 12px;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding-bottom: 6px;
-  margin-bottom: 6px;
-  border-bottom: 1px dashed #e8e8e8;
+  min-height: 46px;
+  padding: 4px 10px;
+  border-bottom: 1px solid #f0f0f0;
+  border-left: 4px solid transparent;
+  font-size: 13.5px;
+  color: #212121;
+}
+
+.tsd-fila:not(.tsd-fila--encabezado):hover {
+  background: #fafbff;
+}
+
+.tsd-fila--encabezado {
+  min-height: 34px;
+  background: #f5f6fb;
+  border-bottom: 2px solid #c5cae9;
+  border-radius: 6px 6px 0 0;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  color: #283593;
+}
+
+/* Punto de color junto al título de columna: el mismo color de la barra */
+.tsd-punto {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.tsd-punto--comida  { background: #5c6bc0; }
+.tsd-punto--permiso { background: #fb8c00; }
+
+.tsd-fila--completo   { border-left-color: #2e7d32; }
+.tsd-fila--incompleto { border-left-color: #7e57c2; }
+.tsd-fila--falta      { border-left-color: #c62828; }
+.tsd-fila--retardo    { border-left-color: #ef6c00; }
+.tsd-fila--descanso   { border-left-color: #b0bec5; color: #78909c; }
+
+.tsd-fila--futuro {
+  opacity: .5;
+}
+
+.tsd-fila--con-comentarios {
+  border-bottom: none;
 }
 
 .tsd-dia-titulo {
   font-weight: 700;
-  font-size: 14px;
   color: #212121;
+  white-space: nowrap;
 }
 
-.tsd-dia-horas {
-  font-size: 12.5px;
-  color: #757575;
+.tsd-fila--descanso .tsd-dia-titulo {
+  color: #78909c;
 }
 
-.tsd-btn-capturar {
-  margin-left: auto;
-  color: #283593;
-}
-
-/* ══ Operaciones ══ */
-.tsd-operaciones {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tsd-operacion {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 6px 0;
-}
-
-.tsd-operacion-icono {
-  color: #9e9e9e;
-  margin-top: 2px;
-}
-
-.tsd-operacion--incompleta .tsd-operacion-icono {
-  color: #c62828;
-}
-
-.tsd-operacion-datos {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  flex: 1;
-  min-width: 0;
-}
-
-.tsd-operacion-label {
-  font-weight: 600;
-  font-size: 13px;
-  color: #212121;
-}
-
-.tsd-operacion-horas {
-  font-size: 13px;
-  color: #424242;
+.tsd-hora {
   font-variant-numeric: tabular-nums;
 }
 
-.tsd-operacion-duracion {
-  color: #9e9e9e;
-  margin-left: 4px;
+.tsd-hora {
+  font-weight: 600;
 }
 
-.tsd-operacion-descontado {
-  font-size: 11px;
-  color: #9e9e9e;
-  font-style: italic;
+.tsd-hora--jornada { color: #1b5e20; }
+.tsd-hora--comida  { color: #3949ab; }
+.tsd-hora--permiso { color: #e65100; }
+
+/* Celda sin dato ("—", "Sin marcajes"): discreta, sin color de columna */
+.tsd-hora--vacio {
+  color: #b0b6c0;
+  font-weight: 400;
 }
 
-.tsd-operacion-falta-pareja {
-  font-size: 11.5px;
+.tsd-hora--mal {
   color: #c62828;
   font-weight: 500;
 }
 
-.tsd-operacion-acciones {
-  display: flex;
-  gap: 0;
+.tsd-col-horas {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.tsd-dia-sin-operaciones {
+.tsd-col-horas {
+  color: #616161;
+}
+
+.tsd-col-horas b {
+  color: #212121;
+  font-weight: 700;
+}
+
+.tsd-col-horas b.tsd-horas-menos { color: #c62828; }
+.tsd-col-horas b.tsd-horas-mas   { color: #1565c0; }
+
+.tsd-fila--encabezado .tsd-col-horas {
+  color: #283593;
+}
+
+/* Eje de horas (encabezado) y barra del día comparten la misma escala */
+.tsd-eje {
+  position: relative;
+  height: 14px;
+}
+
+.tsd-eje-marca {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 11px;
+  font-weight: 600;
+  color: #455a64;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.tsd-eje-marca:first-child { transform: none; }
+.tsd-eje-marca:last-child  { transform: translateX(-100%); }
+
+.tsd-barra {
+  position: relative;
+  height: 20px;
+  background: #eceff1;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.tsd-barra-guia {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #d5dae0;
+}
+
+.tsd-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.tsd-seg--jornada {
+  background: #43a047;
+  border-radius: 5px;
+}
+
+.tsd-seg--comida {
+  background: #9fa8da;
+}
+
+.tsd-seg--permiso {
+  background: #ffa726;
+}
+
+.tsd-seg--incompleta {
+  background: #c62828;
+  border-radius: 3px;
+}
+
+.tsd-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #455a64;
+}
+
+.tsd-leyenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tsd-seg-muestra {
+  display: inline-block;
+  width: 18px;
+  height: 10px;
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+
+
+/* Botón de comentar, compacto para no engordar el renglón */
+.tsd-btn-comentar {
+  --mdc-icon-button-state-layer-size: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
+  color: #7b1fa2;
+}
+
+.tsd-btn-comentar mat-icon {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+}
+
+/* ══ Comentarios de RH (analisis/062) ══ */
+.tsd-manual {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #fff8e1;
+  color: #8d6e00;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.tsd-comentarios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 10px 8px 122px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.tsd-comentario {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  background: #f3e5f5;
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+.tsd-comentario-icono {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  color: #7b1fa2;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.tsd-comentario-datos {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tsd-comentario-texto {
   font-size: 12.5px;
-  color: #9e9e9e;
-  font-style: italic;
-  margin: 4px 0 0;
+  color: #37474f;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.tsd-comentario-autor {
+  font-size: 11px;
+  color: #8e97a4;
 }

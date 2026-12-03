@@ -39,6 +39,11 @@ idUserLogON: number = 0;
 
 cortesCajaList: any[] = [];
 
+// Importes de los cortes (analisis/059). Solo llegan con el permiso
+// especial `cortecaja_VerIngresoReal`: el servidor decide.
+bVerIngresoReal: boolean = false;
+oTotales: any = null;
+
 //-------------------------------
 // VARIABLES PARA LA PAGINACIÓN
 iRows: number = 0;
@@ -159,6 +164,8 @@ async ngOnInit() {
       next: (resp: ResponseGet) => {
         this.cortesCajaList = resp.data.rows || [];
         this.pagination.length = resp.data.count || 0;
+        this.bVerIngresoReal = !!resp.data.bVerIngresoReal;
+        this.oTotales = resp.data.totales || null;
         this.bShowSpinner = false;
       },
       error: (ex: HttpErrorResponse) => {

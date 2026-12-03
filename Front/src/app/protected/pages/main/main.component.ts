@@ -75,12 +75,22 @@ export class MainComponent implements OnInit, OnDestroy {
         this.servicesGServ.changeRoute( '/' );
       }
 
-    await this.getMenuByPermissions( idUserLogOn );
+    // El menú lateral lo trae permisosGuard antes de abrir cada pantalla
+    // (y con F5); aquí solo se pinta la última versión.
+    this.subMenu = this.authService.menu$.subscribe( ( aMenu ) => {
+      if( Array.isArray( aMenu ) ){
+        // Íconos y colores del menú lateral (analisis/048).
+        this._menuList = fn_decorarMenu( aMenu );
+      }
+    });
   }
 
   ngOnDestroy() {
     this.subNavegacion?.unsubscribe();
+    this.subMenu?.unsubscribe();
   }
+
+  private subMenu?: Subscription;
 
   // Silencioso: si falla, los accesos se quedan como estaban y la
   // navegación no se entera. El Back decide si la ruta es una pantalla
@@ -140,19 +150,6 @@ export class MainComponent implements OnInit, OnDestroy {
   logout() {
     this.menuPrefServ.fn_limpiar();
     this.authService.logout(true);
-  }
-
-  getMenuByPermissions(idUser: any){
-
-    this.authService.getMenuByPermissions( idUser )
-    .subscribe( data =>{
-      //console.log(data);
-      if(data.status == 0){
-        // Íconos y colores del menú lateral (analisis/048).
-        this._menuList = fn_decorarMenu( data.data );
-      }
-    })
-
   }
 
   showChangePwdModal(){

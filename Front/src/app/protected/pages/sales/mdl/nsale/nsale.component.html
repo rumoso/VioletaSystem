@@ -217,13 +217,15 @@
                         <mat-icon>close</mat-icon>
                     </button>
                 </div>
-                <mat-autocomplete autoActiveFirstOption class="slim-autocomplete-panel"
+                <mat-autocomplete autoActiveFirstOption class="slim-autocomplete-panel cbx-prod-existencia"
                                     #cbxProduct="matAutocomplete"
                                     [displayWith]="fn_txtProducto"
                                     (optionSelected)="cbxProducts_SelectedOption( $event )"
                     appCbxPaginado (cargarMas)="oCbxProducts.fn_cargarMas()" (paginaVisible)="oCbxProducts.iPaginaVisible = $event">
                     <mat-option *ngFor="let item of cbxProducts" [value]="item">
-                        <mat-icon matPrefix class="my-icon">qr_code</mat-icon>{{ item.nameConcat }}
+                        <mat-icon matPrefix class="my-icon">qr_code</mat-icon>
+                        <span class="cbx-prod-texto">{{ item.nameConcat }}</span>
+                        <span class="cbx-prod-exist" [ngClass]="'cbx-prod-exist--' + fn_existenciaClase(item)">{{ fn_existenciaDesc(item) }}</span>
                     </mat-option>
 
                     <mat-option value="" *ngIf="cbxProducts.length == 0 && salesDetailForm.productDesc">

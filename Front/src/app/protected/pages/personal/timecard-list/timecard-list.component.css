@@ -21,10 +21,24 @@
   height: 34px;
 }
 
+/* Card superior compacta: una franja de semanas y un renglón de filtros. */
+.tcl-filtros {
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+}
+
+.tcl-filtros-row {
+  padding-top: 8px;
+  align-items: center;
+}
+
 .tcl-toggle-novedades {
   display: flex;
   align-items: center;
-  padding-bottom: 6px;
+}
+
+.tcl-btn-horario {
+  height: 36px;
 }
 
 /* Columna de horas: esperadas-trabajadas[:diferencia] */
@@ -69,5 +83,151 @@
 /* Cambio lista/tarjetas: al final del renglón de filtros */
 .tcl-vista {
   margin-left: auto;
-  margin-bottom: 6px;
 }
+
+/* Semana con comentarios de RH (analisis/062) */
+.tcl-comentarios {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding: 0 6px 0 4px;
+  border-radius: 10px;
+  background: #f3e5f5;
+  color: #7b1fa2;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.tcl-comentarios mat-icon {
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+}
+
+/* Barra de cumplimiento de la semana: la marca es la meta (esperadas);
+   verde lo trabajado, rojo tenue lo que faltó, azul lo trabajado de más. */
+.tcl-col-cumple {
+  min-width: 220px;
+}
+
+.tcl-cumple {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tcl-cumple-barra {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  height: 12px;
+  min-width: 120px;
+  background: #eceff1;
+  border-radius: 6px;
+}
+
+.tcl-cumple-seg {
+  height: 100%;
+}
+
+.tcl-cumple-seg:first-child { border-radius: 6px 0 0 6px; }
+.tcl-cumple-seg--falta,
+.tcl-cumple-seg--extra { border-radius: 0 6px 6px 0; }
+
+.tcl-cumple-seg--base  { background: #43a047; }
+.tcl-cumple-seg--extra { background: #1e88e5; }
+.tcl-cumple-seg--falta {
+  background: repeating-linear-gradient(135deg, #ffcdd2 0 5px, #ffebee 5px 10px);
+}
+
+/* Marca de la meta: sobresale de la barra para que se note */
+.tcl-cumple-meta {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: #283593;
+  border-radius: 1px;
+}
+
+.tcl-cumple-pct {
+  flex: 0 0 44px;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #2e7d32;
+}
+
+.tcl-cumple-pct--menos { color: #c62828; }
+.tcl-cumple-pct--mas   { color: #1565c0; }
+
+/* ══ Lista con color (sin grises opacos) ══ */
+.tcl-tabla thead th {
+  background: #eef0fb;
+  color: #283593;
+  border-bottom: 2px solid #c5cae9;
+}
+
+.tcl-tabla tbody td {
+  border-bottom-color: #eceef8;
+}
+
+.tcl-tabla tbody tr:nth-child(even) {
+  background: #fbfbfe;
+}
+
+.tcl-tabla tbody tr:hover {
+  background: #eef1ff;
+}
+
+.tcl-avatar {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e8eaf6;
+  color: #283593;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .3px;
+}
+
+.tcl-nombre {
+  font-weight: 600;
+  color: #1a237e;
+}
+
+.tcl-puesto {
+  color: #5c6bc0;
+  font-weight: 500;
+}
+
+/* Estado de pago como chip de color */
+.tcl-pago {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px 3px 6px;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tcl-pago mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.tcl-pago--pendiente { background: #fff8e1; color: #b26a00; }
+.tcl-pago--borrador  { background: #ede7f6; color: #5e35b1; }
+.tcl-pago--pagada    { background: #e8f5e9; color: #2e7d32; }

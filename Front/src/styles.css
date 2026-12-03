@@ -337,6 +337,34 @@ body { margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
 }
 
 
+/* Combo de productos de la venta: existencia disponible a la derecha
+   de cada opción (verde, ámbar si quedan pocas, rojo si no hay). */
+.cbx-prod-existencia .mat-mdc-option .mdc-list-item__primary-text {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 6px;
+}
+.cbx-prod-existencia .cbx-prod-texto {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.cbx-prod-existencia .cbx-prod-exist {
+    flex: 0 0 auto;
+    padding: 1px 9px;
+    border-radius: 10px;
+    font-size: 11.5px;
+    font-weight: 700;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.cbx-prod-exist--ok   { background: #e8f5e9; color: #2e7d32; }
+.cbx-prod-exist--poca { background: #fff3e0; color: #e65100; }
+.cbx-prod-exist--cero { background: #ffebee; color: #c62828; }
+
 /* Pie de los combos con scroll infinito (directiva appCbxPaginado):
    fijo abajo del desplegable; a la izquierda "Cargando más…" o "Escribe
    para afinar…", a la derecha "Pág. 2 de 124 · 20 de 1,234". */

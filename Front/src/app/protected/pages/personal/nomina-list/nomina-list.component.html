@@ -156,7 +156,7 @@
                                             <td>
                                                 <span class="pcl-principal">{{ r.nombreEmpleado }}</span>
                                                 <span class="pcl-secundario" *ngIf="r.bSinListadoBase"> · sin conceptos</span>
-                                                <span class="pcl-secundario nl-incompletos" *ngIf="r.estatus === 'BORRADOR' && r.iIncompletas > 0"> · {{ r.iIncompletas }} día(s) incompleto(s)</span>
+                                                <span class="pcl-secundario nl-incompletos" *ngIf="r.estatus === 'BORRADOR' && r.iIncompletas > 0"> · {{ r.iIncompletas }} día(s) incompleto(s), no suman horas</span>
                                             </td>
                                             <td class="textAlingRight">{{ r.totalPercepciones | currency }}</td>
                                             <td class="textAlingRight">{{ r.totalDeducciones | currency }}</td>
@@ -173,8 +173,7 @@
                                             <td class="textAlingCenter">
                                                 <mat-icon class="grid-action-icon colorGreen" matTooltip="Ver recibo" (click)="$event.stopPropagation(); fn_abrirRecibo(item, r)">receipt_long</mat-icon>
                                                 <mat-icon class="grid-action-icon" matTooltip="Exportar recibo a PDF" (click)="$event.stopPropagation(); fn_pdfRecibo(r)">picture_as_pdf</mat-icon>
-                                                <mat-icon class="grid-action-icon colorGreen" *ngIf="r.estatus === 'BORRADOR' && bPuedePagar && r.bPagable" matTooltip="Pagar a este empleado" (click)="$event.stopPropagation(); fn_pagarRecibo(item, r)">payments</mat-icon>
-                            <mat-icon class="grid-action-icon nl-icon-deshabilitado" *ngIf="r.estatus === 'BORRADOR' && bPuedePagar && !r.bPagable" [matTooltip]="'Tiene ' + r.iIncompletas + ' día(s) incompleto(s): corrige los marcajes antes de pagar'" (click)="$event.stopPropagation()">payments</mat-icon>
+                                                <mat-icon class="grid-action-icon colorGreen" *ngIf="r.estatus === 'BORRADOR' && bPuedePagar" matTooltip="Pagar a este empleado" (click)="$event.stopPropagation(); fn_pagarRecibo(item, r)">payments</mat-icon>
                                                 <mat-icon class="grid-action-icon colorOrange" *ngIf="r.estatus === 'PAGADA' && bPuedeCancelar" matTooltip="Cancelar el pago de este empleado" (click)="$event.stopPropagation(); fn_cancelarRecibo(item, r)">undo</mat-icon>
                                                 <mat-icon class="grid-action-icon colorRed" *ngIf="r.estatus === 'BORRADOR' && bPuedeExcluir" matTooltip="Excluir de la nómina" (click)="$event.stopPropagation(); fn_excluir(item, r)">person_remove</mat-icon>
                                             </td>
@@ -248,7 +247,7 @@
                             <span>
                                 <span class="pcl-principal">{{ r.nombreEmpleado }}</span>
                                 <span class="pcl-secundario" *ngIf="r.bSinListadoBase"> · sin conceptos</span>
-                                                <span class="pcl-secundario nl-incompletos" *ngIf="r.estatus === 'BORRADOR' && r.iIncompletas > 0"> · {{ r.iIncompletas }} día(s) incompleto(s)</span>
+                                                <span class="pcl-secundario nl-incompletos" *ngIf="r.estatus === 'BORRADOR' && r.iIncompletas > 0"> · {{ r.iIncompletas }} día(s) incompleto(s), no suman horas</span>
                             </span>
                             <span class="pcl-chip"
                                 [class.pcl-chip-activo]="r.estatus === 'PAGADA'"
@@ -266,8 +265,7 @@
                         <div class="nl-tarjeta-recibo-acciones">
                             <mat-icon class="grid-action-icon colorGreen" matTooltip="Ver recibo" (click)="$event.stopPropagation(); fn_abrirRecibo(item, r)">receipt_long</mat-icon>
                             <mat-icon class="grid-action-icon" matTooltip="Exportar recibo a PDF" (click)="$event.stopPropagation(); fn_pdfRecibo(r)">picture_as_pdf</mat-icon>
-                            <mat-icon class="grid-action-icon colorGreen" *ngIf="r.estatus === 'BORRADOR' && bPuedePagar && r.bPagable" matTooltip="Pagar a este empleado" (click)="$event.stopPropagation(); fn_pagarRecibo(item, r)">payments</mat-icon>
-                            <mat-icon class="grid-action-icon nl-icon-deshabilitado" *ngIf="r.estatus === 'BORRADOR' && bPuedePagar && !r.bPagable" [matTooltip]="'Tiene ' + r.iIncompletas + ' día(s) incompleto(s): corrige los marcajes antes de pagar'" (click)="$event.stopPropagation()">payments</mat-icon>
+                            <mat-icon class="grid-action-icon colorGreen" *ngIf="r.estatus === 'BORRADOR' && bPuedePagar" matTooltip="Pagar a este empleado" (click)="$event.stopPropagation(); fn_pagarRecibo(item, r)">payments</mat-icon>
                             <mat-icon class="grid-action-icon colorOrange" *ngIf="r.estatus === 'PAGADA' && bPuedeCancelar" matTooltip="Cancelar el pago de este empleado" (click)="$event.stopPropagation(); fn_cancelarRecibo(item, r)">undo</mat-icon>
                             <mat-icon class="grid-action-icon colorRed" *ngIf="r.estatus === 'BORRADOR' && bPuedeExcluir" matTooltip="Excluir de la nómina" (click)="$event.stopPropagation(); fn_excluir(item, r)">person_remove</mat-icon>
                         </div>

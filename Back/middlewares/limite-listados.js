@@ -16,7 +16,8 @@ const RUTAS_EXPORTACION = [
     '/getInventaryListWithPage',              // Inventario y Compras por proveedor
     '/getInventarylog_devolution',            // Devolución de inventario
     '/getInventarylogParaFirmar',             // Verificación de entradas
-    '/getPhysicalInventoryDetailListWithPage' // Inventario físico
+    '/getPhysicalInventoryDetailListWithPage', // Inventario físico
+    '/getRepPagosWithPage'                     // Reporte de Pagos / Ingresos: con bExportar tiene su propio tope (20,000)
 ];
 
 const limiteListados = ( req, res, next ) => {

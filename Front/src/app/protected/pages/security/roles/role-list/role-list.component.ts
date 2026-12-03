@@ -97,7 +97,7 @@ export class RoleListComponent implements OnInit, OnDestroy {
         description: 'Permisos del puesto: ' + name
       }
 
-      this.servicesGServ.showModalWithParams( MenupermisosComponent, oData, '1500px')
+      this.servicesGServ.showModalWithParams( MenupermisosComponent, oData, '1400px')
       .afterClosed().subscribe({
         next: ( resp: any ) =>{
   
@@ -108,6 +108,11 @@ export class RoleListComponent implements OnInit, OnDestroy {
     }
 
   
+
+  // Los botones de permisos piden la acción correspondiente (analisis/056).
+  hasPermissionAction( action: string ): boolean {
+    return this.authService.hasPermissionAction( action );
+  }
 
   fn_getRolesListWithPage() {
 
@@ -164,7 +169,7 @@ export class RoleListComponent implements OnInit, OnDestroy {
       description: 'Permisos del puesto: ' + name
     }
 
-    this.servicesGServ.showModalWithParams( ActionsconfComponent, oData, '1500px')
+    this.servicesGServ.showModalWithParams( ActionsconfComponent, oData, '1400px')
     .afterClosed().subscribe({
       next: ( resp: any ) =>{
 

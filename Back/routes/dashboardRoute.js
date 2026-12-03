@@ -10,8 +10,10 @@ const {
     , getResumenDia
     , getResumenPorVendedor
     , getResumenMes
+    , getResumenAnual
     , getOperacion
     , getVentasConjunto
+    , getTallerConjunto
     , getPagosConjunto
     , getProductosConjunto
      } = require('../controllers/dashboardController');
@@ -40,6 +42,7 @@ router.post('/getResumenDia', _aValidacion, getResumenDia);
 router.post('/getResumenPorVendedor', _aValidacion, getResumenPorVendedor);
 
 router.post('/getResumenMes', _aValidacion, getResumenMes);
+router.post('/getResumenAnual', _aValidacion, getResumenAnual);
 
 router.post('/getOperacion', _aValidacion, getOperacion);
 
@@ -54,6 +57,8 @@ const _aValidacionConjunto = [
 ];
 
 router.post('/getVentasConjunto', _aValidacionConjunto, getVentasConjunto);
+
+router.post('/getTallerConjunto', _aValidacionConjunto, getTallerConjunto);
 
 router.post('/getPagosConjunto', _aValidacionConjunto, getPagosConjunto);
 

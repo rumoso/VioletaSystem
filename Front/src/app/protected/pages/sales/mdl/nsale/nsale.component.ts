@@ -24,6 +24,7 @@ import { AuthorizationActionService } from 'src/app/protected/services/authoriza
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { fn_trackIndice } from 'src/app/protected/utils/track-by';
 import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
+import { fn_redondear } from 'src/app/protected/utils/numero.util';
 
 @Component({
   selector: 'app-nsale',
@@ -1710,6 +1711,20 @@ async ev_PrintTicketConsHistoryList(){
   }
 
   readonly fn_txtProducto = fn_textoCombo( 'name' );
+
+  // Existencia disponible en el combo de productos: el Back ya la manda
+  // (catInventary). Redondeada, nunca cruda.
+  fn_existenciaDesc( item: any ): string {
+    const n = fn_redondear(item?.catInventary);
+    return n > 0 ? `Disp. ${ n }` : 'Sin existencia';
+  }
+
+  fn_existenciaClase( item: any ): string {
+    const n = fn_redondear(item?.catInventary);
+    if (n <= 0) { return 'cero'; }
+    if (n <= 2) { return 'poca'; }
+    return 'ok';
+  }
 
   cbxProducts_SelectedOption( event: MatAutocompleteSelectedEvent ) {
 

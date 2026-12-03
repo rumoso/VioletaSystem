@@ -137,6 +137,36 @@
           </mat-autocomplete>
         </div>
 
+        <!-- Forma de pago (analisis/057). -->
+        <div class="rpg-field rpg-field--forma">
+          <label class="rpg-label">Forma de pago</label>
+          <div class="rpg-wrap">
+            <select class="rpg-input rpg-select"
+              [(ngModel)]="parametersForm.idFormaPago"
+              (ngModelChange)="fn_cambioFiltroRapido()">
+              <option [ngValue]="0">Todas</option>
+              <option *ngFor="let f of aFormasPago" [ngValue]="f.id">{{ f.name }}</option>
+            </select>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="rpg-filters-row rpg-filters-row--extra">
+
+        <mat-slide-toggle class="rpg-switch"
+          color="primary"
+          [(ngModel)]="parametersForm.bSoloIngreso"
+          (change)="fn_cambioFiltroRapido()">
+          <span class="rpg-switch-texto">Solo ingreso</span>
+          <span class="rpg-switch-ayuda">{{ parametersForm.bSoloIngreso ? 'Sin dinero electrónico: lo que realmente entra a la empresa' : 'Todos los pagos, con dinero electrónico' }}</span>
+        </mat-slide-toggle>
+
+        <span class="rpg-chip-filtro" *ngIf="parametersForm.idSaleType > 0">
+          Tipo de venta: {{ parametersForm.saleTypeDesc }}
+          <mat-icon (click)="fn_quitarTipoVenta()">close</mat-icon>
+        </span>
+
       </div>
 
       <div class="rpg-filters-btns">
@@ -151,6 +181,13 @@
         <div class="rpg-divider-v"></div>
         <span class="rpg-count-badge">{{ pagination.length | number }} registros</span>
         <div class="vl-spacer"></div>
+        <button mat-stroked-button class="rpg-btn-secondary"
+          *ngIf="oResumen && ( repList?.length || 0 ) > 0"
+          matTooltip="Exporta la pestaña que estás viendo"
+          (click)="fn_exportar()">
+          <mat-icon>download</mat-icon>
+          Excel
+        </button>
         <ng-container *ngTemplateOutlet="tplVista"></ng-container>
       </div>
 
@@ -209,18 +246,150 @@
 
   </ng-container>
 
-  <!-- Búsqueda normal: el total de lo que se encontró. -->
-  <div class="rpg-card rpg-sum-card rpg-sum-card--solo" *ngIf="!bModoPanel">
+  <!-- Búsqueda normal (analisis/057): Ingreso es la cifra principal; el
+       dinero electrónico se ve aparte para que la cuenta cuadre con el
+       corte. Las tarjetas no dependen del switch. -->
+  <ng-container *ngIf="!bModoPanel && oResumen?.totales as T">
+
+    <div class="rpg-sum-cards">
+
+      <div class="rpg-card rpg-sum-card rpg-sum-card--ingreso">
+        <div class="rpg-sum-label">
+          <mat-icon class="rpg-sum-icon">savings</mat-icon>
+          Ingreso
+        </div>
+        <div class="rpg-sum-valor">{{ T.ingreso | currency }}</div>
+        <div class="rpg-sum-sub">{{ T.pagosIngreso | number }} {{ T.pagosIngreso === 1 ? 'pago' : 'pagos' }} · sin dinero electrónico</div>
+        <div class="rpg-sum-particion" *ngIf="T.ingreso > 0">
+          <span>De ventas del día <strong>{{ T.deVentasDelDia | currency }}</strong></span>
+          <span>Abonos <strong>{{ T.abonos | currency }}</strong></span>
+        </div>
+        <div class="rpg-sum-var" [ngClass]="fn_claseVariacion( T.variacionIngreso )"
+          *ngIf="T.ingresoAnterior !== null"
+          [matTooltip]="'Del ' + T.desdeAnterior + ' al ' + T.hastaAnterior + ': ' + ( T.ingresoAnterior | currency )">
+          {{ fn_variacionDesc( T.variacionIngreso ) }}
+        </div>
+      </div>
+
+      <div class="rpg-card rpg-sum-card rpg-sum-card--ambar">
+        <div class="rpg-sum-label">
+          <mat-icon class="rpg-sum-icon">account_balance_wallet</mat-icon>
+          Dinero electrónico aplicado
+        </div>
+        <div class="rpg-sum-valor">{{ T.dineroElectronico | currency }}</div>
+        <div class="rpg-sum-sub">{{ T.pagosDineroElectronico | number }} {{ T.pagosDineroElectronico === 1 ? 'pago' : 'pagos' }} · saldo a favor del cliente, no es ingreso</div>
+      </div>
+
+      <div class="rpg-card rpg-sum-card rpg-sum-card--indigo">
+        <div class="rpg-sum-label">
+          <mat-icon class="rpg-sum-icon">payments</mat-icon>
+          Total de pagos
+        </div>
+        <div class="rpg-sum-valor">{{ T.totalPagos | currency }}</div>
+        <div class="rpg-sum-sub">{{ T.pagos | number }} {{ T.pagos === 1 ? 'pago' : 'pagos' }} · ingreso + dinero electrónico</div>
+      </div>
+
+    </div>
+
+    <!-- Balance del periodo: solo con el permiso especial (analisis/059). -->
+    <div class="rpg-card rpg-balance" *ngIf="oResumen.balance as B">
+      <div class="rpg-balance-head">
+        <span class="rpg-balance-titulo"><mat-icon>account_balance</mat-icon> Balance del periodo</span>
+        <span class="rpg-balance-nota">Flujo de caja, no utilidad: solo resta lo que salió por caja</span>
+      </div>
+      <div class="rpg-balance-cuenta">
+        <div class="rpg-balance-item">
+          <span class="rpg-balance-etq">Ingreso por pagos</span>
+          <span class="rpg-balance-monto">{{ B.ingreso | currency }}</span>
+        </div>
+        <span class="rpg-balance-op">+</span>
+        <div class="rpg-balance-item">
+          <span class="rpg-balance-etq">Ingresos manuales</span>
+          <span class="rpg-balance-monto">{{ B.ingresosManuales | currency }}</span>
+        </div>
+        <span class="rpg-balance-op">−</span>
+        <div class="rpg-balance-item">
+          <span class="rpg-balance-etq">Egresos</span>
+          <span class="rpg-balance-monto rpg-balance-monto--rojo">{{ B.egresos | currency }}</span>
+        </div>
+        <span class="rpg-balance-op">=</span>
+        <div class="rpg-balance-item rpg-balance-item--total">
+          <span class="rpg-balance-etq">Ingreso real</span>
+          <span class="rpg-balance-monto">{{ B.ingresoReal | currency }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="rpg-card rpg-balance rpg-balance--aviso" *ngIf="!oResumen.balance && oResumen.sSinBalance">
+      <mat-icon>info_outline</mat-icon>
+      <span>{{ oResumen.sSinBalance }}</span>
+    </div>
+
+    <!-- Gráficas: siempre de Ingreso (o de Pagos con el switch apagado),
+         nunca de Ingreso real. -->
+    <div class="rpg-graficas">
+      <div class="rpg-card rpg-grafica rpg-grafica--ancha">
+        <div class="rpg-grafica-titulo">
+          {{ sIngresoOPagos }} {{ _AGRUPACION_DESC[ oResumen.enElTiempo?.sAgrupacion ] || 'en el tiempo' }}
+        </div>
+        <app-barras [aBarras]="aBarrasTiempo"
+          [sVacio]="oResumen.enElTiempo?.sAgrupacion ? 'Sin registros' : 'Elige un rango de fechas para ver la gráfica en el tiempo'">
+        </app-barras>
+      </div>
+      <div class="rpg-card rpg-grafica">
+        <div class="rpg-grafica-titulo">{{ sIngresoOPagos }} por vendedor</div>
+        <app-barras [aBarras]="aBarrasVendedor" [bHorizontal]="true" [bClic]="true" (OClic)="fn_clicBarraVendedor( $event )"></app-barras>
+      </div>
+      <div class="rpg-card rpg-grafica">
+        <div class="rpg-grafica-titulo">{{ sIngresoOPagos }} por tipo de venta</div>
+        <app-barras [aBarras]="aBarrasTipo" [bHorizontal]="true" [bClic]="true" (OClic)="fn_clicBarraTipo( $event )"></app-barras>
+      </div>
+    </div>
+
+  </ng-container>
+
+  <!-- Sin resumen todavía (o cargando): el total de la lista. -->
+  <div class="rpg-card rpg-sum-card rpg-sum-card--solo" *ngIf="!bModoPanel && !oResumen">
     <div class="rpg-sum-label">
       <mat-icon class="rpg-sum-icon">payments</mat-icon>
-      Total de pagos
+      {{ parametersForm.bSoloIngreso ? 'Ingreso' : 'Total de pagos' }}
     </div>
     <div class="rpg-sum-valor">{{ sumPagos | currency }}</div>
-    <div class="rpg-sum-sub">{{ pagination.length | number }} {{ pagination.length === 1 ? 'pago' : 'pagos' }}</div>
+    <div class="rpg-sum-sub">{{ bCargandoResumen ? 'Cargando resumen…' : ( ( pagination.length | number ) + ' ' + ( pagination.length === 1 ? 'pago' : 'pagos' ) ) }}</div>
+  </div>
+
+  <!-- ═══════════════ PESTAÑAS (analisis/057) ═══════════════ -->
+  <div class="rpg-card rpg-tabs" *ngIf="!bModoPanel && oResumen">
+    <mat-tab-group [(selectedIndex)]="iTab" animationDuration="0ms">
+      <mat-tab label="Detalle"></mat-tab>
+      <mat-tab label="Por forma de pago">
+        <ng-template matTabContent>
+          <ng-container *ngTemplateOutlet="tplResumen; context: { aFilas: oResumen.porFormaPago, sColumna: 'Forma de pago', sTipo: 'forma' }"></ng-container>
+        </ng-template>
+      </mat-tab>
+      <mat-tab label="Por vendedor">
+        <ng-template matTabContent>
+          <div class="rpg-nota-tab">
+            <mat-icon>info_outline</mat-icon>
+            El pago se atribuye al vendedor de la nota, no a quien lo cobró.
+          </div>
+          <ng-container *ngTemplateOutlet="tplResumen; context: { aFilas: oResumen.porVendedor, sColumna: 'Vendedor', sTipo: 'vendedor' }"></ng-container>
+        </ng-template>
+      </mat-tab>
+      <mat-tab label="Por tipo de venta">
+        <ng-template matTabContent>
+          <ng-container *ngTemplateOutlet="tplResumen; context: { aFilas: oResumen.porTipoVenta, sColumna: 'Tipo de venta', sTipo: 'tipo' }"></ng-container>
+        </ng-template>
+      </mat-tab>
+      <mat-tab label="Movimientos de caja" *ngIf="oResumen.balance">
+        <ng-template matTabContent>
+          <ng-container *ngTemplateOutlet="tplMovimientos; context: { B: oResumen.balance }"></ng-container>
+        </ng-template>
+      </mat-tab>
+    </mat-tab-group>
   </div>
 
   <!-- ═══════════════ TABLA ═══════════════ -->
-  <div class="rpg-card rpg-content" [class.vl-con-tarjetas]="oVista.bTarjetas">
+  <div class="rpg-card rpg-content" [class.vl-con-tarjetas]="oVista.bTarjetas" [hidden]="!bModoPanel && oResumen && iTab !== 0">
 
     <div class="rpg-table-wrapper vl-vista-lista">
       <table class="rpg-table">
@@ -228,6 +397,7 @@
           <tr>
             <th class="rpg-th rpg-th--left"># Pago</th>
             <th class="rpg-th rpg-th--right">Monto</th>
+            <th class="rpg-th rpg-th--left">Forma de pago</th>
             <th class="rpg-th rpg-th--left">Folio de venta</th>
             <th class="rpg-th rpg-th--left">Corte de caja</th>
             <th class="rpg-th rpg-th--center">Fecha de pago</th>
@@ -241,6 +411,10 @@
             <td class="rpg-td rpg-td--left rpg-td--folio">{{ item.idPayment }}</td>
 
             <td class="rpg-td rpg-td--right rpg-td--amount">{{ item.totalPago | currency }}</td>
+
+            <td class="rpg-td rpg-td--left">
+              <span class="rpg-forma" [class.rpg-forma--de]="item.idFormaPago == 5">{{ item.formaPagoDesc }}</span>
+            </td>
 
             <td class="rpg-td rpg-td--left">
               <span class="rpg-folio">#{{ item.idSale }}</span>
@@ -273,7 +447,7 @@
 
           </tr>
           <tr *ngIf="!repList || repList.length === 0">
-            <td colspan="7" class="rpg-empty">
+            <td colspan="8" class="rpg-empty">
               <mat-icon>inbox</mat-icon>
               <span>{{ bModoPanel ? 'No hay pagos en esta consulta' : 'Elige un periodo o un filtro y presiona Buscar' }}</span>
             </td>
@@ -291,6 +465,7 @@
         </div>
         <dl class="vl-tarjeta-datos">
           <dt># Pago</dt><dd>{{ item.idPayment }}</dd>
+          <dt>Forma de pago</dt><dd><span class="rpg-forma" [class.rpg-forma--de]="item.idFormaPago == 5">{{ item.formaPagoDesc }}</span></dd>
           <dt>Folio de venta</dt><dd><span class="rpg-folio">#{{ item.idSale }}</span></dd>
           <dt>Corte de caja</dt>
           <dd>
@@ -324,6 +499,90 @@
   </div>
 
 </div>
+
+<!-- Resumen de una pestaña: pagos, monto, % y total. Clic filtra Detalle. -->
+<ng-template #tplResumen let-aFilas="aFilas" let-sColumna="sColumna" let-sTipo="sTipo">
+  <div class="rpg-table-wrapper">
+    <table class="rpg-table">
+      <thead>
+        <tr>
+          <th class="rpg-th rpg-th--left">{{ sColumna }}</th>
+          <th class="rpg-th rpg-th--right">Pagos</th>
+          <th class="rpg-th rpg-th--right">{{ sIngresoOPagos }}</th>
+          <th class="rpg-th rpg-th--right">%</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let f of aFilas" class="rpg-tr rpg-tr--clic"
+          matTooltip="Ver estos pagos en Detalle"
+          (click)="fn_filtrarPor( sTipo, f )">
+          <td class="rpg-td rpg-td--left">{{ f.desc }}</td>
+          <td class="rpg-td rpg-td--right">{{ f.pagos | number }}</td>
+          <td class="rpg-td rpg-td--right rpg-td--amount">{{ f.monto | currency }}</td>
+          <td class="rpg-td rpg-td--right">{{ f.porcentaje | number:'1.1-1' }}%</td>
+        </tr>
+        <tr *ngIf="!aFilas || aFilas.length === 0">
+          <td colspan="4" class="rpg-empty"><mat-icon>inbox</mat-icon><span>Sin registros</span></td>
+        </tr>
+      </tbody>
+      <tfoot *ngIf="aFilas?.length">
+        <tr class="rpg-tr-total">
+          <td class="rpg-td rpg-td--left">Total</td>
+          <td class="rpg-td rpg-td--right">{{ fn_totalDe( aFilas ).pagos | number }}</td>
+          <td class="rpg-td rpg-td--right">{{ fn_totalDe( aFilas ).monto | currency }}</td>
+          <td class="rpg-td rpg-td--right">100%</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</ng-template>
+
+<!-- Movimientos de caja del periodo (ingresos y egresos manuales). -->
+<ng-template #tplMovimientos let-B="B">
+  <div class="rpg-mov-totales">
+    <span>Ingresos manuales <strong>{{ B.ingresosManuales | currency }}</strong></span>
+    <span>Egresos <strong class="rpg-balance-monto--rojo">{{ B.egresos | currency }}</strong></span>
+    <span>{{ B.movimientos.length | number }} movimientos</span>
+  </div>
+  <div class="rpg-table-wrapper">
+    <table class="rpg-table">
+      <thead>
+        <tr>
+          <th class="rpg-th rpg-th--left">Tipo</th>
+          <th class="rpg-th rpg-th--left">Folio</th>
+          <th class="rpg-th rpg-th--center">Fecha</th>
+          <th class="rpg-th rpg-th--left">Descripción</th>
+          <th class="rpg-th rpg-th--left">Caja</th>
+          <th class="rpg-th rpg-th--left">Registró</th>
+          <th class="rpg-th rpg-th--right">Monto</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let m of fn_movVisibles( B )" class="rpg-tr">
+          <td class="rpg-td rpg-td--left">
+            <span class="rpg-mov-tipo" [class.rpg-mov-tipo--egreso]="m.tipo === 'E'">{{ m.tipo === 'I' ? 'Ingreso' : 'Egreso' }}</span>
+          </td>
+          <td class="rpg-td rpg-td--left rpg-td--folio">{{ m.id }}</td>
+          <td class="rpg-td rpg-td--center rpg-td--date">{{ m.fechaDesc }}</td>
+          <td class="rpg-td rpg-td--left rpg-mov-desc">{{ m.descripcion }}</td>
+          <td class="rpg-td rpg-td--left">{{ m.cajaDesc }}</td>
+          <td class="rpg-td rpg-td--left">{{ m.usuarioDesc }}</td>
+          <td class="rpg-td rpg-td--right rpg-td--amount" [class.rpg-balance-monto--rojo]="m.tipo === 'E'">
+            {{ m.tipo === 'E' ? '−' : '+' }} {{ m.monto | currency }}
+          </td>
+        </tr>
+        <tr *ngIf="B.movimientos.length === 0">
+          <td colspan="7" class="rpg-empty"><mat-icon>inbox</mat-icon><span>Sin movimientos de caja en el periodo</span></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="rpg-mov-mas" *ngIf="B.movimientos.length > iMovVisibles">
+    <button mat-stroked-button class="rpg-btn-secondary" (click)="iMovVisibles = iMovVisibles + 100">
+      Mostrar más ({{ iMovVisibles | number }} de {{ B.movimientos.length | number }})
+    </button>
+  </div>
+</ng-template>
 
 <ng-template #tplVista>
   <div class="vl-vista">

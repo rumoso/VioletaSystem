@@ -380,3 +380,197 @@
 
 /* Vacío dentro de la vista de tarjetas (ocupa todo el ancho del grid) */
 .rpg-tarjetas-vacio { grid-column: 1 / -1; }
+
+/* ══════════════════════════════════════════════════
+   Reporte de Pagos / Ingresos (analisis/057)
+══════════════════════════════════════════════════ */
+
+.rpg-select { cursor: pointer; }
+.rpg-field--forma { flex: 0 1 190px; }
+
+.rpg-filters-row--extra {
+  align-items: center;
+  padding-top: 12px;
+}
+.rpg-switch-texto {
+  font-size: 13px;
+  font-weight: 700;
+  color: #283593;
+  margin-right: 8px;
+}
+.rpg-switch-ayuda {
+  font-size: 12px;
+  color: #8e97a4;
+  white-space: normal;
+}
+.rpg-chip-filtro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 12px;
+  border-radius: 16px;
+  background: #e8eaf6;
+  color: #283593;
+  font-size: 12px;
+  font-weight: 600;
+}
+.rpg-chip-filtro mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+/* Tarjetas */
+.rpg-sum-card--ingreso { border-left-color: #2e7d32; }
+.rpg-sum-particion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: #6b7280;
+}
+.rpg-sum-particion strong { color: #37474f; }
+.rpg-sum-var {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: #f5f5f5;
+  color: #757575;
+}
+.rpg-var--sube { background: #e8f5e9; color: #2e7d32; }
+.rpg-var--baja { background: #fdecea; color: #c62828; }
+
+/* Balance del periodo */
+.rpg-balance { padding: 14px 20px; }
+.rpg-balance-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 10px;
+}
+.rpg-balance-titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #8e97a4;
+}
+.rpg-balance-titulo mat-icon { font-size: 16px; width: 16px; height: 16px; }
+.rpg-balance-nota { font-size: 12px; color: #9e9e9e; }
+.rpg-balance-cuenta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.rpg-balance-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rpg-balance-etq { font-size: 11.5px; color: #8e97a4; }
+.rpg-balance-monto {
+  font-size: 18px;
+  font-weight: 700;
+  color: #37474f;
+  font-variant-numeric: tabular-nums;
+}
+.rpg-balance-monto--rojo { color: #c62828; }
+.rpg-balance-op { font-size: 20px; font-weight: 300; color: #b0b6c0; }
+.rpg-balance-item--total {
+  padding: 4px 12px;
+  border-radius: 10px;
+  background: #e8f5e9;
+}
+.rpg-balance-item--total .rpg-balance-monto { color: #2e7d32; font-size: 22px; }
+.rpg-balance--aviso {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #6b7280;
+}
+.rpg-balance--aviso mat-icon { color: #9e9e9e; }
+
+/* Gráficas */
+.rpg-graficas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 20px;
+}
+.rpg-grafica { padding: 14px 20px 16px; }
+.rpg-grafica--ancha { grid-column: 1 / -1; }
+.rpg-grafica-titulo {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #8e97a4;
+  margin-bottom: 10px;
+}
+@media (max-width: 900px) { .rpg-graficas { grid-template-columns: 1fr; } }
+
+/* Pestañas */
+.rpg-tabs { padding: 0 0 8px; }
+.rpg-tabs .rpg-table-wrapper { padding-top: 0; }
+.rpg-tr--clic { cursor: pointer; }
+.rpg-tr-total .rpg-td {
+  background: #fafbfc;
+  border-top: 2px solid #ececec;
+  font-weight: 700;
+  color: #37474f;
+}
+.rpg-nota-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 20px 0;
+  font-size: 12px;
+  color: #8e97a4;
+}
+.rpg-nota-tab mat-icon { font-size: 16px; width: 16px; height: 16px; }
+
+/* Forma de pago en la tabla */
+.rpg-forma {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #eef0f6;
+  color: #37474f;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rpg-forma--de { background: #fff3e0; color: #e65100; }
+
+/* Movimientos de caja */
+.rpg-mov-totales {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  padding: 12px 20px 4px;
+  font-size: 12.5px;
+  color: #6b7280;
+}
+.rpg-mov-tipo {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #e8f5e9;
+  color: #2e7d32;
+  font-size: 12px;
+  font-weight: 600;
+}
+.rpg-mov-tipo--egreso { background: #fdecea; color: #c62828; }
+.rpg-mov-desc { white-space: normal; min-width: 260px; }
+.rpg-mov-mas { display: flex; justify-content: center; padding: 12px; }

@@ -4,7 +4,7 @@ import { Injectable } from '@angular/core';
 // por eso se cargan con import() dinámico en _fn_cargarLibs (chunk aparte, una
 // sola descarga por sesión) y no viajan en el bundle de la pantalla.
 import { firstValueFrom } from 'rxjs';
-import { fn_restar, fn_redondear, fn_cantidadDesc, fn_importeConLetra } from 'src/app/protected/utils/numero.util';
+import { fn_redondear, fn_importeConLetra, fn_minutosDeHoras, fn_minutosDesc } from 'src/app/protected/utils/numero.util';
 
 @Injectable({
   providedIn: 'root'
@@ -233,14 +233,15 @@ export class PrinterPDFService {
     y = (doc as any).lastAutoTable.finalY + 7;
 
     // ── Asistencia del periodo (solo si hay algo que reportar) ──
-    const horasTrab = fn_redondear(recibo.horasTrabajadas);
-    const horasEsp = fn_redondear(recibo.horasEsperadas);
+    // Tiempo en horas y minutos ("46 h 16 min"), nunca horas decimales.
+    const horasTrab = fn_minutosDeHoras(recibo.horasTrabajadas);
+    const horasEsp = fn_minutosDeHoras(recibo.horasEsperadas);
 
     if (horasTrab > 0 || horasEsp > 0) {
 
       y = fnSeccion('Asistencia del periodo', y);
 
-      const diferencia = fn_restar(horasTrab, horasEsp);
+      const diferencia = horasTrab - horasEsp;
       const iRetardos = Number(recibo.iRetardos) || 0;
       const iFaltas = Number(recibo.iFaltas) || 0;
 
@@ -249,9 +250,9 @@ export class PrinterPDFService {
         margin: { left: M, right: M },
         head: [['Horas trabajadas', 'Horas esperadas', 'Diferencia', 'Retardos', 'Faltas']],
         body: [[
-          fn_cantidadDesc(horasTrab),
-          fn_cantidadDesc(horasEsp),
-          `${ diferencia > 0 ? '+' : '' }${ fn_cantidadDesc(diferencia) }`,
+          fn_minutosDesc(horasTrab),
+          fn_minutosDesc(horasEsp),
+          fn_minutosDesc(diferencia, true),
           String(iRetardos),
           String(iFaltas)
         ]],
@@ -266,6 +267,36 @@ export class PrinterPDFService {
             (data.column.index === 3 && iRetardos > 0) ||
             (data.column.index === 4 && iFaltas > 0);
           if (bMalo) { data.cell.styles.textColor = ROJO; }
+        }
+      });
+
+      y = (doc as any).lastAutoTable.finalY + 7;
+    }
+
+    // ── Comentarios de RH sobre los días del periodo (analisis/062) ──
+    // Solo informan: no cambian horas ni montos.
+    const comentarios: any[] = recibo.comentariosAsistencia || [];
+
+    if (comentarios.length > 0) {
+
+      y = fnSeccion('Comentarios de asistencia', y);
+
+      const fnDia = (f: string) => {
+        const [ yy, mm, dd ] = String(f || '').split('-');
+        return dd ? `${ dd }-${ mm }-${ yy }` : String(f || '');
+      };
+
+      autoTable(doc, {
+        startY: y,
+        margin: { left: M, right: M },
+        head: [['Día', 'Comentario', 'Autor']],
+        body: comentarios.map(c => [ fnDia(c.fecha), String(c.comentario || ''), sVal(c.autor) ]),
+        theme: 'grid',
+        styles: { fontSize: 8, lineColor: LINEA, lineWidth: 0.2, textColor: TINTA, overflow: 'linebreak' },
+        headStyles: { fillColor: FONDO, textColor: SUAVE, fontSize: 7, fontStyle: 'bold' },
+        columnStyles: {
+          0: { cellWidth: 22 },
+          2: { cellWidth: 38, textColor: SUAVE }
         }
       });
 

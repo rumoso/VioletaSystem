@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable, of, tap } from 'rxjs';
+import { BehaviorSubject, Observable, firstValueFrom, of, tap } from 'rxjs';
 import { Login, ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { ResponseDB_CRUD } from 'src/app/protected/interfaces/global.interfaces';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
@@ -17,6 +17,11 @@ export class AuthService {
   _api: string = 'api/auth';
 
   private _userLogin: any | undefined;
+
+  // Menú lateral del usuario, tal como lo manda el Back en la última
+  // consulta (lo refresca fn_refrescarPermisos en cada pantalla).
+  private _menu$ = new BehaviorSubject<any[] | null>( null );
+  readonly menu$ = this._menu$.asObservable();
 
   constructor(
     private http: HttpClient
@@ -87,6 +92,7 @@ export class AuthService {
     localStorage.removeItem('idUser');
     localStorage.removeItem('token');
     localStorage.removeItem('oActions');
+    this._menu$.next( null );
 
     if(bRedirect)
       this.servicesGServ.changeRoute( '/login' );
@@ -191,8 +197,38 @@ export class AuthService {
 
   }
 
-  // Permisos de la sesión (analisis/047): los que se guardaron al iniciar
-  // sesión. Solo si no están (sesión vieja) se piden al Back y se guardan.
+  // REGLA (Rubén, 2026-12-03): cada vez que se entra a una pantalla o se
+  // recarga con F5 se vuelven a pedir al Back los permisos de acciones y el
+  // menú. Un permiso dado o quitado se nota al cambiar de pantalla, sin
+  // cerrar sesión. Lo llama permisosGuard antes de abrir cualquier pantalla
+  // del sistema, así la pantalla ya lee la lista nueva en su ngOnInit.
+  //
+  // Si el Back no responde se queda la lista anterior: no se bloquea la
+  // navegación ni se borra lo que había.
+  async fn_refrescarPermisos(): Promise<void> {
+
+    const idUser = this.getIdUserSession();
+    if( !idUser ) return;
+
+    const [ oActions, oMenu ] = await Promise.all([
+      this.CGetActionsPermissionPromise( idUser ).catch( () => null ),
+      firstValueFrom( this.getMenuByPermissions( idUser ) ).catch( () => null )
+    ]);
+
+    // La sesión pudo cerrarse mientras llegaba la respuesta.
+    if( this.getIdUserSession() !== idUser ) return;
+
+    if( Array.isArray( oActions ) ){
+      localStorage.setItem('oActions', JSON.stringify( oActions ));
+    }
+    if( oMenu && oMenu.status == 0 && Array.isArray( oMenu.data ) ){
+      this._menu$.next( oMenu.data );
+    }
+  }
+
+  // Permisos de la sesión: los guardados en localStorage, que
+  // fn_refrescarPermisos renueva al abrir cada pantalla. Solo si no están
+  // se piden al Back y se guardan.
   async fn_getActionsSesion( idUser: number ): Promise<any[]> {
     try {
       const sGuardados = localStorage.getItem('oActions');

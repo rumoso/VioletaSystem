@@ -11,6 +11,7 @@ import { PageTitleService } from 'src/app/protected/services/page-title.service'
 import { PrinterPDFService } from 'src/app/protected/services/printer-pdf.service';
 import { NominaGenerarComponent } from '../mdl/nomina-generar/nomina-generar.component';
 import { NominaReciboComponent } from '../mdl/nomina-recibo/nomina-recibo.component';
+import { MotivoCancelacionComponent } from '../../sales/mdl/motivo-cancelacion/motivo-cancelacion.component';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { fn_textoCombo } from '../../../utils/combo-texto.util';
@@ -344,18 +345,27 @@ export class NominaListComponent implements OnInit, OnDestroy {
 
   fn_cancelarRecibo( item: any, recibo: any ) {
 
-    const motivo = window.prompt(`Motivo para cancelar el pago de "${ recibo.nombreEmpleado }":`);
+    // Motivo en modal Angular, nunca window.prompt (regla del sistema):
+    // el mismo modal que "Cancelar pago" dentro del recibo.
+    this.servicesGServ.showModalWithParams(MotivoCancelacionComponent, {
+      titulo: 'Cancelar pago',
+      mensaje: `Se cancelará el pago de "${ recibo.nombreEmpleado }".`,
+      sLabelMotivo: 'Motivo de la cancelación',
+      sBotonConfirmar: 'Cancelar pago'
+    }, '520px')
+    .afterClosed().subscribe({
+      next: (motivo: any) => {
+        if (motivo) {
+          this.fn_cancelarReciboConMotivo(item, recibo, motivo);
+        }
+      }
+    });
+  }
 
-    if (motivo === null) {
-      return;
-    }
-    if (!motivo.trim()) {
-      this.servicesGServ.showSnakbar('El motivo es obligatorio.');
-      return;
-    }
+  private fn_cancelarReciboConMotivo( item: any, recibo: any, motivo: string ) {
 
     this.bShowSpinner = true;
-    this.nominaServ.CCancelarRecibo(recibo.id, motivo.trim())
+    this.nominaServ.CCancelarRecibo(recibo.id, String(motivo).trim())
       .subscribe({
         next: (resp2: any) => {
           this.servicesGServ.showSnakbar(resp2.message);
@@ -376,16 +386,10 @@ export class NominaListComponent implements OnInit, OnDestroy {
 
   fn_pagar( item: any ) {
 
-    // Los recibos con días incompletos se omiten (analisis/019). Si la
-    // corrida ya está expandida se sabe cuántos; si no, se avisa genérico.
-    const recibos = this.recibosPorNomina[item.id];
-    const iOmitir = recibos ? recibos.filter((r: any) => r.estatus === 'BORRADOR' && !r.bPagable).length : 0;
-    const sOmitir = recibos
-      ? (iOmitir > 0 ? ` Se pagarán ${ item.iPendientes - iOmitir } y se omitirán ${ iOmitir } por días incompletos.` : '')
-      : ' Los que tengan días incompletos se omiten.';
-
+    // Desde analisis/062 ningún recibo se omite por días incompletos: los
+    // marcajes no se corrigen, así que se pagan con las horas que suman.
     this.servicesGServ.showDialog('¿Confirmar pago?'
-      , `Está a punto de pagar los ${ item.iPendientes } recibo(s) que siguen pendientes en esta nómina.${ sOmitir } Después de pagar no se pueden editar.`
+      , `Está a punto de pagar los ${ item.iPendientes } recibo(s) que siguen pendientes en esta nómina. Después de pagar no se pueden editar.`
       , '¿Desea continuar?'
       , 'Si', 'No')
     .afterClosed().subscribe({

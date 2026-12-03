@@ -3,6 +3,21 @@
   <!-- ═══════════════ FILTROS ═══════════════ -->
   <div class="tll-card tll-filters">
 
+    <!-- Modo panel (analisis/053): se llegó desde el bloque Taller del
+         panel del director. La leyenda va EN LUGAR de los filtros, igual
+         que en Ventas: la consulta es cerrada y no se puede filtrar. -->
+    <div class="tll-filters-row" *ngIf="bModoPanel">
+      <app-filtro-activo
+        class="tll-leyenda-panel"
+        [ITitulo]="'Consulta del panel del director:'"
+        [IEtiquetas]="aEtiquetasPanel"
+        [IAvisos]="aAvisosPanel"
+        (OQuitar)="fn_salirModoPanel()">
+      </app-filtro-activo>
+    </div>
+
+    <ng-container *ngIf="!bModoPanel">
+
     <div class="tll-filters-row">
 
       <div class="tll-field tll-field--folio">
@@ -162,8 +177,12 @@
 
     </div>
 
+    </ng-container>
+
     <div class="tll-filters-btns">
-      <button mat-stroked-button class="tll-btn-secondary" (click)="fn_ClearFilters()">
+      <!-- En modo panel no hay nada que buscar ni limpiar: para salir está
+           la "×" de la leyenda. -->
+      <button mat-stroked-button class="tll-btn-secondary" (click)="fn_ClearFilters()" *ngIf="!bModoPanel">
         <mat-icon>filter_alt_off</mat-icon>
         Limpiar
       </button>
@@ -171,11 +190,12 @@
         class="tll-btn-secondary tll-btn-filtros"
         [class.tll-btn-filtros--activos]="iFiltrosActivos > 0"
         (click)="fn_toggleFiltros()"
+        *ngIf="!bModoPanel"
         [matTooltip]="bFiltrosAbiertos ? 'Ocultar los demás filtros' : 'Mostrar los demás filtros'">
         <mat-icon>{{ bFiltrosAbiertos ? 'expand_less' : 'tune' }}</mat-icon>
         Filtros<span *ngIf="iFiltrosActivos > 0">&nbsp;({{ iFiltrosActivos }})</span>
       </button>
-      <button mat-flat-button class="tll-btn-primary" (click)="fn_getVentasListWithPage()">
+      <button mat-flat-button class="tll-btn-primary" (click)="fn_getVentasListWithPage()" *ngIf="!bModoPanel">
         <mat-icon>search</mat-icon>
         Buscar
       </button>

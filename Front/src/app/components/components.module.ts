@@ -14,6 +14,9 @@ import { BarChartComponent } from './bar-chart/bar-chart.component';
 import { FiltroActivoComponent } from './filtro-activo/filtro-activo.component';
 import { CbxPaginadoDirective } from './directives/cbx-paginado.directive';
 import { LimpiarTextoDirective } from './directives/limpiar-texto.directive';
+import { SinAutocompletarDirective } from './directives/sin-autocompletar.directive';
+import { CampoSecretoDirective } from './directives/campo-secreto.directive';
+import { BarrasComponent } from './barras/barras.component';
 
 
 
@@ -29,7 +32,10 @@ import { LimpiarTextoDirective } from './directives/limpiar-texto.directive';
     BarChartComponent,
     FiltroActivoComponent,
     CbxPaginadoDirective,
-    LimpiarTextoDirective
+    LimpiarTextoDirective,
+    SinAutocompletarDirective,
+    CampoSecretoDirective,
+    BarrasComponent
   ],
   exports:[
     SpinnerComponent,
@@ -40,7 +46,10 @@ import { LimpiarTextoDirective } from './directives/limpiar-texto.directive';
     BarChartComponent,
     FiltroActivoComponent,
     CbxPaginadoDirective,
-    LimpiarTextoDirective
+    LimpiarTextoDirective,
+    SinAutocompletarDirective,
+    CampoSecretoDirective,
+    BarrasComponent
   ],
   imports: [
     CommonModule,

@@ -54,35 +54,48 @@
   margin-bottom: 34px;
 }
 
-/* ── Encabezado: corte y frescura ── */
+/* ── Encabezado fijo: corte, balance del día y frescura ──
+   Pegado debajo de la barra del sistema (.app-topbar, 58px fijos en
+   main.component.css) al hacer scroll; ocupa todo el ancho de la
+   página (los márgenes negativos anulan el padding de .dbp-page). */
 .dbp-topline {
+  position: sticky;
+  top: 58px;
+  z-index: 20;
   display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 20px;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: nowrap;
+  margin: -20px -24px 18px;
+  padding: 6px 24px;
+  min-height: 46px;
+  box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: 0 2px 8px rgba(26, 35, 126, 0.06);
 }
 
-.dbp-spacer { flex: 1; }
+.dbp-spacer { flex: 1 0 0; }
 
 .dbp-topline-fecha {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
 }
 
 .dbp-label {
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: #283593;
-  margin-bottom: 3px;
-  padding-left: 2px;
 }
 
 .dbp-date {
-  height: 36px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 8px;
   background: #fff;
   border: 1px solid #d0d0d0;
   border-radius: 6px;
@@ -98,16 +111,18 @@
 }
 
 .dbp-sello {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 12px;
+  gap: 6px;
+  padding: 3px 10px;
   background: #e8f5e9;
   border: 1px solid #c8e6c9;
   border-radius: 20px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: #2e7d32;
+  white-space: nowrap;
 }
 
 .dbp-sello-punto {
@@ -119,17 +134,71 @@
 }
 
 .dbp-btn-refrescar {
+  flex-shrink: 0;
   border-color: #dadada !important;
   color: #555 !important;
   border-radius: 8px !important;
-  height: 36px;
+  height: 30px !important;
+  line-height: 30px !important;
+  padding: 0 10px !important;
+  font-size: 12.5px !important;
 }
 .dbp-btn-refrescar mat-icon {
-  font-size: 18px !important;
-  width: 18px;
-  height: 18px;
-  margin-right: 4px;
+  font-size: 17px !important;
+  width: 17px;
+  height: 17px;
+  margin-right: 3px;
   vertical-align: middle;
+}
+
+/* Balance del día dentro del encabezado: una sola línea compacta. */
+.dbp-balance {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-left: 14px;
+  border-left: 1px solid #e2e8f0;
+}
+.dbp-balance-titulo {
+  display: inline-flex;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #283593;
+  white-space: nowrap;
+}
+.dbp-balance-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+}
+.dbp-balance-etq { font-size: 11px; color: #8e97a4; }
+.dbp-balance-monto {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #37474f;
+  font-variant-numeric: tabular-nums;
+}
+.dbp-balance-monto--rojo { color: #c62828; }
+.dbp-balance-op { font-size: 15px; font-weight: 300; color: #b0b6c0; }
+.dbp-balance-item--total {
+  padding: 2px 10px;
+  border-radius: 8px;
+  background: #e8f5e9;
+}
+.dbp-balance-item--total .dbp-balance-monto { color: #2e7d32; font-size: 14.5px; }
+
+@media (max-width: 600px) {
+  .dbp-topline { flex-wrap: wrap; margin: -20px -24px 14px; padding: 6px 16px; }
+  .dbp-balance { padding-left: 0; border-left: 0; order: 5; width: 100%; }
+  .dbp-topline .dbp-sello { display: none; }
 }
 
 /* ── Rejillas ── */
@@ -497,6 +566,26 @@
 }
 .dbp-chart-etq { font-size: 10.5px; color: #9e9e9e; white-space: nowrap; }
 
+/* Una gráfica por semana (analisis/054): más bajita, para que con 5 o 6
+   semanas la tarjeta no crezca de más. Siempre 7 columnas. */
+.dbp-semana + .dbp-semana { margin-top: 14px; padding-top: 12px; border-top: 1px solid #eef0f4; }
+.dbp-semana-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+  color: #8e97a4;
+  font-weight: 600;
+}
+.dbp-semana-total { color: #212121; font-size: 12.5px; font-weight: 700; }
+.dbp-chart--semana { height: 128px; gap: 8px; }
+@media (max-width: 600px) {
+  .dbp-chart--semana { gap: 4px; }
+  .dbp-chart--semana .dbp-chart-valor,
+  .dbp-chart--semana .dbp-chart-etq { font-size: 9.5px; }
+}
+
 /* ── Estados: cargando, error, vacío ── */
 .dbp-cargando {
   display: flex;
@@ -549,6 +638,45 @@
 .dbp-card--kpi.dbp-clic { transition: box-shadow 0.12s; }
 .dbp-card--kpi.dbp-clic:hover { box-shadow: 0 0 0 2px #c5cae9, 0 1px 6px rgba(0, 0, 0, 0.07); }
 .dbp-mini.dbp-clic:hover { border-color: #c5cae9; background: #f5f7ff; }
+
+/* Ayuda de cada sección (analisis/055): ícono tenue junto al título,
+   sin mover el texto. Va dentro de títulos en mayúsculas: el
+   text-transform se anula o la ligadura del ícono no se reconoce. */
+.dbp-ayuda {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin-left: 4px;
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  color: #b0b7c3;
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: 1;
+}
+.dbp-ayuda mat-icon { font-size: 16px; width: 16px; height: 16px; text-transform: none; }
+.dbp-ayuda:hover { color: #3949ab; }
+.dbp-ayuda:hover mat-icon { transform: scale(1.15); }
+
+/* Bloque Taller con talleres nuevos y anteriores el mismo día
+   (analisis/053): un acceso para cada pantalla. */
+.dbp-mini-accesos { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.dbp-mini-acceso {
+  border: 1px solid #c5cae9;
+  background: #fff;
+  color: #283593;
+  border-radius: 12px;
+  padding: 2px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dbp-mini-acceso:hover { background: #e8eaf6; }
 .dbp-barra-row.dbp-clic:hover .dbp-barra-etq { color: #283593; text-decoration: underline; }
 .dbp-card-head .dbp-clic:hover .dbp-card-titulo,
 .dbp-kpi.dbp-clic:hover .dbp-kpi-label { color: #283593; text-decoration: underline; }
@@ -578,4 +706,52 @@
     font-size: 11px;
     color: #a1546a;
     font-weight: 500;
+}
+
+
+/* ══ Ingreso, balance del día y último año (analisis/058) ══ */
+.dbp-barra-row--no-ingreso .dbp-barra-etq,
+.dbp-barra-row--no-ingreso .dbp-barra-valor { color: #9e9e9e; }
+.dbp-etq-no-ingreso {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #fff3e0;
+  color: #e65100;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.dbp-radio {
+  display: inline-flex;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.dbp-tabla--anual .dbp-th,
+.dbp-tabla--anual .dbp-td { white-space: nowrap; }
+.dbp-anual-mes { font-weight: 600; text-transform: capitalize; }
+.dbp-anual-valor { font-weight: 600; font-variant-numeric: tabular-nums; }
+.dbp-anual-espejo {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #9e9e9e;
+  font-variant-numeric: tabular-nums;
+}
+.dbp-var--mini { font-size: 10px; padding: 0 5px; margin-left: 4px; }
+.dbp-tr--en-curso .dbp-td { background: #f5f7ff; }
+.dbp-tr--total .dbp-td {
+  border-top: 2px solid #ececec;
+  background: #fafbfc;
+  font-weight: 700;
+}
+.dbp-anual-grafica { margin-top: 18px; }
+.dbp-anual-grafica-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
 }

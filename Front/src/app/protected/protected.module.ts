@@ -42,6 +42,7 @@ import { ComisionManualComponent } from './pages/personal/mdl/comision-manual/co
 import { ComisionesTrackDetalleComponent } from './pages/personal/mdl/comisiones-track-detalle/comisiones-track-detalle.component';
 import { NominaListComponent } from './pages/personal/nomina-list/nomina-list.component';
 import { DashboardDirectorComponent } from './pages/dashboard-director/dashboard-director.component';
+import { PanelAyudaComponent } from './pages/dashboard-director/mdl/panel-ayuda/panel-ayuda.component';
 import { NominaGenerarComponent } from './pages/personal/mdl/nomina-generar/nomina-generar.component';
 import { NominaReciboComponent } from './pages/personal/mdl/nomina-recibo/nomina-recibo.component';
 import { NominaHistorialEmpleadoComponent } from './pages/personal/mdl/nomina-historial-empleado/nomina-historial-empleado.component';
@@ -76,6 +77,7 @@ import { MotivoCancelacionComponent } from './pages/sales/mdl/motivo-cancelacion
 import { TallerReimprimirComponent } from './pages/sales/mdl/taller-reimprimir/taller-reimprimir.component';
 import { ChangepwdsecretwordComponent } from './pages/security/mdl/changepwdsecretword/changepwdsecretword.component';
 import { RepPaymentsComponent } from './pages/reports/rep-payments/rep-payments.component';
+import { RepAsistenciaComponent } from './pages/reports/rep-asistencia/rep-asistencia.component';
 import { InfFinancieraComponent } from './pages/finanzas/inf-financiera/inf-financiera.component';
 import { InventaryLogComponent } from './pages/sales/mdl/inventary-log/inventary-log.component';
 import { ActionsectionComponent } from './pages/security/mdl/actionsection/actionsection.component';
@@ -93,7 +95,7 @@ import { TallerResponsablesDevolucionModalComponent } from './pages/sales/mdl/ta
 import { GarantiaComponent } from './pages/sales/mdl/garantia/garantia.component';
 import { TimecardChecadorComponent } from './pages/personal/timecard-checador/timecard-checador.component';
 import { TimecardListComponent } from './pages/personal/timecard-list/timecard-list.component';
-import { TimecardMarcajeManualComponent } from './pages/personal/mdl/timecard-marcaje-manual/timecard-marcaje-manual.component';
+import { TimecardComentarComponent } from './pages/personal/mdl/timecard-comentar/timecard-comentar.component';
 import { HorarioSucursalComponent } from './pages/personal/mdl/horario-sucursal/horario-sucursal.component';
 import { SucursalListComponent } from './pages/configuracion/sucursal-list/sucursal-list.component';
 import { SucursalComponent } from './pages/configuracion/mdl/sucursal/sucursal.component';
@@ -148,6 +150,7 @@ import { PantallaMenuComponent } from './pages/security/menus-list/mdl/pantalla-
     ComisionesTrackDetalleComponent,
     NominaListComponent,
     DashboardDirectorComponent,
+    PanelAyudaComponent,
     NominaGenerarComponent,
     NominaReciboComponent,
     NominaHistorialEmpleadoComponent,
@@ -182,6 +185,7 @@ import { PantallaMenuComponent } from './pages/security/menus-list/mdl/pantalla-
     TallerReimprimirComponent,
     ChangepwdsecretwordComponent,
     RepPaymentsComponent,
+    RepAsistenciaComponent,
     InfFinancieraComponent,
     InventaryLogComponent,
     ActionsectionComponent,
@@ -199,7 +203,7 @@ import { PantallaMenuComponent } from './pages/security/menus-list/mdl/pantalla-
     GarantiaComponent,
     TimecardChecadorComponent,
     TimecardListComponent,
-    TimecardMarcajeManualComponent,
+    TimecardComentarComponent,
     HorarioSucursalComponent,
     SucursalListComponent,
     SucursalComponent,

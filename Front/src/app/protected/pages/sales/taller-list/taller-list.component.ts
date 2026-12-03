@@ -2,8 +2,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, ElementRef, Inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { DateAdapter, MAT_DATE_LOCALE } from '@angular/material/core';
-import { Router } from '@angular/router';
-import { Subject, debounceTime } from 'rxjs';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Subject, Subscription, debounceTime } from 'rxjs';
 import { AuthService } from 'src/app/auth/services/auth.service';
 import { Pagination, ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { CustomersService } from 'src/app/protected/services/customers.service';
@@ -28,6 +28,14 @@ import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { fn_trackIndice, fn_trackPor } from 'src/app/protected/utils/track-by';
 import { fn_textoCombo } from 'src/app/protected/utils/combo-texto.util';
+import { DashboardService } from 'src/app/protected/services/dashboard.service';
+import {
+  ConsultaPanel,
+  fn_leerConsultaPanel,
+  fn_etiquetasConsultaPanel,
+  fn_avisosConsultaPanel,
+  fn_limpiarQueryParamsURL
+} from 'src/app/protected/utils/query-filtros.util';
 
 @Component({
   selector: 'app-taller-list',
@@ -192,6 +200,29 @@ export class TallerListComponent implements OnInit, OnDestroy {
     this.servicesGServ.showModalWithParams( ChangepwdsecretwordComponent, { sAbrir: 'caja' }, '560px' );
   }
 
+  // ── Modo panel (analisis/053) ──
+  // Se llega desde el bloque Taller del panel del director: la pantalla
+  // muestra EXACTAMENTE los folios nuevos que el panel contó ese día, sin
+  // filtros. La consulta vive en la URL (panel, fecha, n), igual que en
+  // Ventas (analisis/015).
+  oConsultaPanel: ConsultaPanel | null = null;
+  oMetaPanel: any = null;
+  sErrorPanel: string = '';
+
+  private subQueryParams?: Subscription;
+
+  get bModoPanel(): boolean {
+    return this.oConsultaPanel !== null;
+  }
+
+  get aEtiquetasPanel(): string[] {
+    return this.sErrorPanel ? [ 'No se pudo cargar' ] : fn_etiquetasConsultaPanel( this.oMetaPanel, 'folios' );
+  }
+
+  get aAvisosPanel(): string[] {
+    return this.sErrorPanel ? [ this.sErrorPanel ] : fn_avisosConsultaPanel( this.oMetaPanel, this.oConsultaPanel );
+  }
+
 
 
 //////////////////////////////////////////////////////////////////////////////////////////////////
@@ -214,6 +245,8 @@ constructor(
   , private usersServ: UsersService
   , private pageTitleServ: PageTitleService
   , private tallerCancelacionServ: TallerCancelacionService
+  , private activatedRoute: ActivatedRoute
+  , private dashboardServ: DashboardService
 
   ) { }
 
@@ -276,6 +309,7 @@ constructor(
 
   ngOnDestroy(): void {
     this.pageTitleServ.clear();
+    this.subQueryParams?.unsubscribe();
   }
 
   async ngOnInit() {
@@ -309,10 +343,34 @@ constructor(
     //   this.cbxCustomerCBX.nativeElement.focus();
     // }, 1000);
 
-    this.fn_getVentasListWithPage();
+    // La URL manda (igual que en Ventas): se escucha el cambio de query
+    // params porque Angular reutiliza el componente al salir del modo
+    // panel o volver a él con el botón de atrás. La primera emisión llega
+    // de inmediato y hace la carga inicial.
+    this.subQueryParams = this.activatedRoute.queryParams
+    .subscribe( ( queryParams ) => this.fn_aplicarQueryParams( queryParams ) );
+
     this.cajaImpServ.fn_cargar( this.idUserLogON );
     this.fn_getTallerStatusCat();
 
+  }
+
+  // Modo panel si la URL trae `panel`; si no, la lista normal como siempre.
+  private fn_aplicarQueryParams( queryParams: any ): void {
+
+    this.oConsultaPanel = fn_leerConsultaPanel( queryParams );
+    this.oMetaPanel = null;
+    this.sErrorPanel = '';
+
+    this.pagination.pageIndex = 0;
+    this.fn_getVentasListWithPage();
+
+  }
+
+  // La "×" de la leyenda: limpia la URL y la suscripción vuelve a la
+  // lista normal.
+  fn_salirModoPanel(): void {
+    fn_limpiarQueryParamsURL( this.router, this.activatedRoute );
   }
 
 ////************************************************ */
@@ -432,6 +490,13 @@ constructor(
 
 fn_getVentasListWithPage() {
 
+  // En modo panel toda recarga (paginar, cancelar, firmar) vuelve a pedir
+  // los folios del panel, nunca la lista normal.
+  if( this.bModoPanel ){
+    this.fn_getTallerConjunto();
+    return;
+  }
+
   let OServParams: any = {
     createDateStart: this.parametersForm.createDateStart
     , createDateEnd: this.parametersForm.createDateEnd
@@ -458,6 +523,46 @@ fn_getVentasListWithPage() {
     },
     error: (ex: HttpErrorResponse) => {
       this.servicesGServ.showSnakbar( ex.error.data );
+      this.bShowSpinner = false;
+    }
+  })
+
+}
+
+// Los folios nuevos que el panel contó (analisis/053).
+fn_getTallerConjunto() {
+
+  if( !this.oConsultaPanel ){
+    return;
+  }
+
+  this.bShowSpinner = true;
+  this.dashboardServ.CGetTallerConjunto( this.oConsultaPanel, this.pagination )
+  .subscribe({
+    next: (resp: ResponseGet) => {
+
+      if( resp.status === 0 ){
+        this.sErrorPanel = '';
+        this.oMetaPanel = resp.data.meta;
+        this.saleslist = resp.data.rows;
+        this.pagination.length = resp.data.count;
+      }else{
+        // Sin permiso, clave desconocida, fecha inválida: se dice en la
+        // leyenda y no se muestra nada — nunca la lista completa.
+        this.sErrorPanel = resp.message;
+        this.oMetaPanel = null;
+        this.saleslist = [];
+        this.pagination.length = 0;
+      }
+
+      this.firmaSeleccionados = [];
+      this.bShowSpinner = false;
+    },
+    error: (ex: HttpErrorResponse) => {
+      this.sErrorPanel = 'No se pudo cargar la consulta del panel.';
+      this.saleslist = [];
+      this.pagination.length = 0;
+      this.servicesGServ.showSnakbar( ex.error?.data || this.sErrorPanel );
       this.bShowSpinner = false;
     }
   })

@@ -321,3 +321,36 @@
 .ccl-vista { margin-left: auto; }
 .vl-tarjeta > .ccl-cancelados { align-self: flex-start; }
 .ccl-tarjetas-vacio { grid-column: 1 / -1; }
+
+/* ── Importes del corte (analisis/059, solo con permiso) ── */
+.ccl-th--right { text-align: right; }
+.ccl-td--right { text-align: right; }
+.ccl-td--monto {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ccl-td--real {
+  font-weight: 700;
+  color: #2e7d32;
+}
+.ccl-td--tenue { color: #b0b0b0; }
+.ccl-tr-total .ccl-td {
+  background: #fafbfc;
+  border-top: 2px solid #ececec;
+  font-weight: 700;
+  color: #4a5160;
+}
+.ccl-tarjetas-total {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fafbfc;
+  border: 1px solid #ececec;
+}
+.ccl-tarjetas-total-titulo {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4a5160;
+}

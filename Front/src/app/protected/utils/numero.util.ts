@@ -56,6 +56,43 @@ export function fn_diferenciaDesc( a: any, b: any, decimales: number = 2 ): stri
   return `${ dif > 0 ? '+' : '' }${ dif }`;
 }
 
+// ── Tiempo en horas y minutos ──
+// Las horas viajan como decimales (8.22 = 8 h 13 min), pero 8.22 o 1.73
+// NO son tiempo legible: en nómina, asistencia y marcajes todo tiempo se
+// muestra como "8 h 13 min". La conversión y las restas se hacen en
+// minutos enteros, así la diferencia siempre cuadra con lo mostrado.
+
+// Horas decimales → minutos enteros (8.22 → 493).
+export function fn_minutosDeHoras( horas: any ): number {
+  const n = Number(horas);
+  return isFinite(n) ? Math.round(n * 60) : 0;
+}
+
+// Minutos → "8 h 13 min", "45 min", "9 h". Con bSigno pone "+" a los
+// positivos (para diferencias); los negativos siempre llevan "-".
+export function fn_minutosDesc( minutos: any, bSigno: boolean = false ): string {
+  const total = Math.round(Number(minutos) || 0);
+  if (total === 0) {
+    return '0 h';
+  }
+  const abs = Math.abs(total);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  const texto = h === 0 ? `${ m } min` : (m === 0 ? `${ h } h` : `${ h } h ${ m } min`);
+  const signo = total < 0 ? '-' : (bSigno ? '+' : '');
+  return `${ signo }${ texto }`;
+}
+
+// Horas decimales → "8 h 13 min".
+export function fn_tiempoDesc( horas: any ): string {
+  return fn_minutosDesc(fn_minutosDeHoras(horas));
+}
+
+// Diferencia a − b (horas decimales) → "+1 h 5 min" / "-1 h 44 min".
+export function fn_difTiempoDesc( a: any, b: any ): string {
+  return fn_minutosDesc(fn_minutosDeHoras(a) - fn_minutosDeHoras(b), true);
+}
+
 // ── Importe con letra ──
 // Un recibo de nómina que se entrega en mano lleva el neto escrito con
 // letra: es lo que impide que alguien le agregue un dígito al número.

@@ -22,15 +22,23 @@
 -- que ya exista (panel del director, consulta de ventas, reportes).
 --
 -- Idempotente: no duplica si ya existe.
+--
+-- OJO (ensayo sobre el respaldo de producción del 2026-11-29): allá
+-- `sales_type` llega hasta el 6 y su AUTO_INCREMENT está en 7. Sin id
+-- explícito, Garantía tomaba el 7, que es el de TallerRápidas (el Back
+-- lo tiene FIJO: salesController.js, `bEsRapida ? 7 : 5`), y después
+-- sync_prod_datos.sql insertaba otra Garantía con el 8. Por eso va con
+-- id 8 explícito, y antes debe correr insert_sales_type_taller_rapidas.sql
+-- (TALLR = 7).
 -- ============================================================
 
-INSERT INTO sales_type (createDate, name, sig, description, active)
-SELECT NOW(), 'Garantía', 'GAR', 'Garantía sobre un taller ya entregado — no genera comisión', 1
+INSERT INTO sales_type (idSaleType, createDate, name, sig, description, active)
+SELECT 8, NOW(), 'Garantía', 'GAR', 'Garantía sobre un taller ya entregado — no genera comisión', 1
 FROM DUAL
-WHERE NOT EXISTS ( SELECT 1 FROM sales_type WHERE sig = 'GAR' );
+WHERE NOT EXISTS ( SELECT 1 FROM sales_type WHERE sig = 'GAR' )
+  AND NOT EXISTS ( SELECT 1 FROM sales_type WHERE idSaleType = 8 );
 
--- El idSaleType es AUTO_INCREMENT o no según el ambiente; si el
--- renglón quedó con un id distinto de 8, el resto del sistema lo
--- resuelve por `sig`, no por el número. Esta consulta lo confirma:
+-- Si el 8 ya estaba ocupado por otro tipo, no se inserta nada: revisar
+-- a mano. El resto del sistema resuelve Garantía por `sig`:
 --
 --   SELECT idSaleType, sig, name FROM sales_type WHERE sig = 'GAR';

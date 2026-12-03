@@ -7,6 +7,7 @@ import { ComisionesTrackService } from 'src/app/protected/services/comisiones-tr
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ActionAuthorizationComponent } from '../../../security/users/mdl/action-authorization/action-authorization.component';
 import { ComisionManualComponent } from '../comision-manual/comision-manual.component';
+import { MotivoCancelacionComponent } from '../../../sales/mdl/motivo-cancelacion/motivo-cancelacion.component';
 
 // Tracking de comisiones (analisis/008): detalle renglón por renglón,
 // filtrable — de un empleado específico o de todos. Desde aquí se
@@ -129,7 +130,8 @@ export class ComisionesTrackDetalleComponent implements OnInit {
     });
   }
 
-  // Cancelación: autorización especial primero, luego el motivo.
+  // Cancelación: autorización especial primero, luego el motivo (en el
+  // modal de motivo, nunca window.prompt — regla del sistema).
   fn_cancelar( item: any ) {
 
     this.servicesGServ.showModalWithParams(ActionAuthorizationComponent, {
@@ -138,39 +140,46 @@ export class ComisionesTrackDetalleComponent implements OnInit {
     }, '400px')
     .afterClosed().subscribe({
       next: (auth_idUser: any) => {
-        if (auth_idUser) {
-
-          const motivo = window.prompt(`Motivo para cancelar "${ item.concepto }":`);
-
-          if (motivo === null) {
-            return;
-          }
-          if (!motivo.trim()) {
-            this.servicesGServ.showSnakbar('El motivo es obligatorio.');
-            return;
-          }
-
-          this.bShowSpinner = true;
-          this.comisionesServ.CCancelar(item.id, motivo.trim(), auth_idUser)
-            .subscribe({
-              next: (resp: any) => {
-                this.servicesGServ.showSnakbar(resp.message);
-                this.bShowSpinner = false;
-                if (resp.status === 0) {
-                  this.huboCambios = true;
-                  this.fn_getList();
-                }
-              },
-              error: (ex: HttpErrorResponse) => {
-                console.log(ex)
-                this.servicesGServ.showSnakbar('Problemas con el servicio');
-                this.bShowSpinner = false;
-              }
-            });
-
+        if (!auth_idUser) {
+          return;
         }
+
+        this.servicesGServ.showModalWithParams(MotivoCancelacionComponent, {
+          titulo: 'Cancelar comisión',
+          mensaje: `Se cancelará la comisión "${ item.concepto }".`,
+          sLabelMotivo: 'Motivo de la cancelación',
+          sBotonConfirmar: 'Cancelar comisión'
+        }, '520px')
+        .afterClosed().subscribe({
+          next: (motivo: any) => {
+            if (motivo) {
+              this.fn_cancelarConMotivo(item, String(motivo).trim(), auth_idUser);
+            }
+          }
+        });
       }
     });
+  }
+
+  private fn_cancelarConMotivo( item: any, motivo: string, auth_idUser: any ) {
+
+    this.bShowSpinner = true;
+    this.comisionesServ.CCancelar(item.id, motivo, auth_idUser)
+      .subscribe({
+        next: (resp: any) => {
+          this.servicesGServ.showSnakbar(resp.message);
+          this.bShowSpinner = false;
+          if (resp.status === 0) {
+            this.huboCambios = true;
+            this.fn_getList();
+          }
+        },
+        error: (ex: HttpErrorResponse) => {
+          console.log(ex)
+          this.servicesGServ.showSnakbar('Problemas con el servicio');
+          this.bShowSpinner = false;
+        }
+      });
   }
 
   fn_close() {

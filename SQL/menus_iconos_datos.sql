@@ -14,8 +14,11 @@
 -- 5. Permiso de esa pantalla para los puestos que hoy tienen Puestos
 --    (`roleList`).
 --
--- Los UPDATE van por `idMenu` (los ids de menús son los mismos en todos
--- los ambientes) y SOLO llenan lo que está vacío: si después se cambia
+-- Los UPDATE van por `idMenu` y SOLO llenan lo que está vacío. Excepción:
+-- Taller y Constantes van por `linkList`, porque en la producción real
+-- (respaldo del 2026-11-29) nacen con otro id (Taller no es el 34 y el
+-- 48 es Taller, no Constantes); por id le ponía a Taller el ícono de
+-- Constantes y a Constantes ninguno. Si después se cambia
 -- un ícono o un color desde la pantalla Menús, volver a correr este
 -- script no lo pisa.
 --
@@ -61,7 +64,7 @@ UPDATE menus SET icon = 'point_of_sale'          WHERE idMenu = 15 AND IFNULL(TR
 UPDATE menus SET icon = 'money_off'              WHERE idMenu = 21 AND IFNULL(TRIM(icon), '') = '';  -- Egresos
 UPDATE menus SET icon = 'attach_money'           WHERE idMenu = 27 AND IFNULL(TRIM(icon), '') = '';  -- Ingresos
 UPDATE menus SET icon = 'manage_search'          WHERE idMenu = 33 AND IFNULL(TRIM(icon), '') = '';  -- Rastreo de productos
-UPDATE menus SET icon = 'build'                  WHERE idMenu = 34 AND IFNULL(TRIM(icon), '') = '';  -- Taller
+UPDATE menus SET icon = 'build'                  WHERE linkList = 'tallerList' AND IFNULL(TRIM(icon), '') = '';  -- Taller (por linkList: el id cambia entre ambientes)
 UPDATE menus SET icon = 'scale'                  WHERE idMenu = 35 AND IFNULL(TRIM(icon), '') = '';  -- Inventario Metal
 UPDATE menus SET icon = 'face'                   WHERE idMenu = 36 AND IFNULL(TRIM(icon), '') = '';  -- Bitácora Facial
 -- Catálogos de ventas
@@ -95,7 +98,7 @@ UPDATE menus SET icon = 'receipt_long'           WHERE idMenu = 29 AND IFNULL(TR
 -- Configuración
 UPDATE menus SET icon = 'currency_exchange'      WHERE idMenu = 12 AND IFNULL(TRIM(icon), '') = '';  -- Tipos de Cambio
 UPDATE menus SET icon = 'store'                  WHERE idMenu = 47 AND IFNULL(TRIM(icon), '') = '';  -- Sucursales
-UPDATE menus SET icon = 'tune'                   WHERE idMenu = 48 AND IFNULL(TRIM(icon), '') = '';  -- Constantes
+UPDATE menus SET icon = 'tune'                   WHERE linkList = 'constanteList' AND IFNULL(TRIM(icon), '') = '';  -- Constantes (por linkList: el id cambia entre ambientes)
 -- Seguridad
 UPDATE menus SET icon = 'manage_accounts'        WHERE idMenu = 9  AND IFNULL(TRIM(icon), '') = '';  -- Empleados (usuarios)
 UPDATE menus SET icon = 'work'                   WHERE idMenu = 17 AND IFNULL(TRIM(icon), '') = '';  -- Puestos

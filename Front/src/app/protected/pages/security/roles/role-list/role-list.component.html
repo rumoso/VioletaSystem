@@ -150,16 +150,18 @@
     delete_outline
   </mat-icon>
 
-  <mat-icon *ngIf="item.active"
+  <mat-icon
     class="rcl-action-icon rcl-action-icon--view"
     matTooltip="Configurar permisos de acciones"
+    *ngIf="item.active && hasPermissionAction('users_actionPermission')"
     (click)="showActionsConf(item.idRol, item.name)">
     https
   </mat-icon>
 
-  <mat-icon *ngIf="item.active"
+  <mat-icon
     class="rcl-action-icon rcl-action-icon--view"
-    matTooltip="Configurar permisos de Menú"
+    matTooltip="Configurar permisos de menú"
+    *ngIf="item.active && hasPermissionAction('seg_AsignarPermisosMenus')"
     (click)="showMenusPermisos(item.idRol, item.name)">
     menu
   </mat-icon>

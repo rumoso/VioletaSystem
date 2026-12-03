@@ -2,15 +2,41 @@
 
 <div class="dbp">
 
-    <!-- Encabezado: corte y frescura -->
+    <!-- Encabezado fijo: corte, balance del día y frescura -->
     <div class="dbp-topline">
 
-      <div class="dbp-topline-fecha">
-        <label class="dbp-label">Corte</label>
+      <label class="dbp-topline-fecha">
+        <span class="dbp-label">Corte</span>
         <input type="date"
                class="dbp-date"
                [(ngModel)]="fechaCorte"
                (change)="ev_fn_cambiarFecha()">
+      </label>
+
+      <!-- Balance del día (analisis/058): solo del día del corte, solo números. -->
+      <div class="dbp-balance" *ngIf="!dia.bCargando && dia.data?.balance as B">
+        <span class="dbp-balance-titulo">Balance del día
+          <button type="button" class="dbp-ayuda" matTooltip="Flujo de caja, no utilidad. ¿Cómo se calcula?" (click)="fn_abrirAyuda('balance-dia', dia.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button>
+        </span>
+        <span class="dbp-balance-item" matTooltip="Ingreso por pagos">
+          <span class="dbp-balance-etq">Ingreso</span>
+          <span class="dbp-balance-monto">{{ B.ingreso | currency }}</span>
+        </span>
+        <span class="dbp-balance-op">+</span>
+        <span class="dbp-balance-item" matTooltip="Ingresos manuales de caja ({{ B.movimientosIngreso }})">
+          <span class="dbp-balance-etq">Manuales</span>
+          <span class="dbp-balance-monto">{{ B.ingresosManuales | currency }}</span>
+        </span>
+        <span class="dbp-balance-op">−</span>
+        <span class="dbp-balance-item" matTooltip="Egresos de caja ({{ B.movimientosEgreso }})">
+          <span class="dbp-balance-etq">Egresos</span>
+          <span class="dbp-balance-monto dbp-balance-monto--rojo">{{ B.egresos | currency }}</span>
+        </span>
+        <span class="dbp-balance-op">=</span>
+        <span class="dbp-balance-item dbp-balance-item--total">
+          <span class="dbp-balance-etq">Ingreso real</span>
+          <span class="dbp-balance-monto">{{ B.ingresoReal | currency }}</span>
+        </span>
       </div>
 
       <div class="dbp-spacer"></div>
@@ -61,7 +87,7 @@
                (click)="fn_irVentas('dia-vendido', dia.data.fecha, dia.data.venta.notas)">
             <div class="dbp-kpi-head">
               <mat-icon class="dbp-kpi-icon dbp-kpi-icon--indigo">shopping_bag</mat-icon>
-              <span class="dbp-kpi-titulo">Vendido hoy</span>
+              <span class="dbp-kpi-titulo">Vendido hoy</span><button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('vendido', dia.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button>
             </div>
             <div class="dbp-cifra dbp-cifra--indigo">{{ dia.data.venta.vendido | currency }}</div>
             <div class="dbp-kpi-linea">
@@ -76,7 +102,7 @@
           <div class="dbp-card dbp-card--kpi" *ngIf="dia.data.bVerCostos">
             <div class="dbp-kpi-head">
               <mat-icon class="dbp-kpi-icon dbp-kpi-icon--verde">trending_up</mat-icon>
-              <span class="dbp-kpi-titulo">Utilidad generada</span>
+              <span class="dbp-kpi-titulo">Utilidad generada</span><button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('utilidad', dia.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button>
             </div>
             <!-- Utilidad NETA: la guardada, ya sin comisión ni destajo
                  (analisis/027). El desglose deja ver cuánto se va en
@@ -104,14 +130,14 @@
                (click)="fn_irPagos('dia-cobrado', dia.data.fecha, dia.data.cobrado.movimientos)">
             <div class="dbp-kpi-head">
               <mat-icon class="dbp-kpi-icon dbp-kpi-icon--ambar">payments</mat-icon>
-              <span class="dbp-kpi-titulo">Cobrado hoy</span>
+              <span class="dbp-kpi-titulo">Ingreso de hoy</span><button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('cobrado', dia.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button>
             </div>
             <div class="dbp-cifra">{{ dia.data.cobrado.total | currency }}</div>
             <div class="dbp-kpi-linea">
               <span class="dbp-chip dbp-chip--ambar">{{ dia.data.cobrado.porcentajeAbonos }}% fue cobranza</span>
               <span class="dbp-sub">no venta de hoy</span>
             </div>
-            <div class="dbp-sub">Lo que entró a caja</div>
+            <div class="dbp-sub">Lo que entró a la empresa · sin dinero electrónico</div>
           </div>
 
         </div>
@@ -122,7 +148,7 @@
           <div class="dbp-card">
             <div class="dbp-card-head dbp-card-head--simple">
               <div>
-                <span class="dbp-card-titulo">¿De dónde vino el dinero de hoy?</span>
+                <span class="dbp-card-titulo">¿De dónde vino el dinero de hoy? <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('origen-dinero', dia.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button></span>
                 <div class="dbp-sub">Vender y cobrar no son el mismo número</div>
               </div>
             </div>
@@ -169,32 +195,59 @@
                 <div class="dbp-mini"
                      [class.dbp-clic]="dia.data.mostrador.notas > 0"
                      (click)="fn_irVentas('dia-mostrador', dia.data.fecha, dia.data.mostrador.notas)">
-                  <div class="dbp-mini-label">Mostrador</div>
+                  <div class="dbp-mini-label">Mostrador <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('canales', dia.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button></div>
                   <div class="dbp-mini-valor">{{ dia.data.mostrador.vendido | currency }}</div>
                   <div class="dbp-mini-sub" *ngIf="dia.data.bVerCostos">
                     Utilidad {{ dia.data.mostrador.utilidad | currency }} · comisiones {{ dia.data.mostrador.comisiones | currency }}
                   </div>
                 </div>
-                <div class="dbp-mini"
-                     [class.dbp-clic]="dia.data.taller.notas > 0"
-                     (click)="fn_irVentas('dia-taller', dia.data.fecha, dia.data.taller.notas)">
-                  <div class="dbp-mini-label">Taller</div>
+                <!-- Taller (analisis/053): cada folio se abre donde vive.
+                     Los nuevos en la pantalla de Taller y los anteriores al
+                     módulo en Ventas. Con un solo tipo en el día, el bloque
+                     entero es el clic; con los dos, el bloque no es clic y
+                     ofrece un acceso para cada uno (dos pestañas con un solo
+                     clic las bloquea el navegador). -->
+                <ng-template #tallerContenido>
+                  <div class="dbp-mini-label">Taller <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('canales', dia.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button></div>
                   <div class="dbp-mini-valor">{{ dia.data.taller.vendido | currency }}</div>
                   <div class="dbp-mini-sub" *ngIf="dia.data.bVerCostos">
                     Utilidad {{ dia.data.taller.utilidad | currency }} · destajo {{ dia.data.taller.comisiones | currency }}
                   </div>
+                </ng-template>
+                <div class="dbp-mini"
+                     *ngIf="!fn_tallerDeLosDos( dia.data.taller ); else tallerDosAccesos"
+                     [class.dbp-clic]="dia.data.taller.notas > 0"
+                     (click)="fn_irTallerDia( dia.data.taller, dia.data.fecha )">
+                  <ng-container *ngTemplateOutlet="tallerContenido"></ng-container>
                 </div>
+                <ng-template #tallerDosAccesos>
+                  <div class="dbp-mini">
+                    <ng-container *ngTemplateOutlet="tallerContenido"></ng-container>
+                    <div class="dbp-mini-accesos">
+                      <button type="button" class="dbp-mini-acceso"
+                              matTooltip="Abre la pantalla de Taller"
+                              (click)="fn_irTaller( 'dia-taller-nuevos', dia.data.fecha, dia.data.taller.notasNuevos )">
+                        Nuevos · {{ dia.data.taller.notasNuevos }}
+                      </button>
+                      <button type="button" class="dbp-mini-acceso"
+                              matTooltip="Talleres anteriores al módulo nuevo: abre Ventas"
+                              (click)="fn_irVentas( 'dia-taller-viejos', dia.data.fecha, dia.data.taller.notasViejos )">
+                        Anteriores · {{ dia.data.taller.notasViejos }}
+                      </button>
+                    </div>
+                  </div>
+                </ng-template>
                 <!-- Trabajos internos (analisis/052): no son venta ni
                      utilidad; lo que le costaron a la joyería, aparte. -->
                 <div class="dbp-mini" *ngIf="dia.data.bVerCostos && dia.data.trabajosInternos"
                      [matTooltip]="fn_trabajosInternosDesc( dia.data.trabajosInternos )"
                      matTooltipClass="dbp-tooltip-multilinea">
-                  <div class="dbp-mini-label">Costo de trabajos internos</div>
+                  <div class="dbp-mini-label">Costo de trabajos internos <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('trabajos-internos', dia.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button></div>
                   <div class="dbp-mini-valor">{{ dia.data.trabajosInternos.costo | currency }}</div>
                   <div class="dbp-mini-sub">{{ dia.data.trabajosInternos.conteo }} terminados</div>
                 </div>
                 <div class="dbp-mini" [class.dbp-mini--alerta]="dia.data.cajasSinCorte.length > 0">
-                  <div class="dbp-mini-label">Cajas sin corte</div>
+                  <div class="dbp-mini-label">Cajas sin corte <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('cajas-sin-corte', dia.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button></div>
                   <div class="dbp-mini-valor">{{ dia.data.cajasSinCorte.length }}</div>
                 </div>
               </div>
@@ -204,7 +257,7 @@
 
           <div class="dbp-card">
             <div class="dbp-card-head dbp-card-head--simple">
-              <span class="dbp-card-titulo">Formas de pago</span>
+              <span class="dbp-card-titulo">Formas de pago <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('formas-pago', dia.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button></span>
             </div>
 
             <div class="dbp-card-body">
@@ -214,17 +267,24 @@
               </div>
 
               <div class="dbp-barras">
-                <div class="dbp-barra-row" *ngFor="let f of dia.data.formasPago">
-                  <span class="dbp-barra-etq dbp-barra-etq--ancha">{{ f.formaPagoDesc }}</span>
+                <!-- El dinero electrónico va al final y atenuado: es saldo a
+                     favor del cliente, no ingreso (analisis/058). -->
+                <div class="dbp-barra-row" *ngFor="let f of dia.data.formasPago"
+                     [class.dbp-barra-row--no-ingreso]="!f.bEsIngreso"
+                     [matTooltip]="f.bEsIngreso ? '' : 'Saldo a favor del cliente que se aplicó a una nota: no es dinero que entra'">
+                  <span class="dbp-barra-etq dbp-barra-etq--ancha">
+                    {{ f.formaPagoDesc }}
+                    <span class="dbp-etq-no-ingreso" *ngIf="!f.bEsIngreso">no es ingreso</span>
+                  </span>
                   <span class="dbp-barra-pista">
-                    <span class="dbp-barra-fill" [ngStyle]="{ 'width.%': fn_anchoFormaPago(f.monto) }"></span>
+                    <span class="dbp-barra-fill" [class.dbp-barra-fill--gris]="!f.bEsIngreso" [ngStyle]="{ 'width.%': fn_anchoFormaPago(f.monto) }"></span>
                   </span>
                   <span class="dbp-barra-valor">{{ f.monto | currency }}</span>
                 </div>
               </div>
 
               <div class="dbp-total-row">
-                <span>Total en caja</span>
+                <span>Ingreso</span>
                 <strong>{{ dia.data.cobrado.total | currency }}</strong>
               </div>
 
@@ -264,7 +324,7 @@
 
           <div class="dbp-card-head dbp-card-head--simple">
             <span class="dbp-card-titulo">
-              Actividad del día<ng-container *ngIf="vendedores.data.bVerCostos"> · ordenado por utilidad generada</ng-container>
+              Actividad del día<ng-container *ngIf="vendedores.data.bVerCostos"> · ordenado por utilidad generada</ng-container><button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('por-vendedor', vendedores.data.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button>
             </span>
             <span class="dbp-badge">{{ vendedores.data.rows.length }} personas</span>
           </div>
@@ -278,7 +338,7 @@
                   <th class="dbp-th dbp-th--right">Vendido hoy</th>
                   <th class="dbp-th dbp-th--right" *ngIf="vendedores.data.bVerCostos">Utilidad generada</th>
                   <th class="dbp-th dbp-th--center" *ngIf="vendedores.data.bVerCostos">Margen</th>
-                  <th class="dbp-th dbp-th--right">Cobró de sus ventas</th>
+                  <th class="dbp-th dbp-th--right" matTooltip="Sin dinero electrónico">Ingreso de sus ventas</th>
                   <th class="dbp-th dbp-th--right">Abonos a notas suyas</th>
                 </tr>
               </thead>
@@ -392,7 +452,7 @@
           <div class="dbp-card-head">
             <div [class.dbp-clic]="cartera.data.total.notas > 0"
                  (click)="fn_irVentas('cartera-total', cartera.data.fecha, cartera.data.total.notas)">
-              <div class="dbp-card-titulo">Cartera viva</div>
+              <div class="dbp-card-titulo">Cartera viva <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('cartera', false, $event)"><mat-icon>info_outline</mat-icon></button></div>
               <div class="dbp-cifra dbp-cifra--indigo">{{ cartera.data.total.saldo | currency }}</div>
               <div class="dbp-sub">{{ cartera.data.total.notas }} notas sin liquidar</div>
             </div>
@@ -452,7 +512,7 @@
       <div class="dbp-card">
 
         <div class="dbp-card-head dbp-card-head--simple">
-          <span class="dbp-card-titulo">Mayores saldos vencidos</span>
+          <span class="dbp-card-titulo">Mayores saldos vencidos <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('mayores-saldos', false, $event)"><mat-icon>info_outline</mat-icon></button></span>
           <span class="dbp-badge" *ngIf="carteraTop.data && !carteraTop.data.bSinDatos">
             {{ carteraTop.data.rows.length }} clientes
           </span>
@@ -547,13 +607,13 @@
           <div class="dbp-kpis">
 
             <div class="dbp-kpi dbp-kpi--indigo">
-              <div class="dbp-kpi-label">Inventario a costo</div>
+              <div class="dbp-kpi-label">Inventario a costo <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('inventario', true, $event)"><mat-icon>info_outline</mat-icon></button></div>
               <div class="dbp-kpi-valor">{{ inventario.data.costo | currency }}</div>
               <div class="dbp-kpi-sub">{{ inventario.data.piezas }} piezas activas</div>
             </div>
 
             <div class="dbp-kpi dbp-kpi--claro">
-              <div class="dbp-kpi-label">A precio de lista</div>
+              <div class="dbp-kpi-label">A precio de lista <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('inventario', true, $event)"><mat-icon>info_outline</mat-icon></button></div>
               <div class="dbp-kpi-valor">{{ inventario.data.lista | currency }}</div>
               <div class="dbp-kpi-sub">{{ inventario.data.factorLista }}× sobre el costo</div>
             </div>
@@ -561,7 +621,7 @@
             <div class="dbp-kpi dbp-kpi--rojo"
                  [class.dbp-clic]="inventario.data.cubetas[0].piezas > 0"
                  (click)="fn_irProductos('inv-nunca', inventario.data.fecha, inventario.data.cubetas[0].piezas)">
-              <div class="dbp-kpi-label">{{ inventario.data.cubetas[0].etiqueta }}</div>
+              <div class="dbp-kpi-label">{{ inventario.data.cubetas[0].etiqueta }} <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('cubetas', true, $event)"><mat-icon>info_outline</mat-icon></button></div>
               <div class="dbp-kpi-valor dbp-kpi-valor--rojo">{{ inventario.data.cubetas[0].costo | currency }}</div>
               <div class="dbp-kpi-sub">{{ inventario.data.cubetas[0].piezas }} piezas · {{ inventario.data.cubetas[0].porcentaje }}% del costo</div>
             </div>
@@ -569,7 +629,7 @@
             <div class="dbp-kpi dbp-kpi--ambar"
                  [class.dbp-clic]="inventario.data.bajoPiso > 0"
                  (click)="fn_irProductos('inv-bajo-piso', inventario.data.fecha, inventario.data.bajoPiso)">
-              <div class="dbp-kpi-label">Precio bajo su piso</div>
+              <div class="dbp-kpi-label">Precio bajo su piso <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('bajo-piso', true, $event)"><mat-icon>info_outline</mat-icon></button></div>
               <div class="dbp-kpi-valor dbp-kpi-valor--ambar">{{ inventario.data.bajoPiso }}</div>
               <div class="dbp-kpi-sub">productos con costo mal capturado</div>
             </div>
@@ -625,7 +685,7 @@
 
             <div class="dbp-card-head dbp-card-head--simple">
               <div>
-                <span class="dbp-card-titulo">Acumulado del mes</span>
+                <span class="dbp-card-titulo">Acumulado del mes <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('mes', mes.data?.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button></span>
                 <div class="dbp-sub">Contra el mismo día del mes anterior</div>
               </div>
             </div>
@@ -639,6 +699,14 @@
                     <td class="dbp-td dbp-td--right dbp-td--tenue">{{ mes.data.ventaComparativo.vendido | currency }}</td>
                     <td class="dbp-td dbp-td--right">
                       <span class="dbp-var" [ngClass]="fn_claseVariacion(mes.data.variacionVendido)">{{ fn_variacionDesc(mes.data.variacionVendido) }}</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="dbp-td">Ingreso</td>
+                    <td class="dbp-td dbp-td--right dbp-td--fuerte">{{ mes.data.ingreso | currency }}</td>
+                    <td class="dbp-td dbp-td--right dbp-td--tenue">{{ mes.data.ingresoComparativo | currency }}</td>
+                    <td class="dbp-td dbp-td--right">
+                      <span class="dbp-var" [ngClass]="fn_claseVariacion(mes.data.variacionIngreso)">{{ fn_variacionDesc(mes.data.variacionIngreso) }}</span>
                     </td>
                   </tr>
                   <tr *ngIf="mes.data.bVerCostos">
@@ -705,7 +773,11 @@
       <div class="dbp-card">
 
         <div class="dbp-card-head dbp-card-head--simple">
-          <span class="dbp-card-titulo">Venta diaria</span>
+          <span class="dbp-card-titulo">{{ sGraficaMes === 'ingreso' ? 'Ingreso diario' : 'Venta diaria' }} <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('venta-diaria', mes.data?.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button></span>
+          <mat-radio-group class="dbp-radio" [(ngModel)]="sGraficaMes" (change)="fn_armarSemanas()">
+            <mat-radio-button value="vendido">Venta</mat-radio-button>
+            <mat-radio-button value="ingreso">Ingreso</mat-radio-button>
+          </mat-radio-group>
         </div>
 
         <div class="dbp-card-body">
@@ -714,17 +786,118 @@
             <span>Sin registros</span>
           </div>
 
-          <div class="dbp-chart" *ngIf="mes.data && !mes.data.bSinDatos">
-            <div class="dbp-chart-col" *ngFor="let d of mes.data.diaria">
-              <span class="dbp-chart-valor">{{ d.vendido / 1000 | number:'1.0-0' }}k</span>
-              <span class="dbp-chart-barra" [ngStyle]="{ 'height.%': fn_anchoDiaria(d.vendido) }"></span>
-              <span class="dbp-chart-etq">{{ fn_diaCorto(d.fecha) }}</span>
+          <!-- Una gráfica por semana, de domingo a sábado (analisis/054).
+               Cada día ocupa siempre su lugar: los que no son del mes o
+               todavía no llegan quedan como hueco. La escala es la del
+               mes, así que una barra vale lo mismo en cualquier semana. -->
+          <ng-container *ngIf="mes.data && !mes.data.bSinDatos">
+            <div class="dbp-semana" *ngFor="let s of aSemanasVenta; trackBy: trackSemana">
+              <div class="dbp-semana-head">
+                <span>Semana {{ s.iNumero }} · {{ s.sRango }}</span>
+                <span class="dbp-semana-total">{{ s.total | currency:'USD':'symbol':'1.0-0' }}</span>
+              </div>
+              <div class="dbp-chart dbp-chart--semana">
+                <div class="dbp-chart-col" *ngFor="let d of s.dias">
+                  <ng-container *ngIf="d">
+                    <span class="dbp-chart-valor">{{ d.vendido / 1000 | number:'1.0-0' }}k</span>
+                    <span class="dbp-chart-barra" [ngStyle]="{ 'height.%': fn_anchoDiaria(d.vendido) }"></span>
+                    <span class="dbp-chart-etq">{{ fn_diaCorto(d.fecha) }}</span>
+                  </ng-container>
+                </div>
+              </div>
             </div>
-          </div>
+          </ng-container>
 
         </div>
 
       </div>
+
+    </div>
+
+    <!-- ─────────── 4b. EL ÚLTIMO AÑO (analisis/058) ─────────── -->
+    <div class="dbp-group-label">
+      <span>EL ÚLTIMO AÑO</span>
+    </div>
+
+    <div class="dbp-card dbp-card--suelta dbp-anual">
+
+      <div class="dbp-cargando" *ngIf="anual.bCargando && !anual.data"><mat-spinner diameter="28"></mat-spinner></div>
+
+      <div class="dbp-error" *ngIf="!anual.bCargando && anual.bError">
+        <mat-icon>cloud_off</mat-icon>
+        <span>No se pudo cargar el último año.</span>
+        <button mat-stroked-button (click)="fn_reintentar('anual')">Reintentar</button>
+      </div>
+
+      <ng-container *ngIf="!anual.bError && anual.data as A">
+
+        <div class="dbp-card-head dbp-card-head--simple">
+          <div>
+            <span class="dbp-card-titulo">Resumen del último año <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('anual', A.bVerCostos, $event)"><mat-icon>info_outline</mat-icon></button></span>
+            <div class="dbp-sub">Cada mes contra el mismo mes de un año antes · el mes en curso, al mismo día</div>
+          </div>
+        </div>
+
+        <div class="dbp-card-body">
+
+          <div class="dbp-tabla-wrap">
+            <table class="dbp-tabla dbp-tabla--anual">
+              <thead>
+                <tr>
+                  <th class="dbp-th">Mes</th>
+                  <th class="dbp-th dbp-th--right" *ngFor="let c of aColumnasAnualVisibles">{{ c.sEtq }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let m of A.meses" [class.dbp-tr--en-curso]="m.bEnCurso">
+                  <td class="dbp-td dbp-anual-mes">
+                    {{ m.etiqueta }}
+                    <span class="dbp-td-sub" *ngIf="m.bEnCurso">al día {{ m.hasta.substring(8, 10) }}</span>
+                  </td>
+                  <td class="dbp-td dbp-td--right" *ngFor="let c of aColumnasAnualVisibles">
+                    <div class="dbp-anual-valor" [class.dbp-td--verde]="c.sVar === 'utilidad'">
+                      {{ c.sSigno || '' }}<ng-container *ngIf="c.sTipo === 'dinero'">{{ c.fn( m ) | currency:'USD':'symbol':'1.0-0' }}</ng-container><ng-container *ngIf="c.sTipo === 'pct'">{{ c.fn( m ) }}%</ng-container>
+                    </div>
+                    <div class="dbp-anual-espejo" *ngIf="!fn_espejoSinDato( m, c )">
+                      {{ c.sTipo === 'dinero' ? ( c.fn( m.espejo ) | currency:'USD':'symbol':'1.0-0' ) : ( c.fn( m.espejo ) + '%' ) }}
+                      <span class="dbp-var dbp-var--mini" *ngIf="fn_varAnual( m.variaciones, c )" [ngClass]="fn_claseVariacion( m.variaciones?.[ c.sVar ] )">{{ fn_varAnual( m.variaciones, c ) }}</span>
+                    </div>
+                    <div class="dbp-anual-espejo" *ngIf="fn_espejoSinDato( m, c )">—</div>
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr class="dbp-tr--total">
+                  <td class="dbp-td dbp-anual-mes">Total 12 meses</td>
+                  <td class="dbp-td dbp-td--right" *ngFor="let c of aColumnasAnualVisibles">
+                    <div class="dbp-anual-valor">
+                      {{ c.sSigno || '' }}<ng-container *ngIf="c.sTipo === 'dinero'">{{ c.fn( A.total ) | currency:'USD':'symbol':'1.0-0' }}</ng-container><ng-container *ngIf="c.sTipo === 'pct'">{{ c.fn( A.total ) }}%</ng-container>
+                    </div>
+                    <div class="dbp-anual-espejo" *ngIf="!A.bSinEspejoTotal">
+                      {{ c.sTipo === 'dinero' ? ( c.fn( A.totalEspejo ) | currency:'USD':'symbol':'1.0-0' ) : ( c.fn( A.totalEspejo ) + '%' ) }}
+                      <span class="dbp-var dbp-var--mini" *ngIf="fn_varAnual( A.variacionesTotal, c )" [ngClass]="fn_claseVariacion( A.variacionesTotal?.[ c.sVar ] )">{{ fn_varAnual( A.variacionesTotal, c ) }}</span>
+                    </div>
+                    <div class="dbp-anual-espejo" *ngIf="A.bSinEspejoTotal">—</div>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="dbp-anual-grafica">
+            <div class="dbp-anual-grafica-head">
+              <span class="dbp-mini-label">{{ sGraficaAnual === 'ingreso' ? 'Ingreso' : 'Venta' }} por mes</span>
+              <mat-radio-group class="dbp-radio" [(ngModel)]="sGraficaAnual" (change)="fn_armarBarrasAnual()">
+                <mat-radio-button value="vendido">Venta</mat-radio-button>
+                <mat-radio-button value="ingreso">Ingreso</mat-radio-button>
+              </mat-radio-group>
+            </div>
+            <app-barras [aBarras]="aBarrasAnual" sLeyenda1="Este año" sLeyenda2="Un año antes"></app-barras>
+          </div>
+
+        </div>
+
+      </ng-container>
 
     </div>
 
@@ -737,7 +910,7 @@
 
       <div class="dbp-card">
         <div class="dbp-card-head dbp-card-head--simple">
-          <span class="dbp-card-titulo">Taller</span>
+          <span class="dbp-card-titulo">Taller <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('taller-operacion', false, $event)"><mat-icon>info_outline</mat-icon></button></span>
         </div>
 
         <div class="dbp-cargando" *ngIf="operacion.bCargando"><mat-spinner diameter="28"></mat-spinner></div>
@@ -780,7 +953,7 @@
 
       <div class="dbp-card">
         <div class="dbp-card-head dbp-card-head--simple">
-          <span class="dbp-card-titulo">Asistencia de hoy</span>
+          <span class="dbp-card-titulo">Asistencia de hoy <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('asistencia', false, $event)"><mat-icon>info_outline</mat-icon></button></span>
         </div>
 
         <ng-container *ngIf="!operacion.bCargando && !operacion.bError && operacion.data">
@@ -805,7 +978,7 @@
 
       <div class="dbp-card">
         <div class="dbp-card-head dbp-card-head--simple">
-          <span class="dbp-card-titulo">Comisiones pendientes</span>
+          <span class="dbp-card-titulo">Comisiones pendientes <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('comisiones-pendientes', false, $event)"><mat-icon>info_outline</mat-icon></button></span>
         </div>
 
         <ng-container *ngIf="!operacion.bCargando && !operacion.bError && operacion.data">

@@ -29,6 +29,11 @@ const {
     , fn_getVentanaVuelta
 } = require('../helpers/tallerVueltas');
 const { fn_recalcularUtilidadVenta } = require('../helpers/ventaUtilidad');
+const { fn_tieneAccion } = require('../helpers/permisos');
+
+// Redondeo a centavos para todo importe que sale al navegador.
+const fn_r2 = ( n ) => Math.round( ( Number( n ) || 0 ) * 100 ) / 100;
+const { _SQL_ABONADO_TALLER, _SQL_DIAS_VENCIDO_TALLER, fn_sqlTallerRenglones } = require('../helpers/tallerListaSql');
 const { fn_ajustarInventarioRenglon, fn_aplicarRefaccionesPendientes, fn_regresarRefaccionesTaller } = require('../helpers/tallerRefaccionesInventario');
 
 const insertSale = async(req, res) => {
@@ -1380,6 +1385,47 @@ const getEgresosByIDCorteCaja = async(req, res = response) => {
 
 };
 
+// Importes de los cortes (analisis/059). La tabla corte_caja no guarda
+// importes: se calculan igual que el SP getCorteCajaByID (el detalle del
+// corte), para que la lista y el detalle den lo mismo:
+//   ingresoTotal     pagos ligados al corte, sin dinero electrónico (5) y
+//                    SIN filtrar P.active (un pago cancelado después del
+//                    corte sigue contando, como en el detalle).
+//   egresos          egresos activos ligados al corte.
+//   ingresosManuales ingresos activos ligados (tabla cortecaja_ingresos).
+const _SQL_IMPORTES_CORTE = (sFiltroCortes) => `
+    SELECT
+        CC.idCorteCaja,
+        CC.active,
+        ROUND( IFNULL( PG.ingresoTotal, 0 ), 2 ) AS ingresoTotal,
+        ROUND( IFNULL( EG.egresos, 0 ), 2 ) AS egresos,
+        ROUND( IFNULL( IM.ingresosManuales, 0 ), 2 ) AS ingresosManuales
+    FROM corte_caja AS CC
+    INNER JOIN cajas AS C ON C.idCaja = CC.idCaja
+    LEFT JOIN (
+        SELECT CCI.idCorteCaja, SUM( P.pago ) AS ingresoTotal
+        FROM corte_caja_ingresos AS CCI
+        INNER JOIN payments AS P ON P.idPayment = CCI.idPayment
+        INNER JOIN sales AS S ON S.idSale = P.idRelation
+        WHERE P.idFormaPago <> 5
+        GROUP BY CCI.idCorteCaja
+    ) AS PG ON PG.idCorteCaja = CC.idCorteCaja
+    LEFT JOIN (
+        SELECT CCE.idCorteCaja, SUM( E.amount ) AS egresos
+        FROM corte_caja_egresos AS CCE
+        INNER JOIN egresos AS E ON E.idEgreso = CCE.idEgreso
+        WHERE E.active = 1
+        GROUP BY CCE.idCorteCaja
+    ) AS EG ON EG.idCorteCaja = CC.idCorteCaja
+    LEFT JOIN (
+        SELECT CCM.idCorteCaja, SUM( I.amount ) AS ingresosManuales
+        FROM cortecaja_ingresos AS CCM
+        INNER JOIN ingresos AS I ON I.idIngreso = CCM.idIngreso
+        WHERE I.active = 1
+        GROUP BY CCM.idCorteCaja
+    ) AS IM ON IM.idCorteCaja = CC.idCorteCaja
+    WHERE ${ sFiltroCortes }`;
+
 const getCorteCajaListWithPage = async(req, res = response) => {
 
     const {
@@ -1419,32 +1465,78 @@ const getCorteCajaListWithPage = async(req, res = response) => {
             , ${ idSucursalLogON }
             )`)
 
-        if(OSQL.length == 0){
+        const iRows = ( OSQL.length > 0 ? OSQL[0].iRows: 0 );
 
-            res.json({
-                status:0,
-                message:"Ejecutado correctamente.",
-                data:{
-                count: 0,
-                rows: null
-                }
-            });
+        // Importes solo con el permiso especial (analisis/059). Sin él no
+        // viajan al navegador: la lista queda como siempre.
+        const bVerIngresoReal = OSQL.length > 0
+            && await fn_tieneAccion( Number( idUserLogON ) || 0, 'cortecaja_VerIngresoReal' );
+
+        let oTotales = null;
+
+        if( bVerIngresoReal ){
+
+            const fn_ingresoReal = ( o ) => fn_r2( fn_r2( o.ingresoTotal ) - fn_r2( o.egresos ) + fn_r2( o.ingresosManuales ) );
+
+            // Los de la página.
+            const aIds = OSQL.map( ( r ) => r.idCorteCaja );
+            const aPagina = await dbConnection.query(
+                _SQL_IMPORTES_CORTE( 'CC.idCorteCaja IN ( :aIds )' ),
+                { replacements: { aIds }, type: dbConnection.QueryTypes.SELECT }
+            );
+            const oPorCorte = {};
+            for( const r of aPagina ){
+                oPorCorte[ r.idCorteCaja ] = r;
+            }
+            for( const r of OSQL ){
+                const o = oPorCorte[ r.idCorteCaja ] || {};
+                r.ingresoTotal = fn_r2( o.ingresoTotal );
+                r.egresos = fn_r2( o.egresos );
+                r.ingresosManuales = fn_r2( o.ingresosManuales );
+                r.ingresoReal = fn_ingresoReal( r );
+            }
+
+            // Totales de TODOS los cortes activos del filtro (no solo la
+            // página), con los mismos filtros que el SP.
+            const aFiltro = [ 'CC.active = 1' ];
+            const oRepl = {};
+            if( Number( idSucursalLogON ) > 0 ){ aFiltro.push( 'C.idSucursal = :idSucursal' ); oRepl.idSucursal = Number( idSucursalLogON ); }
+            if( Number( idCaja ) > 0 ){ aFiltro.push( 'CC.idCaja = :idCaja' ); oRepl.idCaja = Number( idCaja ); }
+            if( String( createDateStart || '' ) !== '' ){
+                aFiltro.push( 'CC.createDate BETWEEN :desde AND :hasta' );
+                oRepl.desde = String( createDateStart );
+                oRepl.hasta = String( createDateEnd );
+            }
+
+            const [ oSuma ] = await dbConnection.query(
+                `SELECT COUNT(*) AS cortes
+                    , ROUND( SUM( X.ingresoTotal ), 2 ) AS ingresoTotal
+                    , ROUND( SUM( X.egresos ), 2 ) AS egresos
+                    , ROUND( SUM( X.ingresosManuales ), 2 ) AS ingresosManuales
+                 FROM ( ${ _SQL_IMPORTES_CORTE( aFiltro.join( ' AND ' ) ) } ) AS X`,
+                { replacements: oRepl, type: dbConnection.QueryTypes.SELECT }
+            );
+
+            oTotales = {
+                cortes: Number( oSuma?.cortes ) || 0,
+                ingresoTotal: fn_r2( oSuma?.ingresoTotal ),
+                egresos: fn_r2( oSuma?.egresos ),
+                ingresosManuales: fn_r2( oSuma?.ingresosManuales )
+            };
+            oTotales.ingresoReal = fn_ingresoReal( oTotales );
 
         }
-        else{
 
-            const iRows = ( OSQL.length > 0 ? OSQL[0].iRows: 0 );
-            
-            res.json({
-                status: 0,
-                message: "Ejecutado correctamente.",
-                data:{
-                count: iRows,
-                rows: OSQL
-                }
-            });
-            
-        }
+        res.json({
+            status: 0,
+            message: "Ejecutado correctamente.",
+            data:{
+            count: iRows,
+            rows: OSQL.length == 0 ? null : OSQL,
+            bVerIngresoReal: !!bVerIngresoReal,
+            totales: oTotales
+            }
+        });
 
         //await dbConnectionNEW.close();
         
@@ -2648,15 +2740,18 @@ const getRepPagosCanceladosWithPage = async(req, res = response) => {
 
 };
 
-// Reporte de pagos (analisis/047). Antes llamaba a los SP getRepPagosSUM y
-// getRepPagosWithPage. El segundo metía TODOS los pagos visibles a una
-// tabla temporal sin índice y la unía contra payments (2-3 s sin fechas).
-// Ahora son consultas directas con los mismos filtros: el total, el conteo
-// y después solo los pagos de la página. La fecha va como rango sobre la
-// columna y todo va como parámetro (antes se pegaba en el SQL).
-const getRepPagosWithPage = async(req, res = response) => {
+// Filtros del Reporte de Pagos / Ingresos (analisis/057), compartidos por
+// la lista y el resumen para que tarjetas, pestañas y tabla salgan de los
+// MISMOS pagos.
+//   - Solo pagos activos: los cancelados tienen su propio reporte.
+//   - `bSoloIngreso` (por defecto) deja fuera el dinero electrónico
+//     (forma de pago 5): es saldo a favor del cliente, no dinero que entra.
+//     Es la misma regla del corte de caja.
+//   - `bAplicarSoloIngreso = false` ignora el switch: las tarjetas de
+//     totales siempre separan ingreso y dinero electrónico.
+const fn_repPagosFiltro = ( body, { bAplicarSoloIngreso = true } = {} ) => {
 
-    var {
+    const {
         createDateStart = ''
         , createDateEnd = ''
         , idCustomer = 0
@@ -2664,46 +2759,81 @@ const getRepPagosWithPage = async(req, res = response) => {
         , idPayment = ''
         , idCorteCaja = ''
         , idSeller = 0
-
-        , search = ''
-        , limiter = 10
-        , start = 0
-
+        , idFormaPago = 0
+        , idSaleType = 0
+        , bSoloIngreso = true
         , idUserLogON
         , idSucursalLogON
+    } = body;
 
-    } = req.body;
+    const replacements = {
+        idUser: Number( idUserLogON ) || 0,
+        idSucursal: Number( idSucursalLogON ) || 0,
+        desde: String( createDateStart || '' ).substring(0, 10),
+        hasta: String( createDateEnd || createDateStart || '' ).substring(0, 10),
+        idCustomer: Number( idCustomer ) || 0,
+        idSale: String( idSale || '' ),
+        idPayment: String( idPayment || '' ),
+        idCorteCaja: String( idCorteCaja || '' ),
+        idSeller: Number( idSeller ) > 0 ? Number( idSeller ) : 0,
+        idFormaPago: Number( idFormaPago ) > 0 ? Number( idFormaPago ) : 0,
+        idSaleType: Number( idSaleType ) > 0 ? Number( idSaleType ) : 0
+    };
 
-    try{
+    const bSolo = bAplicarSoloIngreso && !( bSoloIngreso === false || bSoloIngreso === 'false' || bSoloIngreso === 0 );
 
-        const replacements = {
-            idUser: Number( idUserLogON ) || 0,
-            idSucursal: Number( idSucursalLogON ) || 0,
-            desde: String( createDateStart || '' ).substring(0, 10),
-            hasta: String( createDateEnd || '' ).substring(0, 10),
-            idCustomer: Number( idCustomer ) || 0,
-            idSale: String( idSale || '' ),
-            idPayment: String( idPayment || '' ),
-            idCorteCaja: String( idCorteCaja || '' ),
-            idSeller: Number( idSeller ) > 0 ? Number( idSeller ) : 0,
-            start: Math.max( 0, parseInt( start, 10 ) || 0 ),
-            limiter: Math.min( 200, Math.max( 1, parseInt( limiter, 10 ) || 10 ) )
-        };
+    const aWhere = [ 'SC.idUser = :idUser', 'P.active = 1' ];
+    if( bSolo )                                aWhere.push( 'P.idFormaPago <> 5' );
+    if( replacements.idSucursal > 0 )          aWhere.push( 'S.idSucursal = :idSucursal' );
+    if( replacements.desde !== '' )            aWhere.push( 'P.createDate >= CAST( :desde AS DATE ) AND P.createDate < CAST( :hasta AS DATE ) + INTERVAL 1 DAY' );
+    if( replacements.idCustomer > 0 )          aWhere.push( 'S.idCustomer = :idCustomer' );
+    if( replacements.idSale !== '' )           aWhere.push( 'S.idSale = :idSale' );
+    if( replacements.idPayment !== '' )        aWhere.push( 'P.idPayment = :idPayment' );
+    if( replacements.idCorteCaja !== '' )      aWhere.push( 'EXISTS ( SELECT 1 FROM corte_caja_ingresos AS CCF WHERE CCF.idPayment = P.idPayment AND CCF.idCorteCaja = :idCorteCaja )' );
+    if( replacements.idSeller > 0 )            aWhere.push( 'S.idSeller_idUser = :idSeller' );
+    if( replacements.idFormaPago > 0 )         aWhere.push( 'P.idFormaPago = :idFormaPago' );
+    if( replacements.idSaleType > 0 )          aWhere.push( 'S.idSaleType = :idSaleType' );
 
-        const aWhere = [ 'SC.idUser = :idUser' ];
-        if( replacements.idSucursal > 0 )   aWhere.push( 'S.idSucursal = :idSucursal' );
-        if( replacements.desde !== '' )     aWhere.push( 'P.createDate >= CAST( :desde AS DATE ) AND P.createDate < CAST( :hasta AS DATE ) + INTERVAL 1 DAY' );
-        if( replacements.idCustomer > 0 )   aWhere.push( 'S.idCustomer = :idCustomer' );
-        if( replacements.idSale !== '' )    aWhere.push( 'S.idSale = :idSale' );
-        if( replacements.idPayment !== '' ) aWhere.push( 'P.idPayment = :idPayment' );
-        if( replacements.idCorteCaja !== '' ) aWhere.push( 'EXISTS ( SELECT 1 FROM corte_caja_ingresos AS CCF WHERE CCF.idPayment = P.idPayment AND CCF.idCorteCaja = :idCorteCaja )' );
-        if( replacements.idSeller > 0 )     aWhere.push( 'S.idSeller_idUser = :idSeller' );
-
-        const sDesde = `
+    const sDesde = `
             FROM payments AS P
             INNER JOIN sales AS S ON P.idRelation = S.idSale
             INNER JOIN sucursalesconfig AS SC ON S.idSucursal = SC.idSucursal
             WHERE ${ aWhere.join( ' AND ' ) }`;
+
+    // ¿Hay algún filtro que no sea fecha? El balance (manuales) no aplica.
+    const bFiltroPorPago = replacements.idCustomer > 0 || replacements.idSale !== '' || replacements.idPayment !== ''
+        || replacements.idCorteCaja !== '' || replacements.idSeller > 0 || replacements.idFormaPago > 0 || replacements.idSaleType > 0;
+
+    return { replacements, sDesde, bSolo, bFiltroPorPago };
+
+};
+
+// Reporte de pagos (analisis/047). Antes llamaba a los SP getRepPagosSUM y
+// getRepPagosWithPage. El segundo metía TODOS los pagos visibles a una
+// tabla temporal sin índice y la unía contra payments (2-3 s sin fechas).
+// Ahora son consultas directas con los mismos filtros: el total, el conteo
+// y después solo los pagos de la página. La fecha va como rango sobre la
+// columna y todo va como parámetro (antes se pegaba en el SQL).
+//
+// analisis/057: switch "Solo ingreso", filtros de forma de pago y tipo de
+// venta, y `bExportar` para el Excel (hasta 20,000 renglones).
+const iTOPE_EXPORTAR_PAGOS = 20000;
+
+const getRepPagosWithPage = async(req, res = response) => {
+
+    const { start = 0, limiter = 10, bExportar = false } = req.body;
+
+    try{
+
+        const { replacements: oFiltro, sDesde } = fn_repPagosFiltro( req.body );
+
+        const replacements = {
+            ...oFiltro,
+            start: Math.max( 0, parseInt( start, 10 ) || 0 ),
+            limiter: bExportar
+                ? iTOPE_EXPORTAR_PAGOS
+                : Math.min( 200, Math.max( 1, parseInt( limiter, 10 ) || 10 ) )
+        };
 
         const [ OSQL_Sum, [ oCuenta ] ] = await Promise.all([
             dbConnection.query( `SELECT ROUND( SUM( P.pago ), 2) AS sumPagos ${ sDesde }`,
@@ -2712,6 +2842,14 @@ const getRepPagosWithPage = async(req, res = response) => {
                 { replacements, type: dbConnection.QueryTypes.SELECT } )
         ]);
         const iRows = Number( oCuenta?.iRows ) || 0;
+
+        if( bExportar && iRows > iTOPE_EXPORTAR_PAGOS ){
+            return res.json({
+                status: 1,
+                message: `Son ${ iRows.toLocaleString('es-MX') } pagos; el Excel admite hasta ${ iTOPE_EXPORTAR_PAGOS.toLocaleString('es-MX') }. Acorta el rango de fechas.`,
+                data: { count: iRows, rows: null }
+            });
+        }
 
         const OSQL = iRows === 0 ? [] : await dbConnection.query(`
             SELECT
@@ -2735,6 +2873,12 @@ const getRepPagosWithPage = async(req, res = response) => {
 
                 , ROUND( IFNULL( P.pago ,0) ,2) AS totalPago
 
+                , P.idFormaPago
+                , IFNULL( FP.name, 'Sin forma de pago' ) AS formaPagoDesc
+
+                , S.idSaleType
+                , IFNULL( ST.name, '' ) AS saleTypeDesc
+
                 , IFNULL( CCI.idCorteCaja ,'') AS idCorteCaja
 
             FROM (
@@ -2748,6 +2892,8 @@ const getRepPagosWithPage = async(req, res = response) => {
             INNER JOIN sucursales AS SS ON S.idSucursal = SS.idSucursal
             INNER JOIN users AS U ON S.idSeller_idUser = U.idUser
             INNER JOIN customers AS C ON S.idCustomer = C.idCustomer
+            LEFT JOIN forma_pago AS FP ON FP.idFormaPago = P.idFormaPago
+            LEFT JOIN sales_type AS ST ON ST.idSaleType = S.idSaleType
             LEFT JOIN corte_caja_ingresos AS CCI ON CCI.idPayment = P.idPayment
             ORDER BY PAG.keyx DESC`,
             { replacements: { ...replacements, iRows }, type: dbConnection.QueryTypes.SELECT }
@@ -2778,6 +2924,306 @@ const getRepPagosWithPage = async(req, res = response) => {
             });
 
         }
+
+    }catch(error){
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+    }
+
+};
+
+// ── Resumen del Reporte de Pagos / Ingresos (analisis/057) ──
+
+const _MESES_CORTOS = [ 'ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic' ];
+const _DIAS_CORTOS = [ 'dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb' ];
+
+// Fechas 'YYYY-MM-DD' a mediodía local, para que la zona no mueva el día.
+const _fn_dia = ( s ) => new Date( `${ s }T12:00:00` );
+const _fn_ymd = ( d ) => `${ d.getFullYear() }-${ String( d.getMonth() + 1 ).padStart( 2, '0' ) }-${ String( d.getDate() ).padStart( 2, '0' ) }`;
+const _fn_sumarDias = ( s, n ) => { const d = _fn_dia( s ); d.setDate( d.getDate() + n ); return _fn_ymd( d ); };
+const _fn_diasEntre = ( a, b ) => Math.round( ( _fn_dia( b ) - _fn_dia( a ) ) / 86400000 ) + 1;
+const _fn_diaDesc = ( s ) => { const d = _fn_dia( s ); return `${ d.getDate() } ${ _MESES_CORTOS[ d.getMonth() ] }`; };
+
+const _fn_variacionPct = ( actual, antes ) => ( antes > 0 ? fn_r2( ( actual - antes ) / antes * 100 ) : null );
+
+// Ingreso en el tiempo. La agrupación sale del largo del rango:
+// 1 día → hora; 2 a 31 → día; 32 a 92 → semana (domingo a sábado,
+// recortada al rango); más → mes (recortado al rango). Los huecos van en
+// cero: por hora, de la primera a la última hora con movimiento.
+const _fn_enElTiempo = async ( sDesde, replacements ) => {
+
+    if( !replacements.desde ){
+        return { sAgrupacion: '', puntos: [] };
+    }
+
+    const iDias = _fn_diasEntre( replacements.desde, replacements.hasta );
+
+    if( iDias <= 1 ){
+
+        const aHoras = await dbConnection.query(
+            `SELECT HOUR( P.createDate ) AS h, COUNT(*) AS pagos, ROUND( SUM( P.pago ), 2 ) AS monto
+             ${ sDesde }
+             GROUP BY HOUR( P.createDate )`,
+            { replacements, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        if( aHoras.length === 0 ){
+            return { sAgrupacion: 'hora', puntos: [] };
+        }
+
+        const oPorHora = {};
+        aHoras.forEach( ( r ) => { oPorHora[ r.h ] = r; } );
+        const iMin = Math.min( ...aHoras.map( ( r ) => Number( r.h ) ) );
+        const iMax = Math.max( ...aHoras.map( ( r ) => Number( r.h ) ) );
+
+        const fn_hora = ( h ) => {
+            const h12 = h % 12 === 0 ? 12 : h % 12;
+            return `${ h12 } ${ h < 12 ? 'am' : 'pm' }`;
+        };
+
+        const puntos = [];
+        for( let h = iMin; h <= iMax; h++ ){
+            const r = oPorHora[ h ] || {};
+            puntos.push({
+                etiqueta: fn_hora( h ),
+                desde: replacements.desde,
+                hasta: replacements.desde,
+                monto: fn_r2( r.monto ),
+                pagos: Number( r.pagos ) || 0
+            });
+        }
+
+        return { sAgrupacion: 'hora', puntos };
+
+    }
+
+    const aDias = await dbConnection.query(
+        `SELECT DATE_FORMAT( P.createDate, '%Y-%m-%d' ) AS dia, COUNT(*) AS pagos, ROUND( SUM( P.pago ), 2 ) AS monto
+         ${ sDesde }
+         GROUP BY DATE_FORMAT( P.createDate, '%Y-%m-%d' )`,
+        { replacements, type: dbConnection.QueryTypes.SELECT }
+    );
+
+    const oPorDia = {};
+    aDias.forEach( ( r ) => { oPorDia[ r.dia ] = r; } );
+
+    const sAgrupacion = iDias <= 31 ? 'dia' : ( iDias <= 92 ? 'semana' : 'mes' );
+
+    // Cubetas: cada una con su rango [desde, hasta] dentro del filtro.
+    const aCubetas = [];
+    let sDia = replacements.desde;
+
+    while( sDia <= replacements.hasta ){
+
+        const d = _fn_dia( sDia );
+        let sFin = sDia;
+
+        if( sAgrupacion === 'semana' ){
+            sFin = _fn_sumarDias( sDia, 6 - d.getDay() );
+        } else if( sAgrupacion === 'mes' ){
+            sFin = _fn_ymd( new Date( d.getFullYear(), d.getMonth() + 1, 0, 12 ) );
+        }
+        if( sFin > replacements.hasta ){
+            sFin = replacements.hasta;
+        }
+
+        let etiqueta = '';
+        if( sAgrupacion === 'dia' ){
+            etiqueta = `${ _DIAS_CORTOS[ d.getDay() ] } ${ d.getDate() }`;
+        } else if( sAgrupacion === 'semana' ){
+            etiqueta = sDia === sFin ? _fn_diaDesc( sDia ) : `${ _fn_diaDesc( sDia ) } al ${ _fn_diaDesc( sFin ) }`;
+        } else {
+            etiqueta = `${ _MESES_CORTOS[ d.getMonth() ] } ${ String( d.getFullYear() ).substring( 2 ) }`;
+        }
+
+        aCubetas.push({ etiqueta, desde: sDia, hasta: sFin, monto: 0, pagos: 0 });
+        sDia = _fn_sumarDias( sFin, 1 );
+
+    }
+
+    for( const c of aCubetas ){
+        let nMonto = 0;
+        for( let s = c.desde; s <= c.hasta; s = _fn_sumarDias( s, 1 ) ){
+            const r = oPorDia[ s ];
+            if( r ){
+                nMonto += Number( r.monto ) || 0;
+                c.pagos += Number( r.pagos ) || 0;
+            }
+        }
+        c.monto = fn_r2( nMonto );
+    }
+
+    return { sAgrupacion, puntos: aCubetas };
+
+};
+
+// Resumen por una columna: [{ id, desc, pagos, monto, porcentaje }].
+// Se agrupa por id adentro y el nombre se cruza afuera (ONLY_FULL_GROUP_BY).
+const _fn_resumenPor = async ( sDesde, replacements, sColumna, oNombre ) => {
+
+    const filas = await dbConnection.query(
+        `SELECT T.id, T.pagos, T.monto, ${ oNombre.sNombre } AS descr
+         FROM (
+            SELECT ${ sColumna } AS id, COUNT(*) AS pagos, ROUND( SUM( P.pago ), 2 ) AS monto
+            ${ sDesde }
+            GROUP BY ${ sColumna }
+         ) AS T
+         ${ oNombre.sJoin }
+         ORDER BY T.monto DESC`,
+        { replacements, type: dbConnection.QueryTypes.SELECT }
+    );
+
+    const nTotal = fn_r2( filas.reduce( ( s, r ) => s + ( Number( r.monto ) || 0 ), 0 ) );
+
+    return filas.map( ( r ) => ({
+        id: r.id,
+        desc: r.descr || 'Sin dato',
+        pagos: Number( r.pagos ) || 0,
+        monto: fn_r2( r.monto ),
+        porcentaje: nTotal > 0 ? Math.round( ( Number( r.monto ) || 0 ) / nTotal * 1000 ) / 10 : 0
+    }) );
+
+};
+
+// Balance del periodo: ingreso + ingresos manuales − egresos manuales =
+// ingreso real. Los manuales cuentan por su fecha de registro y solo
+// responden a fecha y sucursal (no tienen vendedor, folio ni tipo).
+const _fn_balance = async ( replacements, nIngreso ) => {
+
+    const sFiltro = `
+        INNER JOIN cajas AS CJ ON CJ.idCaja = M.idCaja
+        INNER JOIN sucursalesconfig AS SC ON SC.idSucursal = CJ.idSucursal AND SC.idUser = :idUser
+        WHERE M.active = 1
+          AND M.createDate >= CAST( :desde AS DATE ) AND M.createDate < CAST( :hasta AS DATE ) + INTERVAL 1 DAY
+          ${ replacements.idSucursal > 0 ? 'AND CJ.idSucursal = :idSucursal' : '' }`;
+
+    const sMovimientos = ( sTabla, sTipo, sId ) => `
+        SELECT '${ sTipo }' AS tipo, M.${ sId } AS id, M.createDate AS fecha
+            , DATE_FORMAT( M.createDate, '%d-%m-%Y %h:%i %p' ) AS fechaDesc
+            , M.description AS descripcion, CJ.name AS cajaDesc, IFNULL( U.name, '' ) AS usuarioDesc
+            , ROUND( M.amount, 2 ) AS monto
+        FROM ${ sTabla } AS M
+        LEFT JOIN users AS U ON U.idUser = M.idUser
+        ${ sFiltro }`;
+
+    const aMov = await dbConnection.query(
+        `${ sMovimientos( 'ingresos', 'I', 'idIngreso' ) }
+         UNION ALL
+         ${ sMovimientos( 'egresos', 'E', 'idEgreso' ) }
+         ORDER BY fecha DESC`,
+        { replacements, type: dbConnection.QueryTypes.SELECT }
+    );
+
+    const movimientos = aMov.map( ( m ) => ({ ...m, monto: fn_r2( m.monto ) }) );
+    const ingresosManuales = fn_r2( movimientos.filter( ( m ) => m.tipo === 'I' ).reduce( ( s, m ) => s + m.monto, 0 ) );
+    const egresos = fn_r2( movimientos.filter( ( m ) => m.tipo === 'E' ).reduce( ( s, m ) => s + m.monto, 0 ) );
+
+    return {
+        ingreso: fn_r2( nIngreso ),
+        ingresosManuales,
+        egresos,
+        ingresoReal: fn_r2( fn_r2( nIngreso ) + ingresosManuales - egresos ),
+        movimientos
+    };
+
+};
+
+const getRepPagosResumen = async(req, res = response) => {
+
+    try{
+
+        const oSinSwitch = fn_repPagosFiltro( req.body, { bAplicarSoloIngreso: false } );
+        const oConSwitch = fn_repPagosFiltro( req.body );
+        const oRepl = oSinSwitch.replacements;
+
+        // Periodo anterior: mismo número de días, justo antes.
+        let oReplAnterior = null;
+        if( oRepl.desde ){
+            const iDias = _fn_diasEntre( oRepl.desde, oRepl.hasta );
+            oReplAnterior = { ...oRepl, desde: _fn_sumarDias( oRepl.desde, -iDias ), hasta: _fn_sumarDias( oRepl.desde, -1 ) };
+        }
+
+        const sTotales = `
+            SELECT
+                COUNT(*) AS pagos
+                , ROUND( IFNULL( SUM( P.pago ), 0 ), 2 ) AS totalPagos
+                , ROUND( IFNULL( SUM( CASE WHEN P.idFormaPago <> 5 THEN P.pago ELSE 0 END ), 0 ), 2 ) AS ingreso
+                , IFNULL( SUM( CASE WHEN P.idFormaPago <> 5 THEN 1 ELSE 0 END ), 0 ) AS pagosIngreso
+                , ROUND( IFNULL( SUM( CASE WHEN P.idFormaPago = 5 THEN P.pago ELSE 0 END ), 0 ), 2 ) AS dineroElectronico
+                , IFNULL( SUM( CASE WHEN P.idFormaPago = 5 THEN 1 ELSE 0 END ), 0 ) AS pagosDineroElectronico
+                , ROUND( IFNULL( SUM( CASE WHEN P.idFormaPago <> 5 AND DATE( P.createDate ) = DATE( S.createDate ) THEN P.pago ELSE 0 END ), 0 ), 2 ) AS deVentasDelDia
+                , ROUND( IFNULL( SUM( CASE WHEN P.idFormaPago <> 5 AND DATE( P.createDate ) > DATE( S.createDate ) THEN P.pago ELSE 0 END ), 0 ), 2 ) AS abonos
+            ${ oSinSwitch.sDesde }`;
+
+        const sD = oConSwitch.sDesde;
+        const oReplSw = oConSwitch.replacements;
+
+        const [ [ oTot ], aAnterior, porFormaPago, porVendedor, porTipoVenta, enElTiempo, bVerIngresoReal ] = await Promise.all([
+            dbConnection.query( sTotales, { replacements: oRepl, type: dbConnection.QueryTypes.SELECT } ),
+            oReplAnterior
+                ? dbConnection.query( sTotales, { replacements: oReplAnterior, type: dbConnection.QueryTypes.SELECT } )
+                : Promise.resolve( [ null ] ),
+            _fn_resumenPor( sD, oReplSw, 'P.idFormaPago',
+                { sJoin: 'LEFT JOIN forma_pago AS F ON F.idFormaPago = T.id', sNombre: "IFNULL( F.name, 'Sin forma de pago' )" } ),
+            _fn_resumenPor( sD, oReplSw, 'S.idSeller_idUser',
+                { sJoin: 'LEFT JOIN users AS U ON U.idUser = T.id', sNombre: "IFNULL( U.name, 'Sin vendedor' )" } ),
+            _fn_resumenPor( sD, oReplSw, 'S.idSaleType',
+                { sJoin: 'LEFT JOIN sales_type AS ST ON ST.idSaleType = T.id', sNombre: "IFNULL( ST.name, 'Sin tipo' )" } ),
+            _fn_enElTiempo( sD, oReplSw ),
+            fn_tieneAccion( oRepl.idUser, 'cortecaja_VerIngresoReal' )
+        ]);
+
+        const oAnt = aAnterior[ 0 ];
+
+        const totales = {
+            pagos: Number( oTot?.pagos ) || 0,
+            totalPagos: fn_r2( oTot?.totalPagos ),
+            ingreso: fn_r2( oTot?.ingreso ),
+            pagosIngreso: Number( oTot?.pagosIngreso ) || 0,
+            dineroElectronico: fn_r2( oTot?.dineroElectronico ),
+            pagosDineroElectronico: Number( oTot?.pagosDineroElectronico ) || 0,
+            deVentasDelDia: fn_r2( oTot?.deVentasDelDia ),
+            abonos: fn_r2( oTot?.abonos ),
+            ingresoAnterior: oAnt ? fn_r2( oAnt.ingreso ) : null,
+            desdeAnterior: oReplAnterior ? oReplAnterior.desde : null,
+            hastaAnterior: oReplAnterior ? oReplAnterior.hasta : null
+        };
+        totales.variacionIngreso = oAnt ? _fn_variacionPct( totales.ingreso, totales.ingresoAnterior ) : null;
+
+        // Balance: solo con el permiso especial (analisis/059), con rango
+        // de fechas y sin filtros por pago. Sin permiso no viaja.
+        let balance = null;
+        let sSinBalance = '';
+
+        if( bVerIngresoReal ){
+            if( !oRepl.desde ){
+                sSinBalance = 'El balance necesita un rango de fechas.';
+            } else if( oSinSwitch.bFiltroPorPago ){
+                sSinBalance = 'El balance solo se calcula sin filtros de vendedor, cliente, folio, # de pago, corte, forma de pago o tipo de venta: los movimientos de caja no tienen esos datos.';
+            } else {
+                balance = await _fn_balance( oRepl, totales.ingreso );
+            }
+        }
+
+        res.json({
+            status: 0,
+            message: "Ejecutado correctamente.",
+            data: {
+                bSoloIngreso: oConSwitch.bSolo,
+                totales,
+                porFormaPago,
+                porVendedor,
+                porTipoVenta,
+                enElTiempo,
+                bVerIngresoReal,
+                balance,
+                sSinBalance
+            }
+        });
 
     }catch(error){
 
@@ -4039,34 +4485,10 @@ const getTallerPaginado = async(req, res = response) => {
         const dateEnd         = createDateEnd   ? createDateEnd.substring(0, 10)   : '';
         const idSaleSearch    = idSale ? `%${idSale}%` : null;
 
-        // ── Abonado de UN folio ──────────────────────────────────────────────────
-        // Antes era un LEFT JOIN que sumaba TODOS los pagos del sistema, dos
-        // veces por petición (conteo y página). Ahora se suma por folio, con
-        // el índice de idRelation: solo para los folios de la página, o para
-        // los que pasan los demás filtros cuando se pide Pendientes/Pagadas
-        // (analisis/047).
-        const sqlAbonado = `(
-                SELECT ROUND( SUM(PP.pago), 2)
-                FROM payments AS PP
-                WHERE PP.relationType IN ('V','A')
-                  AND PP.active = :payActive
-                  AND PP.idRelation = T.idSale
-            )`;
-
-        // Fecha prometida vencida: el trabajo sigue en el taller (Cotización,
-        // Pedido o Asignado) y la fecha prometida al cliente ya pasó. Desde
-        // Finalizado/Mostrador el taller ya cumplió (la pieza espera al
-        // cliente), y un folio sin fecha prometida (rápidas) nunca vence.
-        // La sesión de MySQL está en +00:00: el "hoy" del negocio se manda
-        // desde Node (:hoy), no con CURDATE(), que por la tarde ya da mañana.
-        const sqlDiasVencido = `
-            CASE WHEN T.idTallerStatus IN (1, 2, 3)
-                  AND T.fechaPrometida IS NOT NULL
-                  AND DATE(T.fechaPrometida) < :hoy
-                 THEN DATEDIFF(:hoy, DATE(T.fechaPrometida))
-                 ELSE 0
-            END
-        `;
+        // Abonado de un folio y días de vencido: los mismos que pinta la lista
+        // y que usa la consulta del panel (helpers/tallerListaSql.js).
+        const sqlAbonado = _SQL_ABONADO_TALLER;
+        const sqlDiasVencido = _SQL_DIAS_VENCIDO_TALLER;
 
         // ── Cláusulas WHERE compartidas ──────────────────────────────────────────
         const whereBase = `
@@ -4129,86 +4551,7 @@ const getTallerPaginado = async(req, res = response) => {
 
         // ── DATOS PAGINADOS ──────────────────────────────────────────────────────
         const rows = await dbConnection.query(`
-            SELECT
-                T.idTaller
-                , T.idSale
-                , T.createDate
-                , DATE_FORMAT(T.createDate, '%d-%m-%Y')      AS createDateDate
-                , DATE_FORMAT(T.createDate, '%h:%i:%s %p')   AS createDateHours
-                , IFNULL(T.descripcion, '')                  AS descripcion
-                , IFNULL(T.fechaIngreso, '')                 AS fechaIngreso
-                , IFNULL(T.fechaPrometida, '')               AS fechaPrometida
-                , IFNULL(T.fechaEntrega, '')                 AS fechaEntrega
-                , T.idCustomer
-                , CONCAT(C.lastName, ' ', C.name, ' - ', C.tel, ' - ', C.address) AS customerDesc
-                , T.idSucursal
-                , SS.name                                    AS sucursalDesc
-                , T.idSeller_idUser
-                , CONCAT('#', U.idUser, ' - ', U.name)       AS sellerDesc
-                , T.active
-                , T.idTallerStatus
-                , TSC.nombre                                 AS statusName
-                , 5                                          AS idSaleType
-                , IFNULL(T.bRapida, 0)                       AS bRapida
-                , IFNULL(T.bTrabajoInterno, 0)               AS bTrabajoInterno
-                , IFNULL(DATE_FORMAT(T.cancelDate, '%d-%m-%Y %h:%i %p'), '') AS cancelDateDesc
-                , IFNULL(T.motivoCancelacion, '')            AS motivoCancelacion
-                , IFNULL(UC.name, '')                        AS cancelUserDesc
-                , IFNULL(DATE_FORMAT(T.fechaPrometida, '%d-%m-%Y'), '') AS fechaPrometidaDesc
-                , ${sqlDiasVencido}                          AS diasVencido
-                , CASE WHEN T.idTallerStatus IN (1, 2, 3)
-                        AND DATE(T.fechaPrometida) = :hoy
-                       THEN 1 ELSE 0
-                  END                                        AS bVenceHoy
-                , ROUND(IFNULL(T.precioTotal, 0), 2)         AS total
-                , ROUND(IFNULL(${sqlAbonado}, 0), 2)        AS abonado
-                -- Un trabajo interno no se cobra: nunca tiene saldo (analisis/052).
-                , CASE WHEN T.bTrabajoInterno = 1 THEN 0
-                       ELSE ROUND(IFNULL(T.precioTotal, 0) - IFNULL(${sqlAbonado}, 0), 2) END AS pendingAmount
-                , IFNULL((
-                    SELECT ROUND(SUM(PP2.pago), 2)
-                    FROM payments AS PP2
-                    INNER JOIN corte_caja_ingresos AS CCI ON PP2.idPayment = CCI.idPayment
-                    WHERE PP2.active = 1
-                      AND PP2.relationType IN ('V','A')
-                      AND PP2.idRelation = T.idSale
-                      AND PP2.idFormaPago <> 5
-                    GROUP BY PP2.idRelation
-                ), 0)                                        AS pagosYaEnCorte
-                , (
-                    SELECT IFNULL(TFS.firma, 0)
-                    FROM taller_firmas_status AS TFS
-                    WHERE TFS.idTaller = T.idTaller
-                      AND TFS.idTallerStatus = T.idTallerStatus
-                      AND ${ sqlDeVueltaActual('TFS') }
-                    ORDER BY TFS.idFirma DESC
-                    LIMIT 1
-                )                                            AS firmaStatus
-                , (
-                    SELECT CASE WHEN TFS2.firma = 1 THEN 'Aprobado'
-                                WHEN TFS2.firma = 2 THEN 'Rechazado'
-                                ELSE 'Sin Revisar'
-                           END
-                    FROM taller_firmas_status AS TFS2
-                    WHERE TFS2.idTaller = T.idTaller
-                      AND TFS2.idTallerStatus = T.idTallerStatus
-                      AND ${ sqlDeVueltaActual('TFS2') }
-                    ORDER BY TFS2.idFirma DESC
-                    LIMIT 1
-                )                                            AS firmaDesc
-                , (
-                    SELECT COUNT(*)
-                    FROM taller_mano_obra AS TMO
-                    WHERE TMO.idTaller = T.idTaller
-                      AND ${ sqlDeVueltaActual('TMO') }
-                )                                            AS totalTecnicos
-            FROM taller AS T
-            INNER JOIN taller_status_cat AS TSC ON T.idTallerStatus = TSC.idTallerStatus
-            INNER JOIN sucursales        AS SS  ON T.idSucursal      = SS.idSucursal
-            INNER JOIN users             AS U   ON T.idSeller_idUser = U.idUser
-            INNER JOIN customers         AS C   ON T.idCustomer      = C.idCustomer
-            LEFT JOIN  users             AS UC  ON T.idCancelUser    = UC.idUser
-            ${whereBase}
+            ${ fn_sqlTallerRenglones( whereBase ) }
             ORDER BY T.idTaller DESC
             LIMIT :start, :limiter
         `, { replacements, type: dbConnection.QueryTypes.SELECT });
@@ -8777,6 +9120,7 @@ module.exports = {
     , getRepPagosCanceladosWithPage
 
     , getRepPagosWithPage
+    , getRepPagosResumen
 
     , addRefaccionTaller
     , deleteRefaccionTaller

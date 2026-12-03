@@ -98,23 +98,23 @@ const _SQL_UTILIDAD_MOSTRADOR = `
       AND S.idSaleType NOT IN (${ _TIPOS_TALLER.join(', ') })
       AND S.createDate >= CAST(:desde AS DATE) AND S.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY`;
 
-const _SQL_UTILIDAD_TALLER = `
-    SELECT
-        ROUND( IFNULL( SUM( T.precioTotal ), 0), 2) AS vendidoTaller,
-        ROUND( IFNULL( SUM( T.utilidad ), 0), 2) AS utilidadNeta,
-        ROUND( IFNULL( SUM( T.comisiones ), 0), 2) AS comisiones
+// ── TALLERES NUEVOS Y VIEJOS (analisis/025, 027 y 053) ──
+// Los dos universos del bloque de taller, en un solo lugar: lo vendido,
+// el conteo de notas y los conjuntos del clic salen de aquí.
+//
+// Nuevos: los que tienen folio en `taller`. NO tienen renglones en
+// salesdetail (la mano de obra y el metal viven en el folio), así que se
+// cuentan y se suman desde el folio.
+const _SQL_TALLER_NUEVO_FROM = `
     FROM taller AS T
     INNER JOIN sales AS S ON S.idSale = T.idSale
     WHERE ${ _SQL_VENTA_VALIDA }
       AND S.createDate >= CAST(:desde AS DATE) AND S.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY`;
 
-// Los talleres VIEJOS (los de antes del módulo, sin renglón en `taller`,
-// analisis/025) no tienen folio del que sacar el precio ni utilidad
-// guardada: su venta sí cuenta como vendido, con los renglones de
-// siempre, y aporta 0 de utilidad. Sin esto el bloque de taller se
-// quedaba en blanco para las fechas viejas.
-const _SQL_VENDIDO_TALLER_VIEJO = `
-    SELECT ROUND( IFNULL( ${ _SQL_IMPORTE }, 0), 2) AS vendidoViejo
+// Viejos: los de antes del módulo, sin renglón en `taller`. No tienen
+// folio del que sacar el precio ni utilidad guardada: cuentan con los
+// renglones de siempre y aportan 0 de utilidad.
+const _SQL_TALLER_VIEJO_FROM = `
     FROM sales AS S
     INNER JOIN salesdetail AS D ON D.idSale = S.idSale AND D.active = 1
     LEFT JOIN products AS PP ON PP.idProduct = D.idProduct
@@ -122,6 +122,25 @@ const _SQL_VENDIDO_TALLER_VIEJO = `
       AND S.idSaleType IN (${ _TIPOS_TALLER.join(', ') })
       AND S.createDate >= CAST(:desde AS DATE) AND S.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY
       AND NOT EXISTS ( SELECT 1 FROM taller AS TT WHERE TT.idSale = S.idSale )`;
+
+const _SQL_VENDIDO_TALLER_NUEVO = `ROUND( IFNULL( SUM( T.precioTotal ), 0), 2)`;
+
+const _SQL_UTILIDAD_TALLER = `
+    SELECT
+        ${ _SQL_VENDIDO_TALLER_NUEVO } AS vendidoTaller,
+        ROUND( IFNULL( SUM( T.utilidad ), 0), 2) AS utilidadNeta,
+        ROUND( IFNULL( SUM( T.comisiones ), 0), 2) AS comisiones
+    ${ _SQL_TALLER_NUEVO_FROM }`;
+
+// Sin esto el bloque de taller se quedaba en blanco para las fechas viejas.
+const _SQL_VENDIDO_TALLER_VIEJO = `
+    SELECT ROUND( IFNULL( ${ _SQL_IMPORTE }, 0), 2) AS vendidoViejo
+    ${ _SQL_TALLER_VIEJO_FROM }`;
+
+// Cuántas notas de taller hay de cada clase (analisis/053). El conteo de
+// siempre (sobre renglones) no veía los talleres nuevos.
+const _SQL_NOTAS_TALLER_NUEVO = `SELECT COUNT(DISTINCT S.idSale) AS notas ${ _SQL_TALLER_NUEVO_FROM }`;
+const _SQL_NOTAS_TALLER_VIEJO = `SELECT COUNT(DISTINCT S.idSale) AS notas ${ _SQL_TALLER_VIEJO_FROM }`;
 
 // Por vendedor, para la tabla del día.
 const _SQL_UTILIDAD_MOSTRADOR_POR_VENDEDOR = `
@@ -142,14 +161,19 @@ const fn_sqlVentaFrom = (sFiltro = '') => `
       AND S.createDate >= CAST(:desde AS DATE) AND S.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY
       ${ sFiltro }`;
 
-// ── COBRADO ──
-// Pagos registrados en el rango [:desde, :hasta], vengan de donde
-// vengan, siempre que la nota siga activa.
+// ── INGRESO (antes "cobrado") ──
+// Pagos registrados en el rango [:desde, :hasta] que meten dinero a la
+// empresa, siempre que la nota siga activa. El dinero electrónico (forma
+// de pago 5) NO cuenta: es saldo a favor del cliente que ya se había
+// contado cuando entró. Es la misma regla del corte de caja y del Reporte
+// de Pagos / Ingresos (analisis/058), así que un mismo día da el mismo
+// ingreso en los tres.
 const fn_sqlCobradoFrom = () => `
     FROM payments AS P
     INNER JOIN sales AS S ON S.idSale = P.idRelation AND S.active = 1
     WHERE P.active = 1
       AND P.relationType = 'V'
+      AND P.idFormaPago <> 5
       AND P.createDate >= CAST(:desde AS DATE) AND P.createDate < CAST(:hasta AS DATE) + INTERVAL 1 DAY`;
 
 // Partición del cobrado: lo que vino de ventas del mismo día y lo que vino
@@ -230,7 +254,7 @@ const _INV_ETIQUETAS = {
 // Una clave por cifra clicable del panel. Cada una arma su consulta de
 // ids y su resumen con las piezas de arriba — nunca con una copia.
 //
-//   destino  — 'ventas' | 'pagos' | 'productos': qué endpoint la sirve.
+//   destino  — 'ventas' | 'pagos' | 'productos' | 'taller': qué endpoint la sirve.
 //   menu     — linkList del menú que exige la pantalla destino.
 //   bCostos  — exige dashboard_VerCostos (el conjunto se deriva de
 //              costos, aunque el listado no los enseñe).
@@ -308,7 +332,35 @@ const _CONJUNTOS = {
     // ── El día ──
     'dia-vendido': fn_conjuntoVenta('', (p) => `Vendido el ${ fn_fechaDesc(p.fecha) }`),
     'dia-mostrador': fn_conjuntoVenta(_SQL_FILTRO_MOSTRADOR, (p) => `Ventas de mostrador del ${ fn_fechaDesc(p.fecha) }`),
-    'dia-taller': fn_conjuntoVenta(_SQL_FILTRO_TALLER, (p) => `Ventas de taller del ${ fn_fechaDesc(p.fecha) }`),
+
+    // Taller partido por cómo se capturó el folio (analisis/053): cada uno
+    // se consulta en la pantalla donde vive. Los viejos en Ventas, con su
+    // importe de renglones; los nuevos en Taller, con el `precioTotal` de
+    // su folio (lo mismo que suma el panel y que pinta la columna Total).
+    'dia-taller-viejos': {
+        destino: 'ventas',
+        menu: 'saleList',
+        bCostos: false,
+        requiere: [],
+        fn_sql: () => ({
+            ids: `SELECT DISTINCT S.idSale ${ _SQL_TALLER_VIEJO_FROM }`,
+            resumen: `SELECT COUNT(DISTINCT S.idSale) AS conteo, ${ _SQL_IMPORTE } AS importe ${ _SQL_TALLER_VIEJO_FROM }`
+        }),
+        fn_repl: (p) => ({ desde: p.fecha, hasta: p.fecha }),
+        fn_etiqueta: (p) => `Talleres anteriores del ${ fn_fechaDesc(p.fecha) }`
+    },
+    'dia-taller-nuevos': {
+        destino: 'taller',
+        menu: 'tallerList',
+        bCostos: false,
+        requiere: [],
+        fn_sql: () => ({
+            ids: `SELECT DISTINCT S.idSale ${ _SQL_TALLER_NUEVO_FROM }`,
+            resumen: `SELECT COUNT(DISTINCT S.idSale) AS conteo, ${ _SQL_VENDIDO_TALLER_NUEVO } AS importe ${ _SQL_TALLER_NUEVO_FROM }`
+        }),
+        fn_repl: (p) => ({ desde: p.fecha, hasta: p.fecha }),
+        fn_etiqueta: (p) => `Talleres del ${ fn_fechaDesc(p.fecha) }`
+    },
 
     'dia-cobrado': {
         destino: 'pagos',
@@ -320,7 +372,7 @@ const _CONJUNTOS = {
             resumen: `SELECT COUNT(*) AS conteo, SUM(P.pago) AS importe ${ fn_sqlCobradoFrom() }`
         }),
         fn_repl: (p) => ({ desde: p.fecha, hasta: p.fecha }),
-        fn_etiqueta: (p) => `Cobrado el ${ fn_fechaDesc(p.fecha) }`
+        fn_etiqueta: (p) => `Ingreso del ${ fn_fechaDesc(p.fecha) }`
     },
 
     // ── Por vendedor ──
@@ -374,6 +426,10 @@ module.exports = {
     _SQL_UTILIDAD_MOSTRADOR,
     _SQL_UTILIDAD_TALLER,
     _SQL_VENDIDO_TALLER_VIEJO,
+    _SQL_TALLER_NUEVO_FROM,
+    _SQL_TALLER_VIEJO_FROM,
+    _SQL_NOTAS_TALLER_NUEVO,
+    _SQL_NOTAS_TALLER_VIEJO,
     _SQL_COSTO_TRABAJOS_INTERNOS,
     _SQL_DETALLE_TRABAJOS_INTERNOS,
     _SQL_UTILIDAD_MOSTRADOR_POR_VENDEDOR,

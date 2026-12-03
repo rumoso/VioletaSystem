@@ -1,148 +1,177 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, Inject } from '@angular/core';
+import { Component, Inject, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { AuthService } from 'src/app/auth/services/auth.service';
-import { ResponseGet } from 'src/app/interfaces/general.interfaces';
-import { ResponseDB_CRUD } from 'src/app/protected/interfaces/global.interfaces';
-import { ActionsService } from 'src/app/protected/services/actions.service';
+import { MatSlideToggleChange } from '@angular/material/slide-toggle';
+import { ResponseGet } from 'src/app/protected/interfaces/global.interfaces';
+import { PermisosService } from 'src/app/protected/services/permisos.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
-import { ActionsectionComponent } from '../actionsection/actionsection.component';
+
+// Permisos de acciones de un puesto ('R') o de un usuario ('U')
+// (analisis/056, adaptado de AgroEnvases). Cada switch guarda al
+// instante; no hay "Guardar". Las acciones especiales llevan candado y
+// solo se mueven con `seg_AsignarPermisosEspeciales`: lo dice el
+// servidor (`puedeEspeciales`) y lo vuelve a revisar al guardar. Ningún
+// puesto se reconoce por su id.
+//
+// Entrada: { relationType, idRelation, description }.
+
+interface AccionPermiso {
+  idAction: number;
+  name: string;
+  nameHtml: string;
+  description: string;
+  nSpecial: boolean;
+  sectionName: string;
+  asignada: boolean;
+}
+
+interface SeccionAcciones {
+  sectionName: string;
+  acciones: AccionPermiso[];
+}
 
 @Component({
   selector: 'app-actionsconf',
   templateUrl: './actionsconf.component.html',
-  styleUrls: ['./actionsconf.component.css']
+  styleUrls: ['../../../estilos/vio-lista.css', '../permisos-modal.css']
 })
-export class ActionsconfComponent {
+export class ActionsconfComponent implements OnInit {
 
-// #region VARIABLES
+  bCargando: boolean = true;
+  bPuedeEspeciales: boolean = false;
 
-  title: string = 'Rol';
-  bShowSpinner: boolean = false;
-  idRelation: number = 0;
+  aSecciones: SeccionAcciones[] = [];
+  aSeccionesFiltradas: SeccionAcciones[] = [];
+  iTotalFiltrado: number = 0;
 
-  seccionesYPermisos: any = [];
+  sFiltro: string = '';
 
-  bAdminOrCeo: boolean = false; // Variable para determinar si es admin o CEO
+  // Los que están guardando: su switch queda bloqueado hasta la respuesta
+  // (así un doble clic no manda dos cambios).
+  private oGuardando = new Set<number>();
 
-// #endregion
-
-
+  readonly trackSeccion = ( i: number, s: SeccionAcciones ) => s.sectionName;
+  readonly trackAccion = ( i: number, a: AccionPermiso ) => a.idAction;
 
   constructor(
     private dialogRef: MatDialogRef<ActionsconfComponent>
     , @Inject(MAT_DIALOG_DATA) public ODataP: any
+    , private permisosServ: PermisosService
     , private servicesGServ: ServicesGService
-    , private actionsServ: ActionsService
-    , private authService: AuthService
-    ) { }
+  ) { }
 
-    async ngOnInit() {
-      this.authService.checkSession();
-      var oUser = await this.authService.getUserSession();
-      const aRoles: string[] = String(oUser?.roles ?? '').split(',');
-      this.bAdminOrCeo = (aRoles.includes('1') || aRoles.includes('2')); // Verifica si es admin o CEO
-
-      this.fn_getAllActionsByPermission();
-    }
-
-
-// #region CONEXIONES AL BACK
-
-showActionSection(){
-
-  this.servicesGServ.showModalWithParams( ActionsectionComponent, null, '1500px')
-  .afterClosed().subscribe({
-    next: ( resp: any ) =>{
-
-      this.fn_getAllActionsByPermission();
-
-    }
-  });
-}
-
-  fn_getAllActionsByPermission() {
-
-    this.bShowSpinner = true;
-
-    var oParam: any = {
-      relationType: this.ODataP.relationType,
-      idRelation: this.ODataP.idRelation
-    }
-
-    this.actionsServ.CGetAllActionsByPermission( oParam )
-      .subscribe({
-      next: (resp: ResponseGet) => {
-        this.seccionesYPermisos = resp.data;
-
-        console.log(this.seccionesYPermisos)
-        this.bShowSpinner = false;
-      },
-      error: (ex: HttpErrorResponse) => {
-        console.log( ex.error.errors[0].msg )
-        this.servicesGServ.showSnakbar( ex.error.errors[0].msg );
-        this.bShowSpinner = false;
-      }
-    })
+  ngOnInit(): void {
+    this.fn_cargar();
   }
 
-  fn_insertActionsPermisionsByIdRelation() {
+  get sSubtitulo(): string {
+    return String( this.ODataP?.description || '' );
+  }
 
-    this.servicesGServ.showDialog('¿Estás seguro?'
-                                            , 'Está a punto de asignar estos permisos'
-                                            , '¿Desea continuar?'
-                                            , 'Si', 'No')
-      .afterClosed().subscribe({
-        next: ( resp: any ) =>{
-          if(resp){
+  private fn_cargar(): void {
 
-            this.bShowSpinner = true;
+    this.bCargando = true;
 
-            var oParam: any = {
-              relationType: this.ODataP.relationType,
-              idRelation: this.ODataP.idRelation,
-              seccionesYPermisos: this.seccionesYPermisos
-            }
-
-            this.actionsServ.CInsertActionsPermisionsByIdRelation( oParam )
-              .subscribe({
-                next: (resp: ResponseDB_CRUD) => {
-
-                  this.servicesGServ.showAlertIA( resp );
-                  this.bShowSpinner = false;
-
-                },
-                error: (ex) => {
-                  this.servicesGServ.showSnakbar( "Problemas con el servicio" );
-                  this.bShowSpinner = false;
-                }
-              })
-
-          }
+    this.permisosServ.CGetAccionesAsignadas( this.ODataP.relationType, this.ODataP.idRelation )
+    .subscribe({
+      next: ( resp: ResponseGet ) => {
+        this.bCargando = false;
+        if( resp.status === 0 ){
+          this.bPuedeEspeciales = !!resp.data.puedeEspeciales;
+          this.aSecciones = this.fn_agrupar( resp.data.acciones || [] );
+          this.fn_filtrar();
+        }else{
+          this.servicesGServ.showSnakbar( resp.message );
         }
+      },
+      error: ( ex: HttpErrorResponse ) => {
+        this.bCargando = false;
+        this.servicesGServ.showSnakbar( ex.error?.message || 'No fue posible comunicarse con el servidor' );
+      }
     });
 
   }
 
-// #endregion
-
-// #region MÉTODOS DEL FRONT
-
-  getSelectedPermission() {
-
-
-    // Puedes usar permisosSeleccionados según tus necesidades
-    console.log('Permisos seleccionados:', this.seccionesYPermisos);
-
-    // Aquí puedes enviar permisosSeleccionados al servidor u realizar otras acciones
+  // El orden de las secciones es el que manda el servidor.
+  private fn_agrupar( aAcciones: AccionPermiso[] ): SeccionAcciones[] {
+    const aSecciones: SeccionAcciones[] = [];
+    const oPorNombre: { [s: string]: SeccionAcciones } = {};
+    aAcciones.forEach( ( a ) => {
+      if( !oPorNombre[ a.sectionName ] ){
+        oPorNombre[ a.sectionName ] = { sectionName: a.sectionName, acciones: [] };
+        aSecciones.push( oPorNombre[ a.sectionName ] );
+      }
+      oPorNombre[ a.sectionName ].acciones.push( a );
+    });
+    return aSecciones;
   }
 
-  fn_CerrarMDL(){
+  // Buscador LOCAL: todo ya está cargado. Busca en el nombre, la
+  // descripción y la sección (quien busca "ventas" espera el bloque entero).
+  fn_filtrar(): void {
+
+    const t = this.sFiltro.trim().toLowerCase();
+
+    this.aSeccionesFiltradas = !t ? this.aSecciones : this.aSecciones
+      .map( ( sec ) => {
+        if( sec.sectionName.toLowerCase().includes( t ) ) return sec;
+        const acciones = sec.acciones.filter( ( a ) =>
+          ( a.nameHtml || '' ).toLowerCase().includes( t ) ||
+          ( a.name || '' ).toLowerCase().includes( t ) ||
+          ( a.description || '' ).toLowerCase().includes( t ) );
+        return { ...sec, acciones };
+      })
+      .filter( ( sec ) => sec.acciones.length > 0 );
+
+    this.iTotalFiltrado = this.aSeccionesFiltradas.reduce( ( n, s ) => n + s.acciones.length, 0 );
+
+  }
+
+  fn_limpiarFiltro(): void {
+    this.sFiltro = '';
+    this.fn_filtrar();
+  }
+
+  fn_deshabilitado( a: AccionPermiso ): boolean {
+    return ( a.nSpecial && !this.bPuedeEspeciales ) || this.oGuardando.has( a.idAction );
+  }
+
+  fn_tooltip( a: AccionPermiso ): string {
+    return a.nSpecial && !this.bPuedeEspeciales ? 'Requiere el permiso de acciones especiales' : '';
+  }
+
+  fn_toggle( a: AccionPermiso, ev: MatSlideToggleChange ): void {
+
+    if( this.fn_deshabilitado( a ) ){
+      ev.source.checked = a.asignada;
+      return;
+    }
+
+    this.oGuardando.add( a.idAction );
+
+    this.permisosServ.CToggleAccionAsignada( this.ODataP.relationType, this.ODataP.idRelation, a.idAction )
+    .subscribe({
+      next: ( resp: ResponseGet ) => {
+        this.oGuardando.delete( a.idAction );
+        if( resp.status === 0 ){
+          a.asignada = !!resp.data.asignada;
+        }else{
+          this.servicesGServ.showSnakbar( resp.message );
+        }
+        // El switch queda como diga el servidor, no como lo dejó el clic.
+        ev.source.checked = a.asignada;
+      },
+      error: ( ex: HttpErrorResponse ) => {
+        this.oGuardando.delete( a.idAction );
+        ev.source.checked = a.asignada;
+        this.servicesGServ.showSnakbar( ex.error?.message || 'No fue posible comunicarse con el servidor' );
+      }
+    });
+
+  }
+
+  fn_CerrarMDL(): void {
     this.dialogRef.close( false );
   }
-
-// #endregion
-
-
 
 }

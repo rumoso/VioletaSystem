@@ -214,3 +214,58 @@
     background: #fff3e0;
     color: #e65100;
 }
+
+/* Aviso de días incompletos: informa, ya no bloquea el pago (analisis/062) */
+.rc-aviso-incompletos {
+  background: #ede7f6;
+  color: #4527a0;
+}
+
+/* Comentarios de RH del periodo (analisis/062) */
+.rc-comentarios {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f3e5f5;
+}
+
+.rc-comentarios-titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6a1b9a;
+}
+
+.rc-comentarios-titulo mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.rc-comentario {
+  display: grid;
+  grid-template-columns: 86px 1fr auto;
+  gap: 8px;
+  font-size: 12px;
+  color: #37474f;
+}
+
+.rc-comentario-dia {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rc-comentario-texto {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.rc-comentario-autor {
+  color: #8e97a4;
+  white-space: nowrap;
+}

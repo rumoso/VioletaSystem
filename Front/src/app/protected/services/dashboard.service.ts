@@ -59,6 +59,12 @@ export class DashboardService {
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getResumenMes`, this.fn_body(fecha) );
   }
 
+  // Los 12 meses que terminan en el mes de `fecha`, con su mes espejo
+  // (analisis/058).
+  CGetResumenAnual( fecha: string ): Observable<ResponseGet> {
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getResumenAnual`, this.fn_body(fecha) );
+  }
+
   CGetOperacion( fecha: string ): Observable<ResponseGet> {
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getOperacion`, this.fn_body(fecha) );
   }
@@ -97,6 +103,12 @@ export class DashboardService {
 
   CGetVentasConjunto( oConsulta: ConsultaPanel, pagination: Pagination ): Observable<ResponseGet> {
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getVentasConjunto`, this.fn_bodyConjunto( oConsulta, pagination, true ) );
+  }
+
+  // Talleres nuevos del día (analisis/053). Sin la sucursal de la
+  // terminal: la lista de Taller tampoco la aplica.
+  CGetTallerConjunto( oConsulta: ConsultaPanel, pagination: Pagination ): Observable<ResponseGet> {
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getTallerConjunto`, this.fn_bodyConjunto( oConsulta, pagination, false ) );
   }
 
   CGetPagosConjunto( oConsulta: ConsultaPanel, pagination: Pagination ): Observable<ResponseGet> {

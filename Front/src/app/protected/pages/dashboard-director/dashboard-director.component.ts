@@ -7,6 +7,9 @@ import { PageTitleService } from 'src/app/protected/services/page-title.service'
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { environment } from 'src/environments/environment';
 import { fn_redondear } from '../../utils/numero.util';
+import { SemanaVenta, fn_semanasDelMes } from './venta-semanas.util';
+import { PanelAyudaComponent } from './mdl/panel-ayuda/panel-ayuda.component';
+import { Barra } from 'src/app/components/barras/barras.component';
 
 // Panel del director (analisis/014): la situación del negocio en una
 // pantalla, sin capturar filtros.
@@ -46,6 +49,18 @@ export class DashboardDirectorComponent implements OnDestroy {
   vendedores: BloqueEstado = this.fn_bloqueVacio();
   mes: BloqueEstado = this.fn_bloqueVacio();
   operacion: BloqueEstado = this.fn_bloqueVacio();
+  anual: BloqueEstado = this.fn_bloqueVacio();
+
+  // Venta o Ingreso en las gráficas del mes y del año (analisis/058). El
+  // Ingreso real no se grafica nunca: solo va como número en el Balance
+  // del día.
+  sGraficaMes: 'vendido' | 'ingreso' = 'vendido';
+  sGraficaAnual: 'vendido' | 'ingreso' = 'vendido';
+  aBarrasAnual: Barra[] = [];
+
+  // Venta diaria en semanas de domingo a sábado (analisis/054).
+  aSemanasVenta: SemanaVenta[] = [];
+  readonly trackSemana = ( i: number, s: SemanaVenta ) => s.iNumero;
 
   // Sello de frescura. El panel se refresca solo cada 60 s y lo dice,
   // para que nadie tome una decisión con un número de hace media hora
@@ -126,7 +141,10 @@ export class DashboardDirectorComponent implements OnDestroy {
 
   // Carga un bloque aislando su error: si este truena, los demás ni se
   // enteran.
-  private fn_cargarBloque( bloque: BloqueEstado, obs: any ): void {
+  // fn_alLlegar: lo que se arma UNA vez con la respuesta (por ejemplo, las
+  // semanas de la venta diaria), para no recalcularlo en cada detección de
+  // cambios.
+  private fn_cargarBloque( bloque: BloqueEstado, obs: any, fn_alLlegar?: ( data: any ) => void ): void {
 
     bloque.bCargando = true;
     bloque.bError = false;
@@ -136,6 +154,9 @@ export class DashboardDirectorComponent implements OnDestroy {
         bloque.bCargando = false;
         if( resp && resp.status === 0 ){
           bloque.data = resp.data;
+          if( fn_alLlegar ){
+            fn_alLlegar( resp.data );
+          }
         }else{
           bloque.bError = true;
         }
@@ -159,8 +180,10 @@ export class DashboardDirectorComponent implements OnDestroy {
     this.fn_cargarBloque( this.inventario, this.dashboardServ.CGetInventario(f, bForzar) );
     this.fn_cargarBloque( this.dia, this.dashboardServ.CGetResumenDia(f) );
     this.fn_cargarBloque( this.vendedores, this.dashboardServ.CGetResumenPorVendedor(f) );
-    this.fn_cargarBloque( this.mes, this.dashboardServ.CGetResumenMes(f) );
+    this.fn_cargarMes( f );
     this.fn_cargarBloque( this.operacion, this.dashboardServ.CGetOperacion(f) );
+    // El año va al final y con su propio spinner: no frena a los demás.
+    this.fn_cargarAnual( f );
 
     this.ultimaActualizacion = new Date();
     this.fn_actualizarSello();
@@ -178,10 +201,83 @@ export class DashboardDirectorComponent implements OnDestroy {
       case 'inventario': this.fn_cargarBloque( this.inventario, this.dashboardServ.CGetInventario(f) ); break;
       case 'dia': this.fn_cargarBloque( this.dia, this.dashboardServ.CGetResumenDia(f) ); break;
       case 'vendedores': this.fn_cargarBloque( this.vendedores, this.dashboardServ.CGetResumenPorVendedor(f) ); break;
-      case 'mes': this.fn_cargarBloque( this.mes, this.dashboardServ.CGetResumenMes(f) ); break;
+      case 'mes': this.fn_cargarMes( f ); break;
       case 'operacion': this.fn_cargarBloque( this.operacion, this.dashboardServ.CGetOperacion(f) ); break;
+      case 'anual': this.fn_cargarAnual( f ); break;
     }
 
+  }
+
+  // Ayuda de una sección (analisis/055). El $event se detiene: varias
+  // tarjetas navegan con su clic y el ícono vive dentro de ellas.
+  fn_abrirAyuda( sClave: string, bVerCostos: any, ev?: Event ): void {
+    ev?.stopPropagation();
+    this.servicesGServ.showModalWithParams( PanelAyudaComponent, { sClave, bVerCostos: !!bVerCostos }, '560px' );
+  }
+
+  // El mes, y con él la venta diaria partida en semanas (analisis/054).
+  private fn_cargarMes( f: string ): void {
+    this.fn_cargarBloque( this.mes, this.dashboardServ.CGetResumenMes(f), () => this.fn_armarSemanas() );
+  }
+
+  // Las semanas se rearman al llegar el mes o al cambiar el radio, no en
+  // cada detección de cambios.
+  fn_armarSemanas(): void {
+    const data = this.mes.data;
+    this.aSemanasVenta = data ? fn_semanasDelMes( data.desde, data.hasta, data.diaria, this.sGraficaMes ) : [];
+  }
+
+  // El último año (analisis/058).
+  private fn_cargarAnual( f: string ): void {
+    this.fn_cargarBloque( this.anual, this.dashboardServ.CGetResumenAnual(f), () => this.fn_armarBarrasAnual() );
+  }
+
+  fn_armarBarrasAnual(): void {
+    const data = this.anual.data;
+    const bIngreso = this.sGraficaAnual === 'ingreso';
+    this.aBarrasAnual = ( data?.meses || [] ).map( ( m: any ) => ({
+      etiqueta: m.etiqueta,
+      valor: bIngreso ? m.ingreso : m.venta.vendido,
+      valor2: m.bSinEspejo ? null : ( bIngreso ? m.espejo.ingreso : m.espejo.venta.vendido )
+    }) );
+  }
+
+  // Columnas del resumen anual: [ etiqueta, lector del valor, clave de la
+  // variación, si es dinero, si requiere costos, signo ].
+  readonly aColumnasAnual: { sEtq: string; fn: ( o: any ) => number; sVar: string; bCostos: boolean; sTipo: 'dinero' | 'pct'; sSigno?: string }[] = [
+    { sEtq: 'Vendido', fn: ( o ) => o?.venta?.vendido, sVar: 'vendido', bCostos: false, sTipo: 'dinero' },
+    { sEtq: 'Ingreso', fn: ( o ) => o?.ingreso, sVar: 'ingreso', bCostos: false, sTipo: 'dinero' },
+    { sEtq: 'Utilidad bruta', fn: ( o ) => o?.venta?.utilidadBruta, sVar: 'utilidadBruta', bCostos: true, sTipo: 'dinero' },
+    { sEtq: 'Comisiones y destajo', fn: ( o ) => o?.venta?.comisiones, sVar: 'comisiones', bCostos: true, sTipo: 'dinero', sSigno: '− ' },
+    { sEtq: 'Utilidad neta', fn: ( o ) => o?.venta?.utilidad, sVar: 'utilidad', bCostos: true, sTipo: 'dinero' },
+    { sEtq: 'Costo de trabajos internos', fn: ( o ) => o?.trabajosInternos, sVar: 'trabajosInternos', bCostos: true, sTipo: 'dinero' },
+    { sEtq: 'Margen', fn: ( o ) => o?.venta?.margen, sVar: 'margenPuntos', bCostos: true, sTipo: 'pct' },
+    { sEtq: 'Ticket promedio', fn: ( o ) => o?.ticket, sVar: 'ticket', bCostos: false, sTipo: 'dinero' }
+  ];
+
+  get aColumnasAnualVisibles() {
+    const bCostos = !!this.anual.data?.bVerCostos;
+    return this.aColumnasAnual.filter( ( c ) => bCostos || !c.bCostos );
+  }
+
+  // Texto de la variación de una celda del resumen anual.
+  fn_varAnual( oVar: any, c: any ): string {
+    if( !oVar ){
+      return '';
+    }
+    const v = oVar[ c.sVar ];
+    // Sin base (por ejemplo $0 contra $0) no se pinta nada: en una tabla
+    // de 13 renglones la etiqueta "sin base" solo estorba.
+    if( v === null || v === undefined ){
+      return '';
+    }
+    return c.sTipo === 'pct' ? this.fn_puntosDesc( v ) : this.fn_variacionDesc( v );
+  }
+
+  // Un mes espejo con venta pero sin utilidad guardada no se compara en
+  // las columnas de costos.
+  fn_espejoSinDato( m: any, c: any ): boolean {
+    return !!m.bSinEspejo || ( c.bCostos && !!m.bSinUtilidadEspejo );
   }
 
   ev_fn_cambiarFecha(): void {
@@ -244,9 +340,10 @@ export class DashboardDirectorComponent implements OnDestroy {
     return this.fn_ancho( monto, d ? d.formasPago.map( (f: any) => f.monto ) : [] );
   }
 
+  // Escala de la gráfica diaria: la del campo que muestra el radio.
   fn_anchoDiaria( vendido: any ): number {
     const d = this.mes.data;
-    return this.fn_ancho( vendido, d ? d.diaria.map( (x: any) => x.vendido ) : [] );
+    return this.fn_ancho( vendido, d ? d.diaria.map( (x: any) => x[ this.sGraficaMes ] ) : [] );
   }
 
   // Color de una variación. El cero es su propio caso: "igual que la
@@ -362,6 +459,31 @@ export class DashboardDirectorComponent implements OnDestroy {
     this.fn_irConjunto( 'saleList', sPanel, sFecha, n, extra );
   }
 
+  fn_irTaller( sPanel: string, sFecha: string, n: any ): void {
+    this.fn_irConjunto( 'tallerList', sPanel, sFecha, n );
+  }
+
+  // Bloque Taller del día (analisis/053): los folios nuevos se abren en la
+  // pantalla de Taller y los anteriores al módulo en Ventas.
+  fn_tallerDeLosDos( oTaller: any ): boolean {
+    return Number( oTaller?.notasNuevos ) > 0 && Number( oTaller?.notasViejos ) > 0;
+  }
+
+  // Clic en el bloque entero: solo cuando el día trae un solo tipo.
+  fn_irTallerDia( oTaller: any, sFecha: string ): void {
+
+    if( this.fn_tallerDeLosDos( oTaller ) ){
+      return;
+    }
+
+    if( Number( oTaller?.notasNuevos ) > 0 ){
+      this.fn_irTaller( 'dia-taller-nuevos', sFecha, oTaller.notasNuevos );
+    }else if( Number( oTaller?.notasViejos ) > 0 ){
+      this.fn_irVentas( 'dia-taller-viejos', sFecha, oTaller.notasViejos );
+    }
+
+  }
+
   fn_irPagos( sPanel: string, sFecha: string, n: any ): void {
     this.fn_irConjunto( 'rep_pagos', sPanel, sFecha, n );
   }
@@ -381,8 +503,8 @@ export class DashboardDirectorComponent implements OnDestroy {
     return [ 'inv-nunca', 'inv-12', 'inv-6' ][ i ] || '';
   }
 
-  // (El bloque de taller no tiene clic: hay dos flujos de taller
-  // conviviendo y falta decidir cuál le interesa al director —
-  // analisis/015.)
+  // El bloque de estatus de sobres de taller (Operación) sigue sin clic:
+  // es del flujo viejo y no tiene una pantalla que muestre ese conjunto.
+  // El bloque Taller del día sí lo tiene (analisis/053, fn_irTallerDia).
 
 }

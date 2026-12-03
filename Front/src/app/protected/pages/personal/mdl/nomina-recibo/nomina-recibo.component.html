@@ -70,18 +70,20 @@
         <!-- TimeCard (analisis/011) + ajuste por horas (analisis/019): la
              diferencia trabajadas − esperadas se paga o se descuenta sola
              con el valor de la hora (sueldo base ÷ horas de la semana). -->
-        <div class="pcm-banner pcm-banner-error" *ngIf="!bSoloLectura && iIncompletas > 0">
-            <mat-icon>error</mat-icon>
-            <span>Tiene {{ iIncompletas }} día(s) incompleto(s) en el periodo: corrige los marcajes antes de pagar.</span>
+        <!-- analisis/062: los marcajes no se corrigen, así que el día
+             incompleto ya no bloquea el pago; solo se avisa. -->
+        <div class="pcm-banner rc-aviso-incompletos" *ngIf="!bSoloLectura && iIncompletas > 0">
+            <mat-icon>info</mat-icon>
+            <span>Tiene {{ iIncompletas }} día(s) incompleto(s) en el periodo: no suman horas.</span>
         </div>
 
         <div class="rc-horas" *ngIf="recibo.horasTrabajadas > 0 || recibo.horasEsperadas > 0">
             <div class="rc-horas-item">
-                <span class="rc-horas-valor">{{ recibo.horasTrabajadas }}</span>
+                <span class="rc-horas-valor">{{ horasTrabajadasDesc }}</span>
                 <span class="rc-horas-label">Trabajadas</span>
             </div>
             <div class="rc-horas-item">
-                <span class="rc-horas-valor">{{ recibo.horasEsperadas }}</span>
+                <span class="rc-horas-valor">{{ horasEsperadasDesc }}</span>
                 <span class="rc-horas-label">Esperadas</span>
             </div>
             <div class="rc-horas-item">
@@ -101,14 +103,24 @@
         </div>
 
         <!-- analisis/013: mientras el recibo esté en BORRADOR estas horas
-             se leen vivas de las jornadas, así que una corrección de
-             marcaje se ve aquí sin regenerar la nómina. Al pagar quedan
-             congeladas. -->
+             se leen vivas de las jornadas (días que van cerrando). Al
+             pagar quedan congeladas. -->
         <p class="pcm-slim-hint rc-horas-aviso"
             *ngIf="recibo.bHorasVivas && (recibo.horasTrabajadas > 0 || recibo.horasEsperadas > 0)">
             <mat-icon>sync</mat-icon>
-            Horas al día (solo días ya cerrados): se actualizan solas si se corrige un marcaje, y quedan fijas al pagar.
+            Horas al día (solo días ya cerrados): se actualizan solas conforme cierran los días, y quedan fijas al pagar.
         </p>
+
+        <!-- Comentarios de RH sobre los días del periodo (analisis/062):
+             solo informan, no cambian horas ni montos. -->
+        <div class="rc-comentarios" *ngIf="comentariosAsistencia.length > 0">
+            <span class="rc-comentarios-titulo"><mat-icon>chat</mat-icon>Comentarios de asistencia</span>
+            <div class="rc-comentario" *ngFor="let c of comentariosAsistencia">
+                <span class="rc-comentario-dia">{{ fn_fechaDiaDesc(c.fecha) }}</span>
+                <span class="rc-comentario-texto">{{ c.comentario }}</span>
+                <span class="rc-comentario-autor">{{ c.autor || '—' }}</span>
+            </div>
+        </div>
 
         <div class="rc-ajuste" *ngIf="bAjusteCalculado">
             <div class="rc-ajuste-calculo">
@@ -213,13 +225,11 @@
             <mat-icon matPrefix class="my-icon">cancel</mat-icon>
             Cancelar pago</button>
 
-        <span *ngIf="recibo?.estatus === 'BORRADOR' && fn_hasPermission('nomina_Pagar')"
-            [matTooltip]="bPagable ? '' : 'Tiene ' + iIncompletas + ' día(s) incompleto(s): corrige los marcajes antes de pagar'">
-            <button mat-raised-button color="primary" type="button" [disabled]="!bPagable"
-            (click)="fn_pagar()">
-                <mat-icon matPrefix class="my-icon">payments</mat-icon>
-                Pagar a este empleado</button>
-        </span>
+        <button mat-raised-button color="primary" type="button"
+        *ngIf="recibo?.estatus === 'BORRADOR' && fn_hasPermission('nomina_Pagar')"
+        (click)="fn_pagar()">
+            <mat-icon matPrefix class="my-icon">payments</mat-icon>
+            Pagar a este empleado</button>
 
         <button mat-raised-button type="button" (click)="fn_close()">
             <mat-icon matPrefix class="my-icon">close</mat-icon>

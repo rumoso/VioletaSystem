@@ -1,0 +1,49 @@
+/* Reporte de Asistencia (prefijo ras-, analisis/062) — sobre estilos/vio-lista.css */
+.ras-toggle { display: flex; align-items: flex-end; padding-bottom: 6px; }
+
+.ras-hint { font-size: 12px; color: #8e97a4; }
+
+.ras-vacio { font-size: 13px; color: #9e9e9e; font-style: italic; margin: 8px 0; }
+
+.ras-tabla td { vertical-align: top; }
+
+.ras-cond {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.ras-cond--ok         { background: #e8f5e9; color: #2e7d32; }
+.ras-cond--falta      { background: #ffebee; color: #c62828; }
+.ras-cond--incompleto { background: #ede7f6; color: #4527a0; }
+.ras-cond--retardo    { background: #fff3e0; color: #ef6c00; }
+.ras-cond--descanso   { background: #eceff1; color: #607d8b; }
+
+.ras-manual,
+.ras-pagado {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.ras-manual { background: #fff8e1; color: #8d6e00; }
+.ras-pagado { background: #e8f5e9; color: #2e7d32; }
+
+.ras-comentarios { min-width: 220px; max-width: 360px; }
+
+.ras-comentario {
+  display: flex;
+  flex-direction: column;
+  padding: 3px 6px;
+  margin-bottom: 3px;
+  border-radius: 6px;
+  background: #f3e5f5;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ras-comentario-autor { font-size: 10.5px; color: #8e97a4; }

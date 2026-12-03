@@ -161,6 +161,6 @@ export function fn_avisosConsultaPanel( meta: any, oConsulta: ConsultaPanel | nu
 }
 
 function fn_singular( sPlural: string ): string {
-  const mapa: any = { notas: 'nota', pagos: 'pago', productos: 'producto' };
+  const mapa: any = { notas: 'nota', pagos: 'pago', productos: 'producto', folios: 'folio' };
   return mapa[ sPlural ] || sPlural;
 }

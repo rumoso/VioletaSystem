@@ -50,7 +50,8 @@
                     <input #pwdInput
                            id="lg-pwd"
                            class="lg-input lg-input--eye"
-                           [type]="hidePwd ? 'password' : 'text'"
+                           type="text"
+                           [campoSecreto]="hidePwd"
                            placeholder="Tu contraseña"
                            formControlName="pwd"
                            (keydown.enter)="fn_enterPwd($event)">

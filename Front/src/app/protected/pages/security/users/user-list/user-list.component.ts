@@ -288,7 +288,7 @@ export class UserListComponent implements OnInit, OnDestroy {
       description: 'Permisos directos de: ' + name
     }
 
-    this.servicesGServ.showModalWithParams( ActionsconfComponent, oData, '1500px')
+    this.servicesGServ.showModalWithParams( ActionsconfComponent, oData, '1400px')
     .afterClosed().subscribe({
       next: ( resp: any ) =>{
 
@@ -306,7 +306,7 @@ export class UserListComponent implements OnInit, OnDestroy {
       description: 'Menús directos de: ' + name
     }
 
-    this.servicesGServ.showModalWithParams( MenupermisosComponent, oData, '1500px')
+    this.servicesGServ.showModalWithParams( MenupermisosComponent, oData, '1400px')
     .afterClosed().subscribe({
       next: ( resp: any ) =>{
 

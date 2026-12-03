@@ -109,7 +109,7 @@
                         <div class="ucm-slim-field" *ngIf="bPidePwd">
                             <label class="ucm-slim-label">Contraseña *</label>
                             <div class="ucm-inline-wrap">
-                                <input class="ucm-slim-input" [type]="hidePwd ? 'password' : 'text'" autocomplete="new-password"
+                                <input class="ucm-slim-input" type="text" [campoSecreto]="hidePwd"
                                     [(ngModel)]="userForm.pwd">
                                 <mat-icon class="ucm-inline-icon" (click)="hidePwd = !hidePwd">
                                     {{ hidePwd ? 'visibility_off' : 'visibility' }}
@@ -353,58 +353,149 @@
                 </app-empleado-datos>
             </mat-tab>
 
-            <mat-tab label="Contraseña" [disabled]="idUser === 0" *ngIf="hasPermissionAction('users_changePwd') && userForm.bAcceso && bTienePwd">
+            <!-- Pestaña Usuario: identificador, y contraseña / clave de autorización
+                 detrás de la acción especial users_changePwd (código o rostro). -->
+            <mat-tab label="Usuario" *ngIf="idUser > 0">
 
                 <div class="ucm-subseccion">
 
-                    <p class="ucm-slim-hint" *ngIf="idUser === 0">
-                        Guarda primero los datos del empleado para cambiar su contraseña.
-                    </p>
+                    <div class="ucm-cred-ficha">
+                        <div class="ucm-cred-dato">
+                            <span class="ucm-slim-label">ID de usuario</span>
+                            <span class="ucm-cred-valor">{{ idUser }}</span>
+                        </div>
+                        <div class="ucm-cred-dato">
+                            <span class="ucm-slim-label">Usuario</span>
+                            <span class="ucm-cred-valor" [class.ucm-cred-valor--vacio]="!userForm.bAcceso || !userForm.userName">
+                                {{ userForm.bAcceso && userForm.userName ? userForm.userName : 'Sin acceso al sistema' }}
+                            </span>
+                        </div>
+                    </div>
 
-                    <form autocomplete="off" [formGroup]="changePwdForm" *ngIf="idUser > 0">
+                    <!-- Puerta: una sola autorización mientras el modal siga abierto -->
+                    <div class="ucm-cred-puerta" *ngIf="!bCredAutorizado">
+                        <mat-icon>lock</mat-icon>
+                        <span>
+                            Cambiar la contraseña o la clave de autorización de este empleado
+                            requiere un permiso especial: se pide el código o el rostro de quien autoriza.
+                        </span>
+                        <button mat-raised-button color="accent" type="button" (click)="fn_autorizarCredenciales()">
+                            <mat-icon matPrefix class="my-icon">key</mat-icon>
+                            Autorizar cambio</button>
+                    </div>
 
-                        <div class="ucm-grid">
+                    <ng-container *ngIf="bCredAutorizado">
 
-                            <div class="ucm-slim-field ucm-col-2">
-                                <label class="ucm-slim-label">Contraseña</label>
-                                <div class="ucm-inline-wrap">
-                                    <input #pwdCambioInput class="ucm-slim-input" [type]="hidePwd ? 'password' : 'text'"
-                                        formControlName="pwd" autocomplete="new-password"
-                                        (keydown.enter)="fn_pwdCambioEnter($event)">
-                                    <mat-icon class="ucm-inline-icon" (click)="hidePwd = !hidePwd">
-                                        {{ hidePwd ? 'visibility_off' : 'visibility' }}
-                                    </mat-icon>
+                        <!-- Contraseña -->
+                        <div class="ucm-cred-bloque">
+
+                            <span class="ucm-cred-titulo"><mat-icon>lock</mat-icon> Contraseña</span>
+
+                            <p class="ucm-slim-hint" *ngIf="!userForm.bAcceso || !bTienePwd">
+                                {{ !userForm.bAcceso
+                                    ? 'Este empleado no tiene acceso al sistema: no lleva contraseña.'
+                                    : 'Todavía no tiene contraseña: captúrala en la pestaña Datos y guarda.' }}
+                            </p>
+
+                            <form autocomplete="off" [formGroup]="changePwdForm" *ngIf="userForm.bAcceso && bTienePwd">
+
+                                <div class="ucm-grid">
+
+                                    <div class="ucm-slim-field">
+                                        <label class="ucm-slim-label">Contraseña nueva</label>
+                                        <div class="ucm-inline-wrap">
+                                            <input #pwdCambioInput class="ucm-slim-input" type="text" [campoSecreto]="hidePwd"
+                                                formControlName="pwd"
+                                                (keydown.enter)="fn_pwdCambioEnter($event)">
+                                            <mat-icon class="ucm-inline-icon" (click)="hidePwd = !hidePwd">
+                                                {{ hidePwd ? 'visibility_off' : 'visibility' }}
+                                            </mat-icon>
+                                        </div>
+                                    </div>
+
+                                    <div class="ucm-slim-field">
+                                        <label class="ucm-slim-label">Verificar contraseña</label>
+                                        <div class="ucm-inline-wrap">
+                                            <input #pwd2CambioInput class="ucm-slim-input" type="text" [campoSecreto]="hidePwd2"
+                                                formControlName="pwd2"
+                                                (keydown.enter)="fn_pwd2CambioEnter($event)">
+                                            <mat-icon class="ucm-inline-icon" (click)="hidePwd2 = !hidePwd2">
+                                                {{ hidePwd2 ? 'visibility_off' : 'visibility' }}
+                                            </mat-icon>
+                                        </div>
+                                    </div>
+
                                 </div>
-                            </div>
 
-                            <div class="ucm-slim-field ucm-col-2">
-                                <label class="ucm-slim-label">Verificar contraseña</label>
-                                <div class="ucm-inline-wrap">
-                                    <input #pwd2CambioInput class="ucm-slim-input" [type]="hidePwd2 ? 'password' : 'text'"
-                                        formControlName="pwd2" autocomplete="new-password"
-                                        (keydown.enter)="fn_pwd2CambioEnter($event)">
-                                    <mat-icon class="ucm-inline-icon" (click)="hidePwd2 = !hidePwd2">
-                                        {{ hidePwd2 ? 'visibility_off' : 'visibility' }}
-                                    </mat-icon>
-                                </div>
-                            </div>
+                                <ul class="ucm-reglas-pwd">
+                                    <li *ngFor="let regla of reglasPwdCambio" [class.ucm-regla-ok]="regla.ok">
+                                        <mat-icon>{{ regla.ok ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                                        {{ regla.texto }}
+                                    </li>
+                                </ul>
+
+                                <button mat-raised-button color="accent" type="button"
+                                    [disabled]="!bPwdCambioValida"
+                                    (click)="fn_changePassword()">
+                                    <mat-icon matPrefix class="my-icon">save</mat-icon>
+                                    Guardar contraseña</button>
+
+                            </form>
 
                         </div>
 
-                        <ul class="ucm-reglas-pwd">
-                            <li *ngFor="let regla of reglasPwdCambio" [class.ucm-regla-ok]="regla.ok">
-                                <mat-icon>{{ regla.ok ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
-                                {{ regla.texto }}
-                            </li>
-                        </ul>
+                        <!-- Clave de autorización -->
+                        <div class="ucm-cred-bloque">
 
-                        <button mat-raised-button color="accent" type="button"
-                            [disabled]="!bPwdCambioValida"
-                            (click)="fn_changePassword()">
-                            <mat-icon matPrefix class="my-icon">save</mat-icon>
-                            Guardar contraseña</button>
+                            <span class="ucm-cred-titulo"><mat-icon>pin</mat-icon> Clave de autorización</span>
 
-                    </form>
+                            <p class="ucm-slim-hint">
+                                Es el código con el que firma y autoriza acciones especiales.
+                                {{ bTieneClave ? 'Ya tiene una; aquí se reemplaza.' : 'Todavía no tiene.' }}
+                                No puede ser igual a la de otra persona.
+                            </p>
+
+                            <div class="ucm-grid">
+
+                                <div class="ucm-slim-field">
+                                    <label class="ucm-slim-label">Clave nueva</label>
+                                    <div class="ucm-inline-wrap">
+                                        <input #claveCambioInput class="ucm-slim-input" type="text" [campoSecreto]="hideClave"
+                                            [(ngModel)]="claveForm.clave" [ngModelOptions]="{ standalone: true }"
+                                            (keydown.enter)="fn_claveCambioEnter($event)">
+                                        <mat-icon class="ucm-inline-icon" (click)="hideClave = !hideClave">
+                                            {{ hideClave ? 'visibility_off' : 'visibility' }}
+                                        </mat-icon>
+                                    </div>
+                                </div>
+
+                                <div class="ucm-slim-field">
+                                    <label class="ucm-slim-label">Verificar clave</label>
+                                    <div class="ucm-inline-wrap">
+                                        <input #clave2CambioInput class="ucm-slim-input" type="text" [campoSecreto]="hideClave"
+                                            [(ngModel)]="claveForm.clave2" [ngModelOptions]="{ standalone: true }"
+                                            (keydown.enter)="fn_clave2CambioEnter($event)">
+                                    </div>
+                                </div>
+
+                            </div>
+
+                            <ul class="ucm-reglas-pwd">
+                                <li *ngFor="let regla of reglasClaveCambio" [class.ucm-regla-ok]="regla.ok">
+                                    <mat-icon>{{ regla.ok ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                                    {{ regla.texto }}
+                                </li>
+                            </ul>
+
+                            <button mat-raised-button color="accent" type="button"
+                                [disabled]="!bClaveCambioValida"
+                                (click)="fn_cambiarClave()">
+                                <mat-icon matPrefix class="my-icon">save</mat-icon>
+                                Guardar clave</button>
+
+                        </div>
+
+                    </ng-container>
 
                 </div>
 

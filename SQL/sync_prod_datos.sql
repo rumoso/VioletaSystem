@@ -312,11 +312,13 @@ WHERE NOT EXISTS ( SELECT 1 FROM `roles` WHERE `idRol` = 7 );
 
 INSERT INTO `roles` (`idRol`, `createDate`, `name`, `description`, `idTipoRol`, `bSistema`, `active`)
 SELECT 16148, '2026-09-21 14:14:17', 'Encargado de taller', 'Revisa el trabajo del técnico y acepta el folio antes de que pase a mostrador.', 4, 0, 1
-WHERE NOT EXISTS ( SELECT 1 FROM `roles` WHERE `idRol` = 16148 );
+WHERE NOT EXISTS ( SELECT 1 FROM `roles` WHERE `idRol` = 16148 )
+  AND NOT EXISTS ( SELECT 1 FROM `roles` WHERE `name` = 'Encargado de taller' ); -- taller_encargado.sql ya lo crea con otro id
 
 INSERT INTO `roles` (`idRol`, `createDate`, `name`, `description`, `idTipoRol`, `bSistema`, `active`)
 SELECT 31190, '2026-02-23 19:15:13', 'Técnico', 'Es de taller', 2, 0, 1
-WHERE NOT EXISTS ( SELECT 1 FROM `roles` WHERE `idRol` = 31190 );
+WHERE NOT EXISTS ( SELECT 1 FROM `roles` WHERE `idRol` = 31190 )
+  AND NOT EXISTS ( SELECT 1 FROM `roles` WHERE `name` = 'Técnico' ); -- insert_roles_tipo.sql ya lo crea con otro id
 
 
 -- Tipo de los puestos que ya existen (2)
@@ -330,7 +332,8 @@ UPDATE roles SET idTipoRol = 1, bSistema = 0 WHERE idRol = 5; -- Vendedor
 
 INSERT INTO `sales_type` (`idSaleType`, `createDate`, `name`, `sig`, `description`, `active`)
 SELECT 8, '2026-08-27 01:00:20', 'Garantía', 'GAR', 'Garantía sobre un taller ya entregado — no genera comisión', 1
-WHERE NOT EXISTS ( SELECT 1 FROM `sales_type` WHERE `idSaleType` = 8 );
+WHERE NOT EXISTS ( SELECT 1 FROM `sales_type` WHERE `idSaleType` = 8 )
+  AND NOT EXISTS ( SELECT 1 FROM `sales_type` WHERE `sig` = 'GAR' );
 
 
 -- ── Estatus de taller (2) ──

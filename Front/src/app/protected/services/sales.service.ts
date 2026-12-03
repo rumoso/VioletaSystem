@@ -615,6 +615,17 @@ export class SalesService {
 
   }
 
+  // Tarjetas, pestañas, gráficas y balance del Reporte de Pagos / Ingresos
+  // (analisis/057), con los mismos filtros que CGetRepPagosWithPage.
+  CGetRepPagosResumen( data: any ): Observable<ResponseGet> {
+
+    data.idUserLogON = this.authServ.getIdUserSession();
+    data.idSucursalLogON = this.idSucursal;
+
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getRepPagosResumen`, data );
+
+  }
+
   CAddRefaccionTaller( data: any ): Observable<ResponseGet> {
 
     data.idUserLogON = this.authServ.getIdUserSession();

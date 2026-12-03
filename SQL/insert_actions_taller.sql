@@ -5,8 +5,15 @@
 -- exista en actionsection (si no, crearla primero):
 -- ============================================================
 
-INSERT INTO actionsection (createDate, sectionName, iLugar, active)
-SELECT NOW(), 'Taller', 1.00, 1
+-- `actionsection` no tiene createDate y su llave `idActionSection` no es
+-- AUTO_INCREMENT (lo es `keyx`): se usa el 9, como en Local, y si ya
+-- está ocupado el siguiente libre. (Antes este INSERT llevaba createDate
+-- y tronaba en una base sin la sección: ninguna acción tall_* se creaba.)
+INSERT INTO actionsection (idActionSection, sectionName, iLugar, active)
+SELECT IF( EXISTS ( SELECT 1 FROM actionsection WHERE idActionSection = 9 ),
+           ( SELECT MAX(X.idActionSection) + 1 FROM actionsection AS X ), 9 ),
+       'Taller', 1.00, 1
+FROM DUAL
 WHERE NOT EXISTS ( SELECT 1 FROM actionsection WHERE sectionName = 'Taller' );
 
 INSERT INTO actions (createDate, idActionSection, name, nameHtml, description, active, nSpecial)

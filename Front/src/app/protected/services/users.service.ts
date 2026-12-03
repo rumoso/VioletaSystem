@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Pagination, ResponseDB_CRUD, ResponseGet } from '../interfaces/global.interfaces';
 import { Observable } from 'rxjs';
@@ -105,6 +105,20 @@ export class UsersService {
 
   CUpdateAuthorizationCode( data : any ): Observable<ResponseDB_CRUD> {
     return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/updateAuthorizationCode`, data );
+  }
+
+  // Pestaña "Usuario" de Empleados: credenciales de OTRA persona. Exigen
+  // sesión (x-token) y quién autorizó la acción especial (auth_idUser).
+  private fn_headersSesion(): HttpHeaders {
+    return new HttpHeaders({ 'x-token': localStorage.getItem('token') || '' });
+  }
+
+  CChangePasswordEmpleado( data : any ): Observable<ResponseDB_CRUD> {
+    return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/changePasswordEmpleado`, data, { headers: this.fn_headersSesion() } );
+  }
+
+  CUpdateAuthorizationCodeEmpleado( data : any ): Observable<ResponseDB_CRUD> {
+    return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/updateAuthorizationCodeEmpleado`, data, { headers: this.fn_headersSesion() } );
   }
 
   // aTiposRol opcional: solo personas con un puesto activo de esos tipos.

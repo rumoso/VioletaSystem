@@ -1,7 +1,13 @@
 -- ========================================
 -- STORED PROCEDURES - TALLER METAL CLIENTE IMÁGENES
 -- ========================================
+-- Lleva DELIMITER y cada SP su DROP: se puede correr desde consola o
+-- Workbench las veces que haga falta. (Antes no traía DELIMITER y
+-- tronaba en la primera línea.)
 
+DELIMITER $$
+
+DROP PROCEDURE IF EXISTS `insertMetalClienteImg`$$
 CREATE PROCEDURE insertMetalClienteImg (
 IN p_idMetalCliente BIGINT
 , IN p_oGetDateNow DATETIME
@@ -34,10 +40,11 @@ BEGIN
 
     SELECT v_out_id AS out_id, v_message AS message;
 
-END;
+END$$
 
 -- ========================================
 
+DROP PROCEDURE IF EXISTS `getMetalClienteImgs`$$
 CREATE PROCEDURE getMetalClienteImgs(
 	IN p_idMetalCliente BIGINT
 )
@@ -54,10 +61,11 @@ BEGIN
     WHERE idMetalCliente = p_idMetalCliente
 	ORDER BY createDate DESC;
 
-END;
+END$$
 
 -- ========================================
 
+DROP PROCEDURE IF EXISTS `deleteMetalClienteImg`$$
 CREATE PROCEDURE deleteMetalClienteImg (
 IN p_keyX BIGINT
 )
@@ -79,4 +87,6 @@ BEGIN
 
 	SELECT v_out_id as out_id, v_message AS message;
 
-END;
+END$$
+
+DELIMITER ;

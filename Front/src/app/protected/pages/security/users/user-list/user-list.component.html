@@ -282,7 +282,8 @@
 
   <mat-icon class="ucl-action-icon ucl-action-icon--view"
     matTooltip="Configurar permisos de menú"
-    (click)="showMenusPermisos(item.idUser, item.name)">
+    (click)="showMenusPermisos(item.idUser, item.name)"
+    *ngIf="hasPermissionAction('seg_AsignarPermisosMenus') && item.active">
     menu
   </mat-icon>
 

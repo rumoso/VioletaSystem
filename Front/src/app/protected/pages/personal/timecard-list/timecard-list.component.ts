@@ -18,6 +18,8 @@ import {
   fn_rangoCorto,
   fn_horasColumna,
   fn_horasColor,
+  fn_barraCumplimiento,
+  BarraCumplimiento,
   fn_chipsEstatus
 } from './semana.util';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
@@ -101,8 +103,10 @@ export class TimecardListComponent implements OnInit, OnDestroy {
     this.pageTitleServ.clear();
   }
 
-  get bPuedeCapturar(): boolean {
-    return this.authServ.hasPermissionAction('timecard_CapturarManual');
+  // Los marcajes no se capturan ni se corrigen a mano (analisis/062):
+  // quien tiene timecard_Comentar abre el detalle y deja comentarios.
+  get bPuedeComentar(): boolean {
+    return this.authServ.hasPermissionAction('timecard_Comentar');
   }
 
   get bPuedeAdministrarHorarios(): boolean {
@@ -187,6 +191,17 @@ export class TimecardListComponent implements OnInit, OnDestroy {
     return fn_horasColor(item);
   }
 
+  // Barra de cumplimiento: se calcula una vez por renglón y se guarda en
+  // el propio item (el template la pide varias veces).
+  fn_barra( item: any ): BarraCumplimiento {
+    if (!item._barra || item._barraEsp !== item.horasEsperadas || item._barraTrab !== item.horasTrabajadas) {
+      item._barra = fn_barraCumplimiento(item);
+      item._barraEsp = item.horasEsperadas;
+      item._barraTrab = item.horasTrabajadas;
+    }
+    return item._barra;
+  }
+
   fn_chips( item: ResumenSemanalItem ) {
     return fn_chipsEstatus(item);
   }
@@ -201,21 +216,51 @@ export class TimecardListComponent implements OnInit, OnDestroy {
     return 'Pendiente';
   }
 
+  // Color del estado de pago: pagada verde, en nómina borrador morado,
+  // pendiente ámbar.
+  fn_pagoClase( item: ResumenSemanalItem ): string {
+    if (item.bPagada) { return 'pagada'; }
+    if (item.bEnNominaBorrador) { return 'borrador'; }
+    return 'pendiente';
+  }
+
+  fn_pagoIcono( item: ResumenSemanalItem ): string {
+    if (item.bPagada) { return 'check_circle'; }
+    if (item.bEnNominaBorrador) { return 'edit_note'; }
+    return 'schedule';
+  }
+
+  // Iniciales para el avatar: "CASTRO VAZQUEZ, GABRIEL MARTIN" → "GC";
+  // sin coma ("CINDY PEREZ ZAMORA") → primeras letras de las dos
+  // primeras palabras ("CP").
+  fn_iniciales( nombre: string ): string {
+    const sNombre = String(nombre || '').trim();
+    if (sNombre.includes(',')) {
+      const [ apellidos, nombres ] = sNombre.split(',').map(t => t.trim());
+      return ((nombres || '').charAt(0) + (apellidos || '').charAt(0)).toUpperCase() || '?';
+    }
+    const palabras = sNombre.split(/[\s-]+/).filter(p => /^[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(p));
+    return ((palabras[0] || '?').charAt(0) + (palabras[1] || '').charAt(0)).toUpperCase();
+  }
+
   fn_verDetalle( item: ResumenSemanalItem ) {
-    this.fn_abrirDetalle(item, false);
+    this.fn_abrirDetalle(item, this.bPuedeComentar);
   }
 
-  fn_editarDetalle( item: ResumenSemanalItem ) {
-    this.fn_abrirDetalle(item, true);
+  fn_comentariosDesc( item: ResumenSemanalItem ): string {
+    const n = item.iComentarios || 0;
+    return n === 1 ? '1 comentario de RH en la semana' : `${ n } comentarios de RH en la semana`;
   }
 
-  private fn_abrirDetalle( item: ResumenSemanalItem, bModoEdicion: boolean ) {
+  private fn_abrirDetalle( item: ResumenSemanalItem, bPuedeComentar: boolean ) {
 
-    this.servicesGServ.showModalWithParams(TimecardSemanaDetalleComponent, {
+    // Ancho moderado y casi todo el alto de la pantalla: los días se
+    // acomodan en rejilla y van bajando de renglón conforme se angosta.
+    this.servicesGServ.showModalWithParamsv2(TimecardSemanaDetalleComponent, {
       resumenItem: item,
       semana: this.semanaSeleccionada,
-      bModoEdicion
-    }, '700px')
+      bPuedeComentar
+    }, { width: '100vw', height: '100vh', maxWidth: '100vw', panelClass: 'full-screen-modal', autoFocus: false })
     .afterClosed().subscribe({
       next: (huboCambios: any) => {
         if (huboCambios) {

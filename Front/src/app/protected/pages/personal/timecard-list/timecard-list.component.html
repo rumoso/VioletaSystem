@@ -1,27 +1,20 @@
 <div class="pcl-page">
 
   <!-- ═══════════════ LÍNEA DEL TIEMPO + FILTROS ═══════════════ -->
-  <div class="pcl-card pcl-filtros">
+  <div class="pcl-card pcl-filtros tcl-filtros">
 
     <app-timecard-timeline
       [semanaSeleccionada]="semanaSeleccionada"
       (seleccionarSemana)="fn_seleccionarSemana($event)">
     </app-timecard-timeline>
 
-    <div class="pcl-header pcl-header--sin-titulo" *ngIf="bPuedeAdministrarHorarios">
-      <button mat-stroked-button class="pcl-btn-secondary" (click)="fn_abrirHorarioSucursal()">
-        <mat-icon>store</mat-icon> Horario de sucursal
-      </button>
-    </div>
-
-    <div class="pcl-filtros-row">
+    <div class="pcl-filtros-row tcl-filtros-row">
 
       <div class="pcl-slim-field pcl-filtro-buscar">
-        <label class="pcl-slim-label">Empleado (opcional)</label>
-        <div class="pcl-inline-wrap">
+                <div class="pcl-inline-wrap">
           <input class="pcl-slim-input"
             type="text"
-            placeholder="Busca por nombre o usuario..."
+            placeholder="Empleado (opcional): busca por nombre o usuario..."
             [formControl]="empleadoSearchControl"
             [matAutocomplete]="autoEmpleados">
           <button *ngIf="empleadoFiltro" mat-icon-button type="button" (click)="fn_limpiarEmpleado()">
@@ -49,6 +42,11 @@
           Solo semanas con novedades
         </mat-slide-toggle>
       </div>
+
+      <button mat-stroked-button class="pcl-btn-secondary tcl-btn-horario" *ngIf="bPuedeAdministrarHorarios"
+        (click)="fn_abrirHorarioSucursal()">
+        <mat-icon>store</mat-icon> Horario de sucursal
+      </button>
 
       <div class="vl-vista tcl-vista">
         <button type="button" class="vl-vista-btn" [class.vl-vista-btn--activa]="!oVista.bTarjetas"
@@ -80,11 +78,12 @@
     </div>
 
     <div class="table-responsive vl-vista-lista" *ngIf="resumenFiltrado.length > 0">
-      <table class="pcl-tabla">
+      <table class="pcl-tabla tcl-tabla">
         <thead>
           <tr>
             <th class="textAlingLeft">Empleado</th>
-            <th class="textAlingCenter">Horas (esperadas-trabajadas)</th>
+            <th class="textAlingCenter">Horas (esperadas / trabajadas)</th>
+            <th class="textAlingLeft">Cumplimiento</th>
             <th class="textAlingLeft">Estatus</th>
             <th class="textAlingCenter">Pago</th>
             <th class="textAlingCenter">Acciones</th>
@@ -94,9 +93,12 @@
           <tr *ngFor="let item of resumenFiltrado">
 
             <td>
+              <div class="pcl-persona">
+              <span class="tcl-avatar">{{ fn_iniciales(item.nombre) }}</span>
               <div class="pcl-persona-datos">
-                <span class="pcl-principal">{{ item.nombre }}</span>
-                <span class="pcl-secundario">{{ item.puesto || '—' }}</span>
+                <span class="pcl-principal tcl-nombre">{{ item.nombre }} <span class="tcl-comentarios" *ngIf="item.iComentarios" [matTooltip]="fn_comentariosDesc(item)" (click)="fn_verDetalle(item)"><mat-icon>chat</mat-icon>{{ item.iComentarios }}</span></span>
+                <span class="pcl-secundario tcl-puesto">{{ item.puesto || '—' }}</span>
+              </div>
               </div>
             </td>
 
@@ -104,6 +106,21 @@
               <span class="tcl-horas" [ngClass]="'tcl-horas--' + fn_horasColor(item)">
                 {{ fn_horasColumna(item) }}
               </span>
+            </td>
+
+            <td class="tcl-col-cumple">
+              <div class="tcl-cumple" [matTooltip]="fn_barra(item).titulo">
+                <div class="tcl-cumple-barra" *ngIf="!fn_barra(item).bSinMeta">
+                  <span class="tcl-cumple-seg tcl-cumple-seg--base" [style.width.%]="fn_barra(item).base"></span>
+                  <span class="tcl-cumple-seg tcl-cumple-seg--falta" [style.width.%]="fn_barra(item).falta"></span>
+                  <span class="tcl-cumple-seg tcl-cumple-seg--extra" [style.width.%]="fn_barra(item).extra"></span>
+                  <span class="tcl-cumple-meta" [style.left.%]="fn_barra(item).meta"></span>
+                </div>
+                <span class="tcl-cumple-pct" *ngIf="!fn_barra(item).bSinMeta"
+                  [class.tcl-cumple-pct--menos]="fn_barra(item).falta > 0"
+                  [class.tcl-cumple-pct--mas]="fn_barra(item).extra > 0">{{ fn_barra(item).porcentaje }}%</span>
+                <span class="pcl-secundario" *ngIf="fn_barra(item).bSinMeta">Sin horario</span>
+              </div>
             </td>
 
             <td>
@@ -114,12 +131,11 @@
               </div>
             </td>
 
-            <td class="textAlingCenter pcl-secundario">{{ fn_pagoDesc(item) }}</td>
+            <td class="textAlingCenter"><span class="tcl-pago" [ngClass]="'tcl-pago--' + fn_pagoClase(item)"><mat-icon>{{ fn_pagoIcono(item) }}</mat-icon>{{ fn_pagoDesc(item) }}</span></td>
 
             <td class="textAlingCenter">
               <div class="pcl-acciones">
                 <mat-icon class="grid-action-icon colorGreen" matTooltip="Ver detalle de la semana" (click)="fn_verDetalle(item)">visibility</mat-icon>
-                <mat-icon class="grid-action-icon" *ngIf="bPuedeCapturar && !item.bPagada" matTooltip="Editar / corregir marcajes de la semana" (click)="fn_editarDetalle(item)">edit</mat-icon>
               </div>
             </td>
 
@@ -133,13 +149,25 @@
       <div class="vl-tarjeta" *ngFor="let item of resumenFiltrado">
         <div class="vl-tarjeta-head">
           <div class="pcl-persona-datos">
-            <span class="pcl-principal">{{ item.nombre }}</span>
-            <span class="pcl-secundario">{{ item.puesto || '—' }}</span>
+            <span class="pcl-principal tcl-nombre">{{ item.nombre }} <span class="tcl-comentarios" *ngIf="item.iComentarios" [matTooltip]="fn_comentariosDesc(item)" (click)="fn_verDetalle(item)"><mat-icon>chat</mat-icon>{{ item.iComentarios }}</span></span>
+            <span class="pcl-secundario tcl-puesto">{{ item.puesto || '—' }}</span>
           </div>
           <span class="tcl-horas" [ngClass]="'tcl-horas--' + fn_horasColor(item)"
-            matTooltip="Horas (esperadas-trabajadas)">
+            matTooltip="Horas (esperadas / trabajadas)">
             {{ fn_horasColumna(item) }}
           </span>
+        </div>
+        <div class="tcl-cumple" [matTooltip]="fn_barra(item).titulo">
+          <div class="tcl-cumple-barra" *ngIf="!fn_barra(item).bSinMeta">
+            <span class="tcl-cumple-seg tcl-cumple-seg--base" [style.width.%]="fn_barra(item).base"></span>
+            <span class="tcl-cumple-seg tcl-cumple-seg--falta" [style.width.%]="fn_barra(item).falta"></span>
+            <span class="tcl-cumple-seg tcl-cumple-seg--extra" [style.width.%]="fn_barra(item).extra"></span>
+            <span class="tcl-cumple-meta" [style.left.%]="fn_barra(item).meta"></span>
+          </div>
+          <span class="tcl-cumple-pct" *ngIf="!fn_barra(item).bSinMeta"
+            [class.tcl-cumple-pct--menos]="fn_barra(item).falta > 0"
+            [class.tcl-cumple-pct--mas]="fn_barra(item).extra > 0">{{ fn_barra(item).porcentaje }}%</span>
+          <span class="pcl-secundario" *ngIf="fn_barra(item).bSinMeta">Sin horario</span>
         </div>
         <div class="tcl-chips">
           <span class="tcl-chip" *ngFor="let chip of fn_chips(item)" [ngClass]="'tcl-chip--' + chip.clase">
@@ -147,13 +175,12 @@
           </span>
         </div>
         <dl class="vl-tarjeta-datos">
-          <dt>Pago</dt><dd>{{ fn_pagoDesc(item) }}</dd>
+          <dt>Pago</dt><dd><span class="tcl-pago" [ngClass]="'tcl-pago--' + fn_pagoClase(item)"><mat-icon>{{ fn_pagoIcono(item) }}</mat-icon>{{ fn_pagoDesc(item) }}</span></dd>
         </dl>
         <div class="vl-tarjeta-pie">
           <span></span>
           <div class="pcl-acciones">
             <mat-icon class="grid-action-icon colorGreen" matTooltip="Ver detalle de la semana" (click)="fn_verDetalle(item)">visibility</mat-icon>
-            <mat-icon class="grid-action-icon" *ngIf="bPuedeCapturar && !item.bPagada" matTooltip="Editar / corregir marcajes de la semana" (click)="fn_editarDetalle(item)">edit</mat-icon>
           </div>
         </div>
       </div>

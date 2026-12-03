@@ -1,0 +1,10 @@
+/* Comentario de RH en asistencia (prefijo tcc-) — sobre estilos/vio-lista.css y vio-modal.css */
+.tcc-modal { max-width: 560px; }
+
+.tcc-titulo { color: #4a148c; }
+.tcc-titulo .tcc-ico { color: #7b1fa2; }
+
+.tcc-form { display: flex; flex-direction: column; min-width: 0; }
+
+.tcc-pie { display: flex; align-items: flex-start; gap: 8px; margin-top: 2px; }
+.tcc-contador { margin-left: auto; font-size: 11px; color: #8e97a4; white-space: nowrap; }

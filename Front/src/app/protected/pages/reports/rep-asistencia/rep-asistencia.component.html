@@ -1,0 +1,167 @@
+<div class="vl-page">
+
+  <!-- ═══════════════ FILTROS ═══════════════ -->
+  <div class="vl-card vl-filtros">
+
+    <div class="vl-filtros-row">
+
+      <div class="vl-field vl-field--sm">
+        <label class="vl-label">Desde</label>
+        <div class="vl-wrap">
+          <input type="date" class="vl-input" [class.vl-date-vacia]="!sDesde" [(ngModel)]="sDesde">
+        </div>
+      </div>
+
+      <div class="vl-field vl-field--sm">
+        <label class="vl-label">Hasta</label>
+        <div class="vl-wrap">
+          <input type="date" class="vl-input" [class.vl-date-vacia]="!sHasta" [(ngModel)]="sHasta">
+        </div>
+      </div>
+
+      <div class="vl-field vl-field--lg">
+        <label class="vl-label">Empleado (opcional)</label>
+        <div class="vl-wrap">
+          <input class="vl-input"
+            type="text"
+            placeholder="Busca por nombre o usuario..."
+            [formControl]="empleadoSearchControl"
+            [matAutocomplete]="autoEmpleados">
+          <button *ngIf="empleadoFiltro" class="vl-clear" type="button" (click)="fn_limpiarEmpleado()">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+        <mat-autocomplete autoActiveFirstOption
+          #autoEmpleados="matAutocomplete"
+          [displayWith]="fn_txtEmpleado"
+          (optionSelected)="fn_elegirEmpleado($event.option.value)"
+          appCbxPaginado (cargarMas)="oCbxEmpleados.fn_cargarMas()" (paginaVisible)="oCbxEmpleados.iPaginaVisible = $event">
+          <mat-option *ngIf="bBuscandoEmpleados" disabled>Buscando...</mat-option>
+          <mat-option *ngFor="let e of empleadosEncontrados" [value]="e">
+            {{ e.nombre }} <span *ngIf="e.userName">— {{ e.userName }}</span>
+          </mat-option>
+          <mat-option *ngIf="oCbxEmpleados.bConPie" disabled class="cbx-pie">
+            <span class="cbx-pie-estado">{{ oCbxEmpleados.sEstado }}</span>
+            <span class="cbx-pie-conteo">{{ oCbxEmpleados.sConteo }}</span>
+          </mat-option>
+        </mat-autocomplete>
+      </div>
+
+      <div class="ras-toggle">
+        <mat-slide-toggle [(ngModel)]="bSoloNovedades">Solo días con novedades</mat-slide-toggle>
+      </div>
+
+    </div>
+
+    <div class="vl-botones">
+      <span class="ras-hint">Solo días ya cerrados (hasta ayer). Máximo 93 días.</span>
+      <span class="vl-spacer"></span>
+      <button mat-stroked-button class="vl-btn-secondary" type="button" [disabled]="totales.length === 0" (click)="fn_exportarTotales()">
+        <mat-icon>grid_on</mat-icon> Excel totales
+      </button>
+      <button mat-stroked-button class="vl-btn-secondary" type="button" [disabled]="diasFiltrados.length === 0" (click)="fn_exportarDias()">
+        <mat-icon>grid_on</mat-icon> Excel día por día
+      </button>
+      <button mat-flat-button class="vl-btn-primary" type="button" (click)="fn_buscar()">
+        <mat-icon>search</mat-icon> Buscar
+      </button>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════ TOTALES POR EMPLEADO ═══════════════ -->
+  <div class="vl-card" *ngIf="totales.length > 0">
+    <div class="vl-card-titulo"><mat-icon>functions</mat-icon> Totales del periodo</div>
+    <div class="vl-table-wrapper">
+      <table class="vl-table">
+        <thead>
+          <tr>
+            <th class="vl-left">Empleado</th>
+            <th class="vl-right">Trabajadas</th>
+            <th class="vl-right">Esperadas</th>
+            <th class="vl-right">Diferencia</th>
+            <th class="vl-center">Retardos</th>
+            <th class="vl-center">Faltas</th>
+            <th class="vl-center">Incompletos</th>
+            <th class="vl-center">Comentarios</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let t of totales">
+            <td class="vl-left">{{ t.nombre }}</td>
+            <td class="vl-right vl-num">{{ fn_horas(t.horasTrabajadas) }}</td>
+            <td class="vl-right vl-num">{{ fn_horas(t.horasEsperadas) }}</td>
+            <td class="vl-right vl-num" [class.vl-danger]="t.horasTrabajadas < t.horasEsperadas">{{ fn_diferencia(t) }}</td>
+            <td class="vl-center" [class.vl-danger]="t.iRetardos > 0">{{ t.iRetardos }}</td>
+            <td class="vl-center" [class.vl-danger]="t.iFaltas > 0">{{ t.iFaltas }}</td>
+            <td class="vl-center">{{ t.iIncompletas }}</td>
+            <td class="vl-center">{{ t.iComentarios }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ═══════════════ DÍA POR DÍA ═══════════════ -->
+  <div class="vl-card">
+
+    <div class="vl-card-titulo">
+      <mat-icon>event_note</mat-icon> Día por día
+      <span class="vl-count-badge" *ngIf="bConsultado">{{ diasFiltrados.length }}</span>
+    </div>
+
+    <p class="ras-vacio" *ngIf="bConsultado && diasFiltrados.length === 0 && !bShowSpinner">
+      No hay días que mostrar en ese rango.
+    </p>
+
+    <div class="vl-table-wrapper" *ngIf="diasFiltrados.length > 0">
+      <table class="vl-table ras-tabla">
+        <thead>
+          <tr>
+            <th class="vl-left">Empleado</th>
+            <th class="vl-left">Día</th>
+            <th class="vl-center">Entrada</th>
+            <th class="vl-center">Comida</th>
+            <th class="vl-center">Permiso</th>
+            <th class="vl-center">Salida</th>
+            <th class="vl-right">Trab.</th>
+            <th class="vl-right">Esp.</th>
+            <th class="vl-right">Dif.</th>
+            <th class="vl-left">Condición</th>
+            <th class="vl-left">Comentarios de RH</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let d of diasFiltrados">
+            <td class="vl-left vl-nowrap">{{ d.nombre }}</td>
+            <td class="vl-left vl-nowrap">
+              {{ fn_fechaDesc(d.fecha) }}
+              <span class="ras-pagado" *ngIf="d.bPagado" matTooltip="Ya pagado en nómina">pagado</span>
+            </td>
+            <td class="vl-center vl-num">{{ d.entrada || '—' }}</td>
+            <td class="vl-center vl-num vl-nowrap">{{ d.salidaComida || d.regresoComida ? (d.salidaComida || '—') + ' – ' + (d.regresoComida || '—') : '' }}</td>
+            <td class="vl-center vl-num vl-nowrap">{{ d.salidaPermiso || d.regresoPermiso ? (d.salidaPermiso || '—') + ' – ' + (d.regresoPermiso || '—') : '' }}</td>
+            <td class="vl-center vl-num">{{ d.salida || '—' }}</td>
+            <td class="vl-right vl-num">{{ fn_horas(d.horasTrabajadas) }}</td>
+            <td class="vl-right vl-num">{{ fn_horas(d.horasEsperadas) }}</td>
+            <td class="vl-right vl-num" [class.vl-danger]="d.horasTrabajadas < d.horasEsperadas">{{ fn_diferencia(d) }}</td>
+            <td class="vl-left vl-nowrap">
+              <span class="ras-cond" [ngClass]="fn_claseCondicion(d)">{{ fn_condicion(d) }}</span>
+              <span class="ras-manual" *ngIf="d.bManual" matTooltip="Tiene marcajes capturados a mano antes de que se volvieran intocables">manual</span>
+            </td>
+            <td class="vl-left ras-comentarios">
+              <div class="ras-comentario" *ngFor="let c of d.comentarios">
+                <span>{{ c.comentario }}</span>
+                <span class="ras-comentario-autor">{{ c.autor || '—' }} · {{ c.createDateDesc }}</span>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+
+</div>
+
+<app-spinner [hidden]="!bShowSpinner"></app-spinner>

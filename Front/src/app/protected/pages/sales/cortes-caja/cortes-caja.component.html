@@ -76,6 +76,12 @@
             <th class="ccl-th ccl-th--left">Sucursal</th>
             <th class="ccl-th ccl-th--left">Caja</th>
             <th class="ccl-th ccl-th--center">Estatus</th>
+            <ng-container *ngIf="bVerIngresoReal">
+              <th class="ccl-th ccl-th--right">Ingreso total</th>
+              <th class="ccl-th ccl-th--right">− Egresos</th>
+              <th class="ccl-th ccl-th--right">+ Ingresos manuales</th>
+              <th class="ccl-th ccl-th--right">Ingreso real</th>
+            </ng-container>
           </tr>
         </thead>
         <tbody>
@@ -120,14 +126,32 @@
               </span>
             </td>
 
+            <ng-container *ngIf="bVerIngresoReal">
+              <td class="ccl-td ccl-td--right ccl-td--monto" [class.ccl-td--tenue]="!item.active">{{ item.ingresoTotal | currency }}</td>
+              <td class="ccl-td ccl-td--right ccl-td--monto" [class.ccl-td--tenue]="!item.active">{{ item.egresos | currency }}</td>
+              <td class="ccl-td ccl-td--right ccl-td--monto" [class.ccl-td--tenue]="!item.active">{{ item.ingresosManuales | currency }}</td>
+              <td class="ccl-td ccl-td--right ccl-td--monto ccl-td--real" [class.ccl-td--tenue]="!item.active">{{ item.ingresoReal | currency }}</td>
+            </ng-container>
+
           </tr>
           <tr *ngIf="!cortesCajaList || cortesCajaList.length === 0">
-            <td colspan="7" class="ccl-empty">
+            <td [attr.colspan]="bVerIngresoReal ? 11 : 7" class="ccl-empty">
               <mat-icon>point_of_sale</mat-icon>
               <span>No hay cortes de caja con estos filtros</span>
             </td>
           </tr>
         </tbody>
+        <tfoot *ngIf="bVerIngresoReal && oTotales && cortesCajaList?.length">
+          <tr class="ccl-tr-total">
+            <td class="ccl-td ccl-td--left" colspan="7">
+              Total · {{ oTotales.cortes }} {{ oTotales.cortes == 1 ? 'corte activo' : 'cortes activos' }} del filtro
+            </td>
+            <td class="ccl-td ccl-td--right ccl-td--monto">{{ oTotales.ingresoTotal | currency }}</td>
+            <td class="ccl-td ccl-td--right ccl-td--monto">{{ oTotales.egresos | currency }}</td>
+            <td class="ccl-td ccl-td--right ccl-td--monto">{{ oTotales.ingresosManuales | currency }}</td>
+            <td class="ccl-td ccl-td--right ccl-td--monto ccl-td--real">{{ oTotales.ingresoReal | currency }}</td>
+          </tr>
+        </tfoot>
       </table>
     </div>
 
@@ -151,6 +175,12 @@
           <dt>Hecho por</dt><dd>{{ item.createUserName }}</dd>
           <dt>Sucursal</dt><dd>{{ item.sucursalName }}</dd>
           <dt>Caja</dt><dd><span class="ccl-caja">{{ item.cajaName }}</span></dd>
+          <ng-container *ngIf="bVerIngresoReal">
+            <dt>Ingreso total</dt><dd>{{ item.ingresoTotal | currency }}</dd>
+            <dt>− Egresos</dt><dd>{{ item.egresos | currency }}</dd>
+            <dt>+ Ingresos manuales</dt><dd>{{ item.ingresosManuales | currency }}</dd>
+            <dt>Ingreso real</dt><dd class="ccl-td--real">{{ item.ingresoReal | currency }}</dd>
+          </ng-container>
         </dl>
         <div class="vl-tarjeta-pie">
           <span class="vl-tarjeta-meta">{{ item.createDateDate }} {{ item.createDateHours }}</span>
@@ -158,6 +188,15 @@
             <ng-container *ngTemplateOutlet="tplCclAcciones; context: { $implicit: item }"></ng-container>
           </div>
         </div>
+      </div>
+      <div class="ccl-tarjetas-total" *ngIf="bVerIngresoReal && oTotales && cortesCajaList?.length">
+        <span class="ccl-tarjetas-total-titulo">Total · {{ oTotales.cortes }} {{ oTotales.cortes == 1 ? 'corte activo' : 'cortes activos' }} del filtro</span>
+        <dl class="vl-tarjeta-datos">
+          <dt>Ingreso total</dt><dd>{{ oTotales.ingresoTotal | currency }}</dd>
+          <dt>− Egresos</dt><dd>{{ oTotales.egresos | currency }}</dd>
+          <dt>+ Ingresos manuales</dt><dd>{{ oTotales.ingresosManuales | currency }}</dd>
+          <dt>Ingreso real</dt><dd class="ccl-td--real">{{ oTotales.ingresoReal | currency }}</dd>
+        </dl>
       </div>
       <div class="ccl-empty ccl-tarjetas-vacio" *ngIf="!cortesCajaList || cortesCajaList.length === 0">
         <mat-icon>point_of_sale</mat-icon>

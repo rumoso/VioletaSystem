@@ -1,52 +1,67 @@
+/* Una sola franja: [‹ MES ›] y las semanas en línea. Es solo para cambiar
+   de semana, así que ocupa un renglón y deja el espacio al listado. */
 .ttl-timeline {
-  padding: 16px 24px 4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 24px 0;
 }
 
 .ttl-mes-nav {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin-bottom: 10px;
+  flex: 0 0 auto;
+}
+
+.ttl-mes-nav .mat-mdc-icon-button {
+  --mdc-icon-button-state-layer-size: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 4px;
 }
 
 .ttl-mes-nombre {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: #283593;
   text-transform: uppercase;
   letter-spacing: .4px;
-  min-width: 140px;
+  min-width: 118px;
   text-align: center;
+  white-space: nowrap;
 }
 
 .ttl-semanas {
   display: flex;
-  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 6px;
   overflow-x: auto;
-  padding-bottom: 4px;
+  padding: 3px;
 }
 
 .ttl-semana {
-  flex: 1 0 110px;
-  min-width: 110px;
+  flex: 1 0 104px;
+  min-width: 104px;
+  height: 32px;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 4px;
-  padding: 10px 8px;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
   border: 1px solid #e0e0e0;
-  border-radius: 10px;
+  border-radius: 8px;
   background: #fafbfc;
   cursor: pointer;
   font-family: inherit;
-  transition: border-color .15s ease, background .15s ease, transform .1s ease;
+  white-space: nowrap;
+  transition: border-color .15s ease, background .15s ease;
   position: relative;
 }
 
 .ttl-semana:hover:not(:disabled) {
   border-color: #9fa8da;
-  transform: translateY(-1px);
 }
 
 .ttl-semana:disabled {
@@ -97,6 +112,16 @@
 }
 
 @media (max-width: 767.98px) {
+  /* En pantallas angostas el mes va arriba y las semanas debajo. */
+  .ttl-timeline {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 8px 12px 0;
+  }
+  .ttl-mes-nav {
+    justify-content: center;
+  }
   .ttl-semana {
     flex: 1 0 90px;
     min-width: 90px;

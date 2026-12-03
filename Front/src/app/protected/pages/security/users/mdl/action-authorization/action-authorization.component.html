@@ -19,12 +19,10 @@
                 <input #tbxAuthorizationCode
                 class="vl-input vl-input--prefix"
                 placeholder="Ingrese el código de autorización"
-                type="password"
+                type="text"
+                campoSecreto
                 [(ngModel)]="actionForm.authorizationCode"
                 (keyup)="event_fn_Enter( $event )"
-                autocomplete="off"
-                autocorrect="off"
-                spellcheck="false"
                 aria-autocomplete="none"
                 inputmode="none"
                 name="random_{{ randomId }}">

@@ -74,7 +74,15 @@ Todo combo de búsqueda (`mat-autocomplete` que consulta al Back) se comporta ig
 8. Las opciones guardan el registro completo (`[value]="item"`), así que **todo** `<mat-autocomplete>` lleva `[displayWith]` con el texto que debe quedar en el input: `readonly fn_txtCliente = fn_textoCombo('name');` (`Front/src/app/protected/utils/combo-texto.util.ts`) y `[displayWith]="fn_txtCliente"`. Sin él, Material escribe el objeto en el input. Si el combo no deja texto al elegir (agrega a una lista y limpia), `fn_textoCombo('')`.
 9. El manejador de `(optionSelected)` asigna id y texto **en línea**, sin `setTimeout`: el retraso es lo que dejaba ver "[object Object]". Solo el enfoque al siguiente campo puede ir diferido (`nextInputFocus`).
 
+10. **El `(focus)` del input NUNCA limpia la selección**, solo busca (`(focus)="cbxX_Search()"`). Material regresa el foco al input justo después de elegir con el mouse; un `_Clear()` en el `(focus)` borra lo recién elegido y el texto se queda visible con el id en 0 (pasó en el tipo de venta y en los combos de producto, 2026-12-03). Limpian el clic en el input (`_Clear(); _Search()`) y la X. Al escribir, el `_Search_Escribiendo()` pone el id en 0 sin borrar el texto.
+
 Las listas desplegables fijas (`mat-select`, ej. kilates) no aplican.
+
+## Permisos — regla obligatoria (Rubén, 2026-12-03)
+- **Cada vez que se entra a una pantalla o se recarga con F5, el Front vuelve a pedir al Back los permisos de acciones y el menú.** Un permiso dado o quitado se nota al cambiar de pantalla; **nunca** debe hacer falta cerrar sesión.
+- Lo hace `permisosGuard` (`Front/src/app/auth/guards/permisos.guard.ts`), puesto como `canActivateChild` en la ruta padre de `protected-routing.module.ts`. Llama a `AuthService.fn_refrescarPermisos()`, que actualiza `localStorage.oActions` y `AuthService.menu$` (de ahí pinta el menú lateral `MainComponent`). Toda pantalla nueva va como hija de esa ruta y queda cubierta sola. **No quitar el guard ni volver a guardar los permisos "una sola vez al iniciar sesión" por rendimiento.**
+- En las pantallas se consulta con `authServ.hasPermissionAction('...')` en el momento (getter o al usarlo); no copiar la lista de permisos a una variable propia que se quede vieja.
+- En el Back, todo permiso se valida con **las dos banderas** `actions.active = 1` y `actionsconf.active = 1` (la pantalla de permisos quita poniendo `actionsconf.active = 0`). La autorización con código, con rostro y las validaciones internas usan `fn_idAccionDeUsuario` (`Back/controllers/authorizationActionsController.js`); el procedimiento `authorizationAction` quedó sin uso.
 
 ## SQL (`SQL/`)
 - Motor: MySQL. Herramienta de diseño: MySQL Workbench.

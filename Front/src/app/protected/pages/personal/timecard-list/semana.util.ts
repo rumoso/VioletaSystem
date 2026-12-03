@@ -3,7 +3,7 @@
 // fechas ya calculados, igual que getAsistenciaList tampoco sabe de
 // periodos de nómina.
 
-import { fn_restar, fn_cantidadDesc } from 'src/app/protected/utils/numero.util';
+import { fn_minutosDeHoras, fn_tiempoDesc, fn_difTiempoDesc } from 'src/app/protected/utils/numero.util';
 
 export interface RangoSemana {
   inicio: Date; // sábado
@@ -145,40 +145,89 @@ export interface ResumenSemanalItem {
   pagadaDate?: string | null;
   bEnNominaBorrador: boolean;
   idNominaBorrador: number | null;
+  iComentarios?: number;
 }
 
 export function fn_horasFmt( n: number ): string {
-  return fn_cantidadDesc(n);
+  return fn_tiempoDesc(n);
 }
 
-// "48-48" o "48-52:+4" — la diferencia solo aparece si la hubo.
-// La diferencia se recalcula desde esperadas/trabajadas en vez de
-// confiar en el campo `diferencia`: así el formato no depende de que
-// quien lo mandó lo haya redondeado.
+// "48 h / 48 h" o "48 h / 46 h 16 min (-1 h 44 min)": tiempo en horas y
+// minutos, nunca decimales. La diferencia solo aparece si la hubo y se
+// calcula en minutos enteros desde esperadas/trabajadas (no del campo
+// `diferencia`), así siempre cuadra con lo que se ve.
 export function fn_horasColumna( item: { horasEsperadas: number, horasTrabajadas: number } ): string {
   const esp = fn_horasFmt(item.horasEsperadas);
   const trab = fn_horasFmt(item.horasTrabajadas);
-  const dif = fn_restar(item.horasTrabajadas, item.horasEsperadas);
+  const dif = fn_minutosDeHoras(item.horasTrabajadas) - fn_minutosDeHoras(item.horasEsperadas);
   if (dif === 0) {
-    return `${ esp }-${ trab }`;
+    return `${ esp } / ${ trab }`;
   }
-  const signo = dif > 0 ? '+' : '';
-  return `${ esp }-${ trab }:${ signo }${ fn_horasFmt(dif) }`;
+  return `${ esp } / ${ trab } (${ fn_difTiempoDesc(item.horasTrabajadas, item.horasEsperadas) })`;
 }
 
 // Sin horario → neutro (no hay contra qué comparar). Exacto → verde.
 // De más → azul. De menos bajo 8h → naranja. De menos 8h o más → rojo.
-// El redondeo NO es cosmético aquí: sin él, una diferencia de
-// 0.0000000001 fallaría el `=== 0` y pintaría azul en vez de verde.
+// Se compara en minutos enteros: una diferencia de 0.0000000001 h no
+// puede pintar azul en vez de verde. El umbral rojo son 8 h (480 min).
 export function fn_horasColor( item: { bSinHorario: boolean, horasEsperadas: number, horasTrabajadas: number } ): 'verde' | 'azul' | 'naranja' | 'rojo' | 'neutro' {
   if (item.bSinHorario) {
     return 'neutro';
   }
-  const dif = fn_restar(item.horasTrabajadas, item.horasEsperadas);
+  const dif = fn_minutosDeHoras(item.horasTrabajadas) - fn_minutosDeHoras(item.horasEsperadas);
   if (dif === 0) return 'verde';
   if (dif > 0) return 'azul';
-  if (dif > -8) return 'naranja';
+  if (dif > -480) return 'naranja';
   return 'rojo';
+}
+
+// ── Barra de cumplimiento de la semana ──
+// Una sola barra: la marca vertical es lo que DEBÍA cumplir (esperadas).
+// Verde = lo trabajado hasta esa meta; rojo tenue = lo que faltó; azul =
+// lo que trabajó de más. La escala es el mayor de los dos valores, así
+// la barra nunca se desborda. Todo en minutos enteros.
+export interface BarraCumplimiento {
+  bSinMeta: boolean;   // sin horas esperadas: no hay contra qué comparar
+  base: number;        // % verde (trabajado, hasta la meta)
+  falta: number;       // % rojo tenue (lo que faltó para la meta)
+  extra: number;       // % azul (lo trabajado de más)
+  meta: number;        // % donde va la marca de la meta
+  porcentaje: number;  // cumplimiento: 87 → "87%"
+  titulo: string;
+}
+
+export function fn_barraCumplimiento( item: { horasEsperadas: number, horasTrabajadas: number } ): BarraCumplimiento {
+
+  const esp = fn_minutosDeHoras(item.horasEsperadas);
+  const trab = fn_minutosDeHoras(item.horasTrabajadas);
+
+  if (esp <= 0) {
+    return { bSinMeta: true, base: 0, falta: 0, extra: 0, meta: 0, porcentaje: 0
+      , titulo: `Sin horas esperadas. Trabajó ${ fn_tiempoDesc(item.horasTrabajadas) }` };
+  }
+
+  const escala = Math.max(esp, trab);
+  const pct = ( m: number ) => Math.round((m / escala) * 10000) / 100;
+  const dif = trab - esp;
+
+  let titulo = `Trabajó ${ fn_tiempoDesc(item.horasTrabajadas) } de ${ fn_tiempoDesc(item.horasEsperadas) }`;
+  if (dif > 0) {
+    titulo += ` — se pasó ${ fn_difTiempoDesc(item.horasTrabajadas, item.horasEsperadas).replace('+', '') }`;
+  } else if (dif < 0) {
+    titulo += ` — le faltaron ${ fn_difTiempoDesc(item.horasTrabajadas, item.horasEsperadas).replace('-', '') }`;
+  } else {
+    titulo += ' — cumplió exacto';
+  }
+
+  return {
+    bSinMeta: false,
+    base: pct(Math.min(trab, esp)),
+    falta: dif < 0 ? pct(-dif) : 0,
+    extra: dif > 0 ? pct(dif) : 0,
+    meta: pct(esp),
+    porcentaje: Math.round((trab / esp) * 100),
+    titulo
+  };
 }
 
 export interface ChipEstatus { texto: string; clase: string; }

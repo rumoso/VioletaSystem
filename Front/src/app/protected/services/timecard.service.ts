@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ResponseGet } from 'src/app/interfaces/general.interfaces';
@@ -37,11 +37,26 @@ export class TimecardService {
     return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/insertMarcaje`, { ticket, tipo, idSucursal } );
   }
 
-  // ---- Captura / corrección manual ----
+  // ---- Comentarios de RH (analisis/062) ----
+  // Los marcajes no se capturan ni se corrigen a mano: RH solo deja
+  // comentarios sobre el día. Estas rutas exigen sesión (`x-token`).
 
-  CInsertMarcajeManual( data: any ): Observable<any> {
-    data.idUserLogON = this.authServ.getIdUserSession();
-    return this.http.post<any>( `${ this.baseURL }/${ this._api }/insertMarcajeManual`, data );
+  private fn_headersSesion(): HttpHeaders {
+    return new HttpHeaders({ 'x-token': localStorage.getItem('token') || '' });
+  }
+
+  CInsertComentarioAsistencia( idEmpleado: number, fecha: string, comentario: string, idMarcaje: number | null = null ): Observable<any> {
+    return this.http.post<any>( `${ this.baseURL }/${ this._api }/insertComentarioAsistencia`
+      , { idEmpleado, fecha, comentario, idMarcaje }
+      , { headers: this.fn_headersSesion() } );
+  }
+
+  // ---- Reporte de asistencia (analisis/062) ----
+
+  CGetReporteAsistencia( startDate: string, endDate: string, idEmpleado: number | null = null ): Observable<ResponseGet> {
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getReporteAsistencia`
+      , { startDate, endDate, idEmpleado }
+      , { headers: this.fn_headersSesion() } );
   }
 
   // ---- Consulta de asistencia ----
