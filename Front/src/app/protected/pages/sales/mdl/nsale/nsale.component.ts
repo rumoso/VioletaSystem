@@ -1772,8 +1772,12 @@ async ev_PrintTicketConsHistoryList(){
     this.oCbxSalesType.fn_buscar( this.salesHeaderForm.saleTypeDesc );
   }
 
-  // Al escribir: espera 500 ms después de la última tecla.
+  // Al escribir: espera 500 ms después de la última tecla. Lo escrito ya no
+  // es el tipo elegido, así que se suelta la selección (sin borrar el texto).
+  // Al enfocar NO se limpia: Material regresa el foco al input justo después
+  // de elegir con el mouse y eso borraba la selección recién hecha.
   cbxSalesType_Search_Escribiendo() {
+    this.salesHeaderForm.idSaleType = 0;
     this.oCbxSalesType.fn_buscarDespues( this.salesHeaderForm.saleTypeDesc );
   }
 

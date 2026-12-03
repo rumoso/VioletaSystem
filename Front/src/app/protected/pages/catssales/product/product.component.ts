@@ -515,7 +515,11 @@ export class ProductComponent implements OnInit {
   }
 
   // Al escribir: espera 500 ms después de la última tecla.
+  // Lo escrito ya no es la opción elegida: se suelta la selección (sin
+  // borrar el texto). Al enfocar NO se limpia: Material regresa el foco al
+  // input justo después de elegir con el mouse y eso borraba la selección.
   cbxFamilies_Search_Escribiendo() {
+    this.productForm.idFamily = 0;
     this.oCbxFamilies.fn_buscarDespues( this.productForm.familyDesc );
   }
 
@@ -569,6 +573,10 @@ export class ProductComponent implements OnInit {
 
   // Al escribir: espera 500 ms después de la última tecla.
   cbxGroups_Search_Escribiendo() {
+    if( Number( this.productForm.idGroup ) > 0 ){
+      this._idGrupoAnterior = Number( this.productForm.idGroup );
+    }
+    this.productForm.idGroup = 0;
     this.oCbxGroups.fn_buscarDespues( this.productForm.groupDesc );
   }
 
@@ -653,6 +661,7 @@ export class ProductComponent implements OnInit {
 
   // Al escribir: espera 500 ms después de la última tecla.
   cbxQuality_Search_Escribiendo() {
+    this.productForm.idQuality = 0;
     this.oCbxQuality.fn_buscarDespues( this.productForm.qualityDesc );
   }
 
@@ -706,6 +715,7 @@ export class ProductComponent implements OnInit {
 
   // Al escribir: espera 500 ms después de la última tecla.
   cbxOrigin_Search_Escribiendo() {
+    this.productForm.idOrigin = 0;
     this.oCbxOrigin.fn_buscarDespues( this.productForm.originDesc );
   }
 
@@ -759,6 +769,7 @@ export class ProductComponent implements OnInit {
 
   // Al escribir: espera 500 ms después de la última tecla.
   cbxSucursales_Search_Escribiendo() {
+    this.productForm.idSucursal = 0;
     this.oCbxSucursales.fn_buscarDespues( this.productForm.sucursalDesc );
   }
 
@@ -812,6 +823,7 @@ export class ProductComponent implements OnInit {
 
   // Al escribir: espera 500 ms después de la última tecla.
   cbxSupplier_Search_Escribiendo() {
+    this.productForm.idSupplier = 0;
     this.oCbxSuppliers.fn_buscarDespues( this.productForm.supplierDesc );
   }
 

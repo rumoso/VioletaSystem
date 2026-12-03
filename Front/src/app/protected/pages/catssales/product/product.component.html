@@ -29,7 +29,7 @@
                         [(ngModel)]="productForm.sucursalDesc"
                         [matAutocomplete]="cbxSucursal"
                         (input)="cbxSucursales_Search_Escribiendo()"
-                        (focus)="cbxSucursales_Clear(); cbxSucursales_Search()"
+                        (focus)="cbxSucursales_Search()"
                         (click)="cbxSucursales_Clear(); cbxSucursales_Search()">
                     <mat-icon *ngIf="productForm.sucursalDesc"
                         class="pdm-clear"
@@ -69,7 +69,7 @@
                         [(ngModel)]="productForm.supplierDesc"
                         [matAutocomplete]="cbxSupplier"
                         (input)="cbxSupplier_Search_Escribiendo()"
-                        (focus)="cbxSupplier_Clear(); cbxSupplier_Search()"
+                        (focus)="cbxSupplier_Search()"
                         (click)="cbxSupplier_Clear(); cbxSupplier_Search()">
                     <mat-icon *ngIf="productForm.supplierDesc"
                         class="pdm-clear"
@@ -195,7 +195,7 @@
                         [(ngModel)]="productForm.groupDesc"
                         [matAutocomplete]="cbxGroups"
                         (input)="cbxGroups_Search_Escribiendo()"
-                        (focus)="cbxGroups_Clear(); cbxGroups_Search()"
+                        (focus)="cbxGroups_Search()"
                         (click)="cbxGroups_Clear(); cbxGroups_Search()">
                     <mat-icon *ngIf="productForm.groupDesc"
                         class="pdm-clear"
@@ -237,7 +237,7 @@
                         [(ngModel)]="productForm.familyDesc"
                         [matAutocomplete]="cbxFamilies"
                         (input)="cbxFamilies_Search_Escribiendo()"
-                        (focus)="cbxFamilies_Clear(); cbxFamilies_Search()"
+                        (focus)="cbxFamilies_Search()"
                         (click)="cbxFamilies_Clear(); cbxFamilies_Search()">
                     <mat-icon *ngIf="productForm.familyDesc"
                         class="pdm-clear"
@@ -278,7 +278,7 @@
                         [(ngModel)]="productForm.qualityDesc"
                         [matAutocomplete]="cbxQuality"
                         (input)="cbxQuality_Search_Escribiendo()"
-                        (focus)="cbxQuality_Clear(); cbxQuality_Search()"
+                        (focus)="cbxQuality_Search()"
                         (click)="cbxQuality_Clear(); cbxQuality_Search()">
                     <mat-icon *ngIf="productForm.qualityDesc"
                         class="pdm-clear"
@@ -319,7 +319,7 @@
                         [(ngModel)]="productForm.originDesc"
                         [matAutocomplete]="cbxOrigin"
                         (input)="cbxOrigin_Search_Escribiendo()"
-                        (focus)="cbxOrigin_Clear(); cbxOrigin_Search()"
+                        (focus)="cbxOrigin_Search()"
                         (click)="cbxOrigin_Clear(); cbxOrigin_Search()">
                     <mat-icon *ngIf="productForm.originDesc"
                         class="pdm-clear"

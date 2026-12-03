@@ -107,7 +107,7 @@
             </mat-autocomplete>
         </div>
 
-        <div class="ns-slim-field ns-col-1" (click)="cbxSalesType_Clear(); cbxSalesType_Search()">
+        <div class="ns-slim-field ns-col-1">
             <label class="ns-slim-label">Tipo de venta</label>
             <div class="ns-input-wrap">
                 <input #cbxSaleTypeCBX
@@ -118,8 +118,8 @@
                     [(ngModel)]="salesHeaderForm.saleTypeDesc"
                     [matAutocomplete]="cbxSaleType"
                     (input)="cbxSalesType_Search_Escribiendo()"
-                    (click)="cbxSalesType_Clear()"
-                    (focus)="cbxSalesType_Clear(); cbxSalesType_Search()">
+                    (click)="cbxSalesType_Clear(); cbxSalesType_Search()"
+                    (focus)="cbxSalesType_Search()">
                 <button *ngIf="salesHeaderForm.saleTypeDesc" class="ns-input-clear" mat-icon-button aria-label="Clear" (click)="cbxSalesType_Clear()">
                     <mat-icon>close</mat-icon>
                 </button>
