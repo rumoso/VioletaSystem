@@ -79,6 +79,12 @@ constructor(
 
   bShow: boolean = false;
 
+  // Modo "identificar" (analisis/054): una FIRMA, no una autorización. No
+  // valida ninguna acción; cierra con { authorizationCode } o { ticket }.
+  get bIdentificar(): boolean {
+    return !!this.ODataP?.bIdentificar;
+  }
+
   fn_authorizarPorRostro() {
 
     if (this.bShow) {
@@ -97,6 +103,14 @@ constructor(
 
           if (!resp?.ok) {
             return; // canceló o no identificó a nadie: puede seguir con el código
+          }
+
+          // Modo identificar (firma, analisis/054): se regresa el
+          // comprobante tal cual; quien llama lo manda al servidor, que
+          // decide quién es y si le corresponde.
+          if (this.bIdentificar) {
+            this.dialogRef.close({ ticket: resp.ticket });
+            return;
           }
 
           this.bShow = true;
@@ -136,6 +150,17 @@ constructor(
   }
 
   fn_authorizationAction() {
+
+    // Modo identificar: el código se entrega a quien llamó (que lo manda
+    // al servidor) y no se queda en el componente.
+    if( this.bIdentificar ){
+      const sCodigo = String(this.actionForm?.authorizationCode || '').trim();
+      if( sCodigo.length > 0 ){
+        this.actionForm.authorizationCode = '';
+        this.dialogRef.close({ authorizationCode: sCodigo });
+      }
+      return;
+    }
 
     if( this.actionForm?.authorizationCode?.trim()?.length > 0 && !this.bShow){
       this.bShow = true;
@@ -212,6 +237,7 @@ constructor(
   }
 
   fn_CerrarMDL( idUser: number ){
+    this.actionForm.authorizationCode = '';
     this.dialogRef.close( idUser );
   }
 

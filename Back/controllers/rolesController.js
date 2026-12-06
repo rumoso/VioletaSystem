@@ -5,6 +5,7 @@ const moment = require('moment');
 const { dbConnection } = require('../database/config');
 const { fn_responderCombo } = require('../helpers/busquedaCombo');
 const { TIPO_ROL } = require('../helpers/constantes');
+const { fn_paginaListado, fn_busquedaPalabras, fn_ordenListado } = require('../helpers/busquedaListado');
 
 
 const getRolesForAddUser = async(req, res = response) => {
@@ -144,9 +145,34 @@ const getRolesListWithPage = async(req, res = response) => {
 
     try{
 
+        // analisis/061: consulta directa (antes SP getRolesListWithPage, se
+        // queda sin uso). Nombre + descripción por palabras; relevancia y
+        // después R.bSistema DESC, R.idRol DESC.
+        const oBusq = fn_busquedaPalabras( "CONCAT_WS( ' ', R.name, R.description )", search, 'bqTxt' );
+        const oPagina = fn_paginaListado( start, limiter );
+
+        const [ oCuenta ] = await dbConnection.query(
+            `SELECT COUNT(*) AS iRows FROM roles as R WHERE ${ oBusq.sWhere }`,
+            { replacements: oBusq.oReplacements, type: dbConnection.QueryTypes.SELECT }
+        );
+
         var OSQL = await dbConnection.query(
-            `call getRolesListWithPage(:search, :start, :limiter)`,
-            { replacements: { search, start: Number(start) || 0, limiter: Number(limiter) || 10 }, type: dbConnection.QueryTypes.RAW }
+            `SELECT
+            :iRows AS iRows
+            , R.idRol
+            , R.createDate
+            , R.name
+            , R.description
+            , R.active
+            , R.idTipoRol
+            , IFNULL( RT.nombre, '' ) AS tipoRolDesc
+            , R.bSistema
+            FROM roles as R
+            LEFT JOIN roles_tipo AS RT ON RT.idTipoRol = R.idTipoRol
+            WHERE ${ oBusq.sWhere }
+            ORDER BY ${ fn_ordenListado( [ oBusq ], 'R.bSistema DESC, R.idRol DESC' ) }
+            LIMIT :start, :limiter`,
+            { replacements: { ...oBusq.oReplacements, ...oPagina, iRows: Number( oCuenta?.iRows ) || 0 }, type: dbConnection.QueryTypes.SELECT }
         )
 
         if(OSQL.length == 0){

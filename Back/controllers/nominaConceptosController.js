@@ -2,6 +2,7 @@ const { response } = require('express');
 const moment = require('moment');
 
 const { dbConnection } = require('../database/config');
+const { fn_busquedaPalabras, fn_ordenListado } = require('../helpers/busquedaListado');
 
 // Catálogo de conceptos de nómina (analisis/006). Los conceptos de
 // fábrica (bSistema=1) se pueden inactivar pero no eliminar; los del
@@ -19,16 +20,18 @@ const getNominaConceptosList = async(req, res = response) => {
 
     try{
 
-        const sSearch = `%${ search }%`;
+        // analisis/061: nombre por palabras (helper de listados); relevancia
+        // y después el orden de siempre. El total usa el mismo filtro.
+        const oBusq = fn_busquedaPalabras( 'C.name', search, 'bqTxt' );
         const iLimit = Number(pageSize);
         const iOffset = Number(pageIndex) * iLimit;
 
         const [countRow] = await dbConnection.query(
             `SELECT COUNT(*) AS iRows
-             FROM nomina_conceptos
-             WHERE ( :search = '%%' OR name LIKE :search )
-             AND ( :tipo = '' OR tipo = :tipo )`,
-            { replacements: { search: sSearch, tipo }, type: dbConnection.QueryTypes.SELECT }
+             FROM nomina_conceptos AS C
+             WHERE ${ oBusq.sWhere }
+             AND ( :tipo = '' OR C.tipo = :tipo )`,
+            { replacements: { ...oBusq.oReplacements, tipo }, type: dbConnection.QueryTypes.SELECT }
         );
 
         const rows = await dbConnection.query(
@@ -40,11 +43,11 @@ const getNominaConceptosList = async(req, res = response) => {
                 C.active,
                 ( SELECT COUNT(*) FROM empleado_conceptos_base AS B WHERE B.idNominaConcepto = C.idNominaConcepto ) AS iUsos
              FROM nomina_conceptos AS C
-             WHERE ( :search = '%%' OR C.name LIKE :search )
+             WHERE ${ oBusq.sWhere }
              AND ( :tipo = '' OR C.tipo = :tipo )
-             ORDER BY C.active DESC, C.tipo ASC, C.name ASC
+             ORDER BY ${ fn_ordenListado( [ oBusq ], 'C.active DESC, C.tipo ASC, C.name ASC' ) }
              LIMIT :offset, :limit`,
-            { replacements: { search: sSearch, tipo, offset: iOffset, limit: iLimit }, type: dbConnection.QueryTypes.SELECT }
+            { replacements: { ...oBusq.oReplacements, tipo, offset: iOffset, limit: iLimit }, type: dbConnection.QueryTypes.SELECT }
         );
 
         res.json({

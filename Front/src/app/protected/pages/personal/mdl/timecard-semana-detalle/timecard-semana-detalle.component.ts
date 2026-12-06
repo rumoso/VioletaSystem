@@ -14,7 +14,8 @@ import {
   fn_rangoCorto,
   fn_horasColumna,
   fn_horasColor,
-  fn_chipsEstatus
+  fn_chipsEstatus,
+  fn_ligadaDesc
 } from '../../timecard-list/semana.util';
 
 // Detalle de una semana para un empleado (analisis/012): agrupado por
@@ -109,7 +110,7 @@ export class TimecardSemanaDetalleComponent implements OnInit {
 
   get pagoDesc(): string {
     if (this.resumenItem.bPagada) {
-      return `Pagada — nómina #${ this.resumenItem.idNomina }`;
+      return `${ fn_ligadaDesc(this.resumenItem) } — nómina #${ this.resumenItem.idNomina }`;
     }
     if (this.resumenItem.bEnNominaBorrador) {
       return `Incluida en la nómina #${ this.resumenItem.idNominaBorrador } (borrador)`;

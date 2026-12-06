@@ -97,6 +97,7 @@
         class="vl-btn-primary"
         type="submit"
         matTooltip="Con este botón verificas todas las entradas filtradas"
+        [disabled]="bFirmaBloqueNoPermitida"
         (click)="fn_updateFirmaEntradaInventario(1, 'btnVerificar')">
         <mat-icon>done</mat-icon>
         Verificar</button>
@@ -106,6 +107,7 @@
         class="vl-btn-primary"
         type="submit"
         matTooltip="Con este botón verificas todas las entradas filtradas"
+        [disabled]="bFirmaBloqueNoPermitida"
         (click)="fn_updateFirmaEntradaInventario(2, 'btnRecibirMostrador')">
         <mat-icon>done_all</mat-icon>
         Recibir en mostrador</button>
@@ -116,6 +118,13 @@
         (click)="exportDataToPDF()">
         <mat-icon>picture_as_pdf</mat-icon>
         Exportar a PDF</button>
+
+      <!-- analisis/061: la entrada se busca por contenido; firmar en bloque
+           solo con un mismo número de entrada en todo el filtro. -->
+      <span class="ve-aviso-bloque" *ngIf="bFirmaBloqueNoPermitida">
+        <mat-icon>info</mat-icon>
+        Escriba el número de entrada completo para firmar en bloque
+      </span>
 
       <div class="vl-spacer"></div>
 

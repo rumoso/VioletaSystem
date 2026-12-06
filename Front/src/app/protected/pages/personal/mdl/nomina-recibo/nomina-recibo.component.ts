@@ -11,6 +11,8 @@ import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ActionAuthorizationComponent } from '../../../security/users/mdl/action-authorization/action-authorization.component';
 import { MotivoCancelacionComponent } from '../../../sales/mdl/motivo-cancelacion/motivo-cancelacion.component';
 import { fn_redondear, fn_tiempoDesc, fn_difTiempoDesc, fn_minutosDeHoras } from 'src/app/protected/utils/numero.util';
+import { FORMAS_PAGO_NOMINA, FORMA_PAGO_TRANSFERENCIA, fn_estatusNomina, fn_formaPagoDesc, fn_lineasPagoRecibo } from 'src/app/protected/utils/nomina-estatus.util';
+import { NominaPagoTransferenciaComponent } from '../nomina-pago-transferencia/nomina-pago-transferencia.component';
 
 // Recibo de un empleado dentro de una nómina (analisis/007), en
 // formato de estado de cuenta contable: columna de percepciones y
@@ -84,6 +86,44 @@ export class NominaReciboComponent implements OnInit {
   // porque otros compañeros todavía no cobran.
   get bSoloLectura(): boolean {
     return !this.recibo || this.recibo.estatus !== 'BORRADOR';
+  }
+
+  // ---- Aprobación y pago (analisis/054) ----
+
+  readonly aFormasPago = FORMAS_PAGO_NOMINA;
+
+  get oEstatus() {
+    return fn_estatusNomina(this.recibo?.estatus);
+  }
+
+  get formaPagoDesc(): string {
+    return fn_formaPagoDesc(this.recibo?.idFormaPago);
+  }
+
+  get aLineasPago(): string[] {
+    return fn_lineasPagoRecibo(this.recibo);
+  }
+
+  get bPuedeAprobar(): boolean {
+    return this.recibo?.estatus === 'BORRADOR'
+      && (this.fn_hasPermission('nomina_Generar') || this.fn_hasPermission('nomina_Aprobar'));
+  }
+
+  get bFormaPagoEditable(): boolean {
+    return (this.recibo?.estatus === 'BORRADOR' || this.recibo?.estatus === 'APROBADA') && this.fn_hasPermission('nomina_Generar');
+  }
+
+  get bPuedeRegistrarTransferencia(): boolean {
+    return this.recibo?.estatus === 'APROBADA'
+      && Number(this.recibo?.idFormaPago) === FORMA_PAGO_TRANSFERENCIA
+      && this.fn_hasPermission('nomina_Pagar');
+  }
+
+  // Eliminar la corrida solo si nada está aprobado ni pagado (el Back
+  // lo vuelve a revisar).
+  get bPuedeEliminarNomina(): boolean {
+    return (this.recibo?.estatusNomina === 'BORRADOR' || this.recibo?.estatusNomina === 'CANCELADA')
+      && this.fn_hasPermission('nomina_Eliminar');
   }
 
   // La diferencia de horas se calcula AQUI y redondeada, nunca cruda en
@@ -204,8 +244,9 @@ export class NominaReciboComponent implements OnInit {
   }
 
   // Mismo criterio de bucketing que el Back (_fn_calcularTotales en
-  // nominaController.js): "Comisiones" es la única línea que puede
-  // caer en deducciones aunque esté tipada PERCEPCION, según su signo.
+  // nominaController.js): las líneas de comisión (bEsComisiones, una por
+  // tipo de la bitácora, analisis/051) son las únicas que pueden caer en
+  // deducciones aunque estén tipadas PERCEPCION, según su signo.
   get percepciones(): any[] {
     return this.detalle.filter(d => d.bEsComisiones ? Number(d.monto) >= 0 : d.tipo === 'PERCEPCION');
   }
@@ -352,36 +393,95 @@ export class NominaReciboComponent implements OnInit {
     this.printerServ.generarPDFReciboNomina(this.recibo, this.detalle);
   }
 
-  // ---- Pagar / cancelar ESTE recibo (analisis/013) ----
-  // Antes estas acciones eran de la corrida completa; ahora aplican al
-  // empleado de este recibo. Eliminar sigue siendo de la corrida, porque
-  // no existe "eliminar un recibo" (para eso está excluir).
+  // ---- Aprobar / pagar / cancelar ESTE recibo (analisis/013 y 054) ----
+  // Aprobar pide primero el aviso (con días incompletos) y luego la
+  // autorización súper especial nomina_Aprobar: una por recibo, sin
+  // guardarla. Eliminar sigue siendo de la corrida.
 
-  fn_pagar() {
+  fn_aprobar() {
 
-    this.servicesGServ.showDialog('¿Confirmar pago?'
-      , `Está a punto de pagar a "${ this.recibo.nombreEmpleado }" por ${ this.recibo.neto } (neto). Solo se paga a esta persona; los demás del lote quedan igual. Después de pagar, el recibo ya no se puede editar.`
+    const sNeto = this.fn_moneda(this.recibo.neto);
+
+    this.servicesGServ.showDialog('¿Aprobar recibo?'
+      , `Se aprobará el recibo de "${ this.recibo.nombreEmpleado }" (neto ${ sNeto }).`
+        + (this.iIncompletas > 0 ? ` Tiene ${ this.iIncompletas } día(s) incompleto(s) en el periodo: no suman horas.` : '')
+        + ' Ya aprobado no se puede editar. Se pedirá la autorización de quien aprueba.'
       , '¿Desea continuar?'
       , 'Si', 'No')
     .afterClosed().subscribe({
       next: (resp) => {
         if (resp) {
-          this.bShowSpinner = true;
-          this.nominaServ.CPagarRecibo(this.recibo.idNominaRecibo)
-            .subscribe({
-              next: (resp2: any) => {
-                this.servicesGServ.showSnakbar(resp2.message);
-                this.bShowSpinner = false;
-                if (resp2.status === 0) {
-                  this.fn_cargar();
-                }
-              },
-              error: (ex: HttpErrorResponse) => {
-                console.log(ex)
-                this.servicesGServ.showSnakbar('Problemas con el servicio');
-                this.bShowSpinner = false;
+          this.servicesGServ.showModalWithParams(ActionAuthorizationComponent, {
+            actionName: 'nomina_Aprobar'
+            , bShowAlert: false
+            , sTitulo: `Aprobar el recibo de ${ this.recibo.nombreEmpleado }`
+          }, '400px')
+          .afterClosed().subscribe({
+            next: (auth_idUser: any) => {
+              if (Number(auth_idUser) > 0) {
+                this.fn_aprobarConAutorizacion(Number(auth_idUser));
               }
-            });
+            }
+          });
+        }
+      }
+    });
+  }
+
+  private fn_aprobarConAutorizacion( auth_idUser: number ) {
+
+    this.bShowSpinner = true;
+    this.nominaServ.CAprobarRecibo(this.recibo.idNominaRecibo, auth_idUser)
+      .subscribe({
+        next: (resp2: any) => {
+          this.servicesGServ.showSnakbar(resp2.message);
+          this.bShowSpinner = false;
+          if (resp2.status === 0) {
+            this.bAutorizado = false;
+            this.authIdUser = 0;
+            this.fn_cargar();
+          }
+        },
+        error: (ex: HttpErrorResponse) => {
+          console.log(ex)
+          this.servicesGServ.showSnakbar('Problemas con el servicio');
+          this.bShowSpinner = false;
+        }
+      });
+  }
+
+  fn_cambiarFormaPago( idFormaPago: any ) {
+
+    const iForma = Number(idFormaPago);
+    if (iForma === Number(this.recibo.idFormaPago)) { return; }
+
+    this.bShowSpinner = true;
+    this.nominaServ.CCambiarFormaPago(this.recibo.idNominaRecibo, iForma)
+      .subscribe({
+        next: (resp2: any) => {
+          this.servicesGServ.showSnakbar(resp2.message);
+          this.bShowSpinner = false;
+          this.fn_cargar();
+        },
+        error: (ex: HttpErrorResponse) => {
+          console.log(ex)
+          this.servicesGServ.showSnakbar('Problemas con el servicio');
+          this.bShowSpinner = false;
+          this.fn_cargar();
+        }
+      });
+  }
+
+  fn_registrarTransferencia() {
+
+    this.servicesGServ.showModalWithParams(NominaPagoTransferenciaComponent, {
+      idNominaRecibo: this.recibo.idNominaRecibo,
+      nombreEmpleado: this.recibo.nombreEmpleado
+    }, '460px')
+    .afterClosed().subscribe({
+      next: (bPagado: any) => {
+        if (bPagado) {
+          this.fn_cargar();
         }
       }
     });
@@ -390,11 +490,14 @@ export class NominaReciboComponent implements OnInit {
   fn_cancelar() {
 
     // Motivo en modal Angular, nunca window.prompt (regla del sistema).
+    const bPagado = this.recibo.estatus === 'PAGADA';
     this.servicesGServ.showModalWithParams(MotivoCancelacionComponent, {
-      titulo: 'Cancelar pago',
-      mensaje: `Se cancelará el pago de "${ this.recibo.nombreEmpleado }".`,
+      titulo: bPagado ? 'Cancelar pago' : 'Cancelar recibo aprobado',
+      mensaje: bPagado
+        ? `Se cancelará el pago de "${ this.recibo.nombreEmpleado }"${ this.recibo.idEgreso ? ' y su egreso de caja ' + this.recibo.idEgreso : '' }.`
+        : `Se cancelará el recibo aprobado de "${ this.recibo.nombreEmpleado }"; sus horas y comisiones quedan libres.`,
       sLabelMotivo: 'Motivo de la cancelación',
-      sBotonConfirmar: 'Cancelar pago'
+      sBotonConfirmar: 'Cancelar recibo'
     }, '520px')
     .afterClosed().subscribe({
       next: (motivo: any) => {

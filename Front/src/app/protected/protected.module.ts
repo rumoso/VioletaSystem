@@ -59,6 +59,9 @@ import { MetalKardexModalComponent } from './pages/reports/metal-inventario/meta
 import { ComisionesComponent } from './pages/operation/comisiones/comisiones.component';
 import { ComisionComponent } from './pages/operation/comision/comision.component';
 import { EgresosListComponent } from './pages/sales/egresos-list/egresos-list.component';
+import { PagoNominasComponent } from './pages/sales/pago-nominas/pago-nominas.component';
+import { PagoNominaCajaComponent } from './pages/sales/pago-nominas/mdl/pago-nomina-caja/pago-nomina-caja.component';
+import { NominaPagoTransferenciaComponent } from './pages/personal/mdl/nomina-pago-transferencia/nomina-pago-transferencia.component';
 import { CatComponent } from './pages/catssales/mdl/cat/cat.component';
 import { QuestionCancelPaymentComponent } from './pages/sales/mdl/question-cancel-payment/question-cancel-payment.component';
 import { GenComisionComponent } from './pages/operation/gen-comision/gen-comision.component';
@@ -167,6 +170,9 @@ import { PantallaMenuComponent } from './pages/security/menus-list/mdl/pantalla-
     ComisionesComponent,
     ComisionComponent,
     EgresosListComponent,
+    PagoNominasComponent,
+    PagoNominaCajaComponent,
+    NominaPagoTransferenciaComponent,
     CatComponent,
     QuestionCancelPaymentComponent,
     GenComisionComponent,

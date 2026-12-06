@@ -242,8 +242,60 @@ const getAutorizacionesByRelation = async(req, res = response) => {
 
 };
 
+// Firma de una persona (analisis/054): identifica QUIÉN es por su código
+// de autorización o por el comprobante de rostro de un solo uso (020),
+// sin exigir ninguna acción; quien llama revisa lo que corresponda. El
+// código viaja al servidor y se compara aquí: nunca se acepta un idUser
+// dicho por el navegador.
+//
+// oFirma: { authorizationCode } o { ticket }. Regresa { ok, idUser } o
+// { ok: false, message }.
+const fn_identificarFirma = async(oFirma, sReferencia = 'Firma') => {
+
+    const sCodigo = String(oFirma?.authorizationCode ?? '').trim();
+    const sTicket = String(oFirma?.ticket ?? '').trim();
+
+    if (sCodigo) {
+
+        const users = await dbConnection.query(
+            `SELECT idUser FROM users
+             WHERE authorizationCode = :sCodigo AND active = 1
+             LIMIT 1`,
+            { replacements: { sCodigo }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        if (users.length === 0) {
+            return { ok: false, message: 'El código de autorización no corresponde a ningún usuario activo.' };
+        }
+        return { ok: true, idUser: Number(users[0].idUser) };
+    }
+
+    if (sTicket) {
+
+        const oComprobante = fn_validarComprobante(sTicket, { proposito: 'AUTORIZACION', tipoPersona: 'USUARIO', bGastar: true });
+        if (!oComprobante.ok) {
+            return { ok: false, message: oComprobante.message };
+        }
+
+        const idUser = Number(oComprobante.datos.idPersona);
+        const [user] = await dbConnection.query(
+            `SELECT idUser FROM users WHERE idUser = :idUser AND active = 1 LIMIT 1`,
+            { replacements: { idUser }, type: dbConnection.QueryTypes.SELECT }
+        );
+        if (!user) {
+            return { ok: false, message: 'La persona identificada no es un usuario activo.' };
+        }
+
+        await fn_logExitoComprobante(oComprobante.datos, sReferencia);
+        return { ok: true, idUser };
+    }
+
+    return { ok: false, message: 'Falta la firma (código de autorización o rostro).' };
+};
+
 module.exports = {
-    authorizationActionAPI
+    fn_identificarFirma
+    , authorizationActionAPI
     , authorizationAction
     , authorizationActionByFace
     , getAutorizacionesByRelation

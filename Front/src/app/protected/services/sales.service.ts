@@ -432,7 +432,6 @@ export class SalesService {
     let start = pagination.pageIndex * pagination.pageSize;
     let limiter = pagination.pageSize;
 
-    data.search = pagination.search;
     data.start = start;
     data.limiter = limiter;
 
@@ -566,7 +565,6 @@ export class SalesService {
     let start = pagination.pageIndex * pagination.pageSize;
     let limiter = pagination.pageSize;
 
-    data.search = pagination.search;
     data.start = start;
     data.limiter = limiter;
 

@@ -1,0 +1,23 @@
+/* Pago de nóminas (analisis/054): mismo lenguaje que Egresos. */
+
+.pgn-sin-caja {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 24px;
+  color: #5f6368;
+  font-size: 14px;
+}
+.pgn-sin-caja mat-icon { color: #3949ab; }
+
+.pgn-caja {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #283593;
+  font-weight: 600;
+}
+.pgn-caja mat-icon { font-size: 18px; width: 18px; height: 18px; }
+
+.pgn-btn-pagar { height: 32px; line-height: 32px; }

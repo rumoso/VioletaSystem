@@ -2,7 +2,7 @@
 
     <div mat-dialog-title class="vm-header">
         <div class="vm-header-texto">
-            <span class="vm-titulo"><mat-icon>lock</mat-icon> Autorización</span>
+            <span class="vm-titulo"><mat-icon>{{ ODataP?.bIdentificar ? 'draw' : 'lock' }}</mat-icon> {{ ODataP?.bIdentificar ? 'Firma' : 'Autorización' }}</span>
             <span class="vm-subtitulo aa-titulo" *ngIf="ODataP?.sTitulo">{{ ODataP.sTitulo }}</span>
         </div>
         <button mat-icon-button type="button" (click)="fn_CerrarMDL( 0 )">
@@ -44,7 +44,7 @@
         type="submit"
         (click)="fn_authorizationAction()">
         <mat-icon>check_circle</mat-icon>
-        Autorizar</button>
+        {{ ODataP?.bIdentificar ? 'Firmar' : 'Autorizar' }}</button>
 
     </mat-dialog-actions>
 

@@ -6,6 +6,7 @@ import { ResponseGet } from 'src/app/protected/interfaces/global.interfaces';
 import { PermisosService } from 'src/app/protected/services/permisos.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { fn_decorarMenu } from 'src/app/protected/utils/menu-estilo.util';
+import { fn_filtrarPorPalabras, fn_prepararBusqueda, fn_puntajePalabras, fn_ordenarPorPuntaje } from 'src/app/protected/utils/busqueda-palabras';
 
 // Permisos de menús de un puesto ('R') o de un usuario ('U')
 // (analisis/056, adaptado de AgroEnvases). Las pantallas van por su
@@ -75,19 +76,26 @@ export class MenupermisosComponent implements OnInit {
   }
 
   // Buscador LOCAL: por pantalla, sección o descripción.
+  // analisis/061: por palabras con orden por relevancia (estable). Si la
+  // sección coincide entra completa, como antes.
   fn_filtrar(): void {
 
-    const t = this.sFiltro.trim().toLowerCase();
+    const oBusq = fn_prepararBusqueda( this.sFiltro );
+    const fn_texto = ( m: any ) => [ m.name, m.description ].filter( Boolean ).join( ' ' );
+    const fn_ptsMenu = ( m: any ) => fn_puntajePalabras( oBusq, fn_texto( m ) );
 
-    this.aSeccionesFiltradas = !t ? this.aSecciones : this.aSecciones
-      .map( ( sec: any ) => {
-        if( String( sec.name || '' ).toLowerCase().includes( t ) ) return sec;
-        const subMenus = ( sec.subMenus || [] ).filter( ( m: any ) =>
-          String( m.name || '' ).toLowerCase().includes( t ) ||
-          String( m.description || '' ).toLowerCase().includes( t ) );
-        return { ...sec, subMenus };
-      })
-      .filter( ( sec: any ) => sec.subMenus.length > 0 );
+    this.aSeccionesFiltradas = !oBusq.bConBusqueda ? this.aSecciones : fn_ordenarPorPuntaje(
+      this.aSecciones
+        .map( ( sec: any ) => {
+          const iSec = fn_puntajePalabras( oBusq, sec.name );
+          const subMenus = iSec > 0
+            ? fn_ordenarPorPuntaje( sec.subMenus || [], fn_ptsMenu )
+            : fn_filtrarPorPalabras( sec.subMenus || [], this.sFiltro, fn_texto );
+          return { sec: { ...sec, subMenus }, iPts: Math.max( iSec, ...subMenus.map( fn_ptsMenu ), 0 ) };
+        })
+        .filter( ( o: any ) => o.sec.subMenus.length > 0 ),
+      ( o: any ) => o.iPts
+    ).map( ( o: any ) => o.sec );
 
     this.iTotalFiltrado = this.aSeccionesFiltradas.reduce( ( n: number, s: any ) => n + s.subMenus.length, 0 );
 

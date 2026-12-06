@@ -78,6 +78,26 @@ Todo combo de búsqueda (`mat-autocomplete` que consulta al Back) se comporta ig
 
 Las listas desplegables fijas (`mat-select`, ej. kilates) no aplican.
 
+## Listados (pantallas con tabla y filtros) — regla obligatoria
+Todo filtro de texto libre de un listado busca igual en todo el sistema (`VioletaPlan/analisis/061`, `tareas/061`; aplicada en los 21 filtros del inventario del análisis). Todo listado o filtro nuevo sigue el mismo patrón.
+
+**Back (`Back/helpers/busquedaListado.js`), consulta directa sobre `dbConnection` (no SP nuevo):**
+- **Códigos** (código de barras, folios, número de pago, corte o entrada): `fn_busquedaCodigo( sExpr, texto, 'prefijo' )`. Por contenido: `11252` trae `11252`, `778911252`, `LLOOI-11252`, `112520`. Orden: idéntico → empieza con → contiene; a igual nivel, el más corto.
+- **Textos** (nombres, descripciones): `fn_busquedaPalabras( sExpr, texto, 'prefijo' )`. La regla de los combos: palabras (máx. 6) en cualquier orden, basta una, sale primero el que coincide con más; pesa la frase completa y la palabra al inicio (el **espacio y el guion** cuentan como inicio: CADENA en "ORO-CADENA").
+- `sExpr` es **el texto que ve el usuario**: Productos e Inventario buscan en `CONCAT(G.name,'-',P.name)`; si el filtro abarca varios campos, `CONCAT_WS(' ', a, b, c)` (cuenta la coincidencia en cualquiera).
+- Cada filtro lleva **su propio prefijo** de parámetros (dos filtros conviven en la misma consulta). `fn_combinarBusquedas([...])` da el `WHERE` (el renglón cumple **todos** los filtros) y los parámetros; `fn_ordenListado([...], 'orden propio')` suma las relevancias y después pone el orden de siempre.
+- **Sin texto en ningún filtro, el listado sale exactamente como antes** (`1 = 1` y solo el orden propio).
+- El `COUNT(*)` usa **el mismo `WHERE`** y se calcula en **todas** las páginas: el "x de y" cuadra con lo que se ve. Si el listado tiene totales o encabezado (Inventario por sucursal, dinero electrónico de Clientes, resumen del Reporte de Pagos), **comparten la misma función de filtro**.
+- Todo va como parámetro (nunca texto pegado al SQL). Mayúsculas y acentos no importan (`*_general_ci`); `%`, `_` y `\` del usuario se buscan literales.
+- Fechas opcionales: si el filtro de fecha está vacío, no se agrega la condición (MySQL no deja comparar un `DATETIME` contra `''` aunque el `OR` lo descarte).
+
+**Front:** los filtros que trabajan sobre una lista ya cargada usan `fn_filtrarPorPalabras( lista, texto, item => texto que ve el usuario )` de `Front/src/app/protected/utils/busqueda-palabras.ts` (misma regla; orden estable).
+
+**Lo que NO cambia:**
+- **Los lectores de código siguen exactos.** Escanear o teclear un código para capturar un producto trae ese y solo ese: `getProductByBarCode` (venta nueva, devolución a inventario, kardex, alta de producto) y `verifyPhysicalInventoryDetail`. Nunca usar el helper de listados ahí.
+- Los combos tienen su propia regla (sección "Combos").
+- Una acción "en bloque con estos filtros" no puede firmar más de lo que se ve: la firma en bloque de Verificación de entradas solo procede si todo el filtro es de un mismo número de entrada, y se firma ese número exacto.
+
 ## Permisos — regla obligatoria (Rubén, 2026-12-03)
 - **Cada vez que se entra a una pantalla o se recarga con F5, el Front vuelve a pedir al Back los permisos de acciones y el menú.** Un permiso dado o quitado se nota al cambiar de pantalla; **nunca** debe hacer falta cerrar sesión.
 - Lo hace `permisosGuard` (`Front/src/app/auth/guards/permisos.guard.ts`), puesto como `canActivateChild` en la ruta padre de `protected-routing.module.ts`. Llama a `AuthService.fn_refrescarPermisos()`, que actualiza `localStorage.oActions` y `AuthService.menu$` (de ahí pinta el menú lateral `MainComponent`). Toda pantalla nueva va como hija de esa ruta y queda cubierta sola. **No quitar el guard ni volver a guardar los permisos "una sola vez al iniciar sesión" por rendimiento.**

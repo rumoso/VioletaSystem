@@ -9,6 +9,7 @@ import { PageTitleService } from 'src/app/protected/services/page-title.service'
 import { environment } from 'src/environments/environment';
 import { AddFxRateTypeDialogComponent } from './add-fxrate-type-dialog.component';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
+import { fn_filtrarPorPalabras } from 'src/app/protected/utils/busqueda-palabras';
 
 @Component({
   selector: 'app-fxrate',
@@ -111,14 +112,11 @@ fn_detectChanges() {
   }
 }
 
+// analisis/061: la referencia se busca por palabras, con el orden por
+// relevancia (estable). fn_moveFocusToVenta usa el índice de ESTA lista y
+// los inputs se pintan en este mismo orden, así que siguen alineados.
 fn_getFilteredData(): any[] {
-  if (!this.filterText || this.filterText.trim().length === 0) {
-    return this.fxRateEditableData;
-  }
-
-  return this.fxRateEditableData.filter(item =>
-    item.referencia.toLowerCase().includes(this.filterText.toLowerCase())
-  );
+  return fn_filtrarPorPalabras( this.fxRateEditableData, this.filterText, ( item: any ) => item.referencia );
 }
 
 fn_moveFocusToVenta(index: number, event: any) {

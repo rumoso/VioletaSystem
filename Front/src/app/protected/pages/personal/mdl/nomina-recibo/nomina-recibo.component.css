@@ -269,3 +269,20 @@
   color: #8e97a4;
   white-space: nowrap;
 }
+
+/* Aprobación, forma de pago y pago (analisis/054) */
+.rc-pago {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 16px;
+  margin: 4px 0 10px;
+}
+.rc-pago-forma { min-width: 150px; }
+.rc-pago-lineas {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 220px;
+}

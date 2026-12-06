@@ -30,12 +30,17 @@ const fn_escaparLike = ( s ) => String( s ).replace( /[\\%_]/g, ( c ) => '\\' + 
  * @param {string} search  Lo que escribió el usuario.
  * @returns {{ sWhere: string, sScore: string, sOrderBy: string, oReplacements: object, bConBusqueda: boolean }}
  */
+// Lo escrito separado en palabras: sin repetir, en minúsculas, máximo
+// MAX_PALABRAS. La usa también Back/helpers/busquedaListado.js.
+const fn_separarPalabras = ( search ) => {
+    const sTexto = String( search || '' ).trim().replace( /\s+/g, ' ' );
+    return [ ...new Set( sTexto.toLowerCase().split( ' ' ).filter( Boolean ) ) ]
+        .slice( 0, MAX_PALABRAS );
+};
+
 const fn_busquedaCombo = ( sExpr, search ) => {
 
-    const sTexto = String( search || '' ).trim().replace( /\s+/g, ' ' );
-
-    const aPalabras = [ ...new Set( sTexto.toLowerCase().split( ' ' ).filter( Boolean ) ) ]
-        .slice( 0, MAX_PALABRAS );
+    const aPalabras = fn_separarPalabras( search );
 
     if( aPalabras.length === 0 ){
         return {
@@ -203,6 +208,9 @@ const fn_responderCombo = async ( req, res, oConsulta, { iStatusVacio = 3, iStat
 };
 
 module.exports = {
+    MAX_PALABRAS,
+    fn_escaparLike,
+    fn_separarPalabras,
     fn_busquedaCombo,
     fn_busquedaSimple,
     fn_paginaCombo,

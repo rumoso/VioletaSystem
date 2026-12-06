@@ -1,0 +1,49 @@
+<div class="vm-modal">
+
+  <div class="vm-header" mat-dialog-title>
+    <div class="vm-header-texto">
+      <span class="vm-titulo"><mat-icon>account_balance</mat-icon> Registrar transferencia</span>
+      <span class="vm-subtitulo">{{ ODataP?.nombreEmpleado }}</span>
+    </div>
+    <button mat-icon-button type="button" (click)="fn_cerrar()"><mat-icon>close</mat-icon></button>
+  </div>
+
+  <form [formGroup]="pagoForm" (ngSubmit)="fn_firmarYRegistrar()">
+
+    <mat-dialog-content class="vm-content">
+
+      <div class="vm-aviso vm-aviso--error" *ngIf="sError">
+        <mat-icon>error</mat-icon>
+        <span>{{ sError }}</span>
+      </div>
+
+      <div class="vl-field">
+        <label class="vl-label">Referencia de la transferencia</label>
+        <div class="vl-wrap">
+          <mat-icon class="vl-prefix-icon">tag</mat-icon>
+          <input class="vl-input vl-input--prefix" type="text" formControlName="referenciaPago"
+                 cdkFocusInitial [maxlength]="iMaxReferencia" placeholder="Folio o clave de rastreo">
+        </div>
+        <span class="vm-error" *ngIf="pagoForm.get('referenciaPago')?.touched && pagoForm.get('referenciaPago')?.invalid">
+          La referencia es obligatoria.</span>
+      </div>
+
+      <p class="vm-dato-label">
+        Al continuar, el empleado firma de conformidad con su código de autorización o su rostro.
+        No se genera egreso de caja.
+      </p>
+
+    </mat-dialog-content>
+
+    <mat-dialog-actions align="end" class="vm-actions">
+      <button mat-stroked-button type="button" class="vl-btn-secondary" (click)="fn_cerrar()">Cerrar</button>
+      <button mat-flat-button type="submit" class="vl-btn-primary">
+        <mat-icon>draw</mat-icon>Firma del empleado y registrar
+      </button>
+    </mat-dialog-actions>
+
+  </form>
+
+</div>
+
+<app-spinner [hidden]="!bShowSpinner"></app-spinner>

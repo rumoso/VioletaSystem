@@ -60,6 +60,16 @@ export class VerificacionEntradasComponent implements OnInit, OnDestroy {
 
   };
 
+  // analisis/061: cuántos números de entrada distintos trae el filtro (lo
+  // manda el Back). Sin renglones marcados, Verificar / Recibir firman en
+  // bloque, y eso solo se permite con UN número de entrada.
+  iEntradasFiltro: number = 0;
+
+  get bFirmaBloqueNoPermitida(): boolean {
+    const bHaySeleccion = ( this.catlist || [] ).some( ( item: any ) => item.select == true );
+    return !bHaySeleccion && this.iEntradasFiltro > 1;
+  }
+
 // #endregion
 
   constructor(
@@ -313,6 +323,7 @@ exportDataToExcel( bCostos: boolean ): void {
         console.log(resp)
         this.catlist = resp.data.rows;
         this.pagination.length = resp.data.count;
+        this.iEntradasFiltro = Number( resp.data.iEntradas ) || 0;
         this.bShowSpinner = false;
       },
       error: (ex: HttpErrorResponse) => {

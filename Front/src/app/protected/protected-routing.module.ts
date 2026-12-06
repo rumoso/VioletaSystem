@@ -23,6 +23,7 @@ import { NominaListComponent } from "./pages/personal/nomina-list/nomina-list.co
 import { TimecardListComponent } from "./pages/personal/timecard-list/timecard-list.component";
 import { ComisionesComponent } from "./pages/operation/comisiones/comisiones.component";
 import { EgresosListComponent } from "./pages/sales/egresos-list/egresos-list.component";
+import { PagoNominasComponent } from "./pages/sales/pago-nominas/pago-nominas.component";
 import { RepcomprasproveedorComponent } from "./pages/reports/repcomprasproveedor/repcomprasproveedor.component";
 import { VerificacionEntradasComponent } from "./pages/operation/verificacion-entradas/verificacion-entradas.component";
 import { RepMobDineoelectComponent } from "./pages/reports/rep-mob-dineoelect/rep-mob-dineoelect.component";
@@ -130,6 +131,10 @@ const routes: Routes = [
         {
           path: 'egresosList',
           component: EgresosListComponent
+        },
+        {
+          path: 'pagoNominas',
+          component: PagoNominasComponent
         },
         {
           path: 'rep_compras_proveedor',

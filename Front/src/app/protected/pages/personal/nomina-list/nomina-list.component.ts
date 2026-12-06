@@ -15,6 +15,10 @@ import { MotivoCancelacionComponent } from '../../sales/mdl/motivo-cancelacion/m
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { fn_textoCombo } from '../../../utils/combo-texto.util';
+import { ActionAuthorizationComponent } from '../../security/users/mdl/action-authorization/action-authorization.component';
+import { NominaPagoTransferenciaComponent } from '../mdl/nomina-pago-transferencia/nomina-pago-transferencia.component';
+import { FORMAS_PAGO_NOMINA, FORMA_PAGO_TRANSFERENCIA, fn_estatusNomina, fn_formaPagoDesc } from 'src/app/protected/utils/nomina-estatus.util';
+import { fn_redondear } from 'src/app/protected/utils/numero.util';
 
 // Lista de nómina (analisis/007): un renglón por CORRIDA (lote), con
 // el detalle de sus empleados desplegable en línea — sin modal
@@ -114,8 +118,50 @@ export class NominaListComponent implements OnInit, OnDestroy {
     return this.authServ.hasPermissionAction('nomina_Eliminar');
   }
 
-  get bPuedePagar(): boolean {
+  // Aprobar (analisis/054): el botón lo ve quien prepara la nómina o
+  // quien aprueba; la autorización nomina_Aprobar se pide en el momento.
+  get bPuedeAprobar(): boolean {
+    return this.authServ.hasPermissionAction('nomina_Generar') || this.authServ.hasPermissionAction('nomina_Aprobar');
+  }
+
+  // nomina_Pagar desde analisis/054: registrar pagos por transferencia.
+  get bPuedeRegistrarTransferencia(): boolean {
     return this.authServ.hasPermissionAction('nomina_Pagar');
+  }
+
+  get bPuedeCambiarFormaPago(): boolean {
+    return this.authServ.hasPermissionAction('nomina_Generar');
+  }
+
+  readonly aFormasPago = FORMAS_PAGO_NOMINA;
+  readonly fn_estatus = fn_estatusNomina;
+  readonly fn_formaPagoDesc = fn_formaPagoDesc;
+
+  fn_bTransferencia( recibo: any ): boolean {
+    return Number(recibo?.idFormaPago) === FORMA_PAGO_TRANSFERENCIA;
+  }
+
+  fn_bFormaPagoEditable( recibo: any ): boolean {
+    return this.bPuedeCambiarFormaPago && (recibo.estatus === 'BORRADOR' || recibo.estatus === 'APROBADA');
+  }
+
+  // "2 aprobados · 3 pagados de 6"
+  fn_avanceDesc( item: any ): string {
+    const aPartes: string[] = [];
+    if (Number(item.iAprobados) > 0) { aPartes.push(`${ item.iAprobados } aprobado${ Number(item.iAprobados) === 1 ? '' : 's' }`); }
+    if (Number(item.iPagados) > 0) { aPartes.push(`${ item.iPagados } pagado${ Number(item.iPagados) === 1 ? '' : 's' }`); }
+    return aPartes.length ? `${ aPartes.join(' · ') } de ${ item.iEmpleados }` : '';
+  }
+
+  fn_tooltipEstatus( r: any ): string {
+    if (r.estatus === 'CANCELADA') { return r.motivoCancelacion || ''; }
+    if (r.estatus === 'PAGADA' && r.pagadaDateDesc) {
+      return `Pagado el ${ r.pagadaDateDesc }${ r.referenciaPago ? ' · transferencia, ref. ' + r.referenciaPago : '' }`;
+    }
+    if (r.estatus === 'APROBADA' && r.aprobadaDateDesc) {
+      return `Aprobado${ r.aproboNombre ? ' por ' + r.aproboNombre : '' } el ${ r.aprobadaDateDesc }`;
+    }
+    return '';
   }
 
   get bPuedeCancelar(): boolean {
@@ -313,31 +359,94 @@ export class NominaListComponent implements OnInit, OnDestroy {
 
   // ---- Acciones sobre UN empleado (analisis/013) ----
 
-  fn_pagarRecibo( item: any, recibo: any ) {
+  // Aprobar UN recibo (analisis/054): primero el aviso (días
+  // incompletos incluidos), luego la autorización súper especial
+  // nomina_Aprobar. Una autorización por recibo; no se guarda.
+  fn_aprobarRecibo( item: any, recibo: any ) {
 
-    this.servicesGServ.showDialog('¿Confirmar pago?'
-      , `Está a punto de pagar a "${ recibo.nombreEmpleado }" por ${ recibo.neto }. Solo se paga a esta persona; los demás del lote quedan igual.`
+    const iIncompletas = Number(recibo.iIncompletas) || 0;
+    const sNeto = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(fn_redondear(recibo.neto));
+
+    this.servicesGServ.showDialog('¿Aprobar recibo?'
+      , `Se aprobará el recibo de "${ recibo.nombreEmpleado }" (neto ${ sNeto }).`
+        + (iIncompletas > 0 ? ` Tiene ${ iIncompletas } día(s) incompleto(s) en el periodo: no suman horas.` : '')
+        + ' Ya aprobado no se puede editar. Se pedirá la autorización de quien aprueba.'
       , '¿Desea continuar?'
       , 'Si', 'No')
     .afterClosed().subscribe({
       next: (resp) => {
         if (resp) {
-          this.bShowSpinner = true;
-          this.nominaServ.CPagarRecibo(recibo.id)
-            .subscribe({
-              next: (resp2: any) => {
-                this.servicesGServ.showSnakbar(resp2.message);
-                this.bShowSpinner = false;
-                if (resp2.status === 0) {
-                  this.fn_refrescarCorrida(item.id);
-                }
-              },
-              error: (ex: HttpErrorResponse) => {
-                console.log(ex)
-                this.servicesGServ.showSnakbar('Problemas con el servicio');
-                this.bShowSpinner = false;
+          this.servicesGServ.showModalWithParams(ActionAuthorizationComponent, {
+            actionName: 'nomina_Aprobar'
+            , bShowAlert: false
+            , sTitulo: `Aprobar el recibo de ${ recibo.nombreEmpleado }`
+          }, '400px')
+          .afterClosed().subscribe({
+            next: (auth_idUser: any) => {
+              if (Number(auth_idUser) > 0) {
+                this.fn_aprobarReciboConAutorizacion(item, recibo, Number(auth_idUser));
               }
-            });
+            }
+          });
+        }
+      }
+    });
+  }
+
+  private fn_aprobarReciboConAutorizacion( item: any, recibo: any, auth_idUser: number ) {
+
+    this.bShowSpinner = true;
+    this.nominaServ.CAprobarRecibo(recibo.id, auth_idUser)
+      .subscribe({
+        next: (resp2: any) => {
+          this.servicesGServ.showSnakbar(resp2.message);
+          this.bShowSpinner = false;
+          if (resp2.status === 0) {
+            this.fn_refrescarCorrida(item.id);
+          }
+        },
+        error: (ex: HttpErrorResponse) => {
+          console.log(ex)
+          this.servicesGServ.showSnakbar('Problemas con el servicio');
+          this.bShowSpinner = false;
+        }
+      });
+  }
+
+  // Efectivo o Transferencia, mientras no esté pagado (nomina_Generar).
+  fn_cambiarFormaPago( item: any, recibo: any, idFormaPago: any ) {
+
+    const iForma = Number(idFormaPago);
+    if (iForma === Number(recibo.idFormaPago)) { return; }
+
+    this.bShowSpinner = true;
+    this.nominaServ.CCambiarFormaPago(recibo.id, iForma)
+      .subscribe({
+        next: (resp2: any) => {
+          this.servicesGServ.showSnakbar(resp2.message);
+          this.bShowSpinner = false;
+          this.fn_refrescarCorrida(item.id);
+        },
+        error: (ex: HttpErrorResponse) => {
+          console.log(ex)
+          this.servicesGServ.showSnakbar('Problemas con el servicio');
+          this.bShowSpinner = false;
+          this.fn_refrescarCorrida(item.id);
+        }
+      });
+  }
+
+  // Transferencia: referencia y firma del empleado, sin egreso (analisis/054).
+  fn_registrarTransferencia( item: any, recibo: any ) {
+
+    this.servicesGServ.showModalWithParams(NominaPagoTransferenciaComponent, {
+      idNominaRecibo: recibo.id,
+      nombreEmpleado: recibo.nombreEmpleado
+    }, '460px')
+    .afterClosed().subscribe({
+      next: (bPagado: any) => {
+        if (bPagado) {
+          this.fn_refrescarCorrida(item.id);
         }
       }
     });
@@ -348,10 +457,12 @@ export class NominaListComponent implements OnInit, OnDestroy {
     // Motivo en modal Angular, nunca window.prompt (regla del sistema):
     // el mismo modal que "Cancelar pago" dentro del recibo.
     this.servicesGServ.showModalWithParams(MotivoCancelacionComponent, {
-      titulo: 'Cancelar pago',
-      mensaje: `Se cancelará el pago de "${ recibo.nombreEmpleado }".`,
+      titulo: recibo.estatus === 'PAGADA' ? 'Cancelar pago' : 'Cancelar recibo aprobado',
+      mensaje: recibo.estatus === 'PAGADA'
+        ? `Se cancelará el pago de "${ recibo.nombreEmpleado }"${ recibo.idEgreso ? ' y su egreso de caja ' + recibo.idEgreso : '' }.`
+        : `Se cancelará el recibo aprobado de "${ recibo.nombreEmpleado }"; sus horas y comisiones quedan libres.`,
       sLabelMotivo: 'Motivo de la cancelación',
-      sBotonConfirmar: 'Cancelar pago'
+      sBotonConfirmar: 'Cancelar recibo'
     }, '520px')
     .afterClosed().subscribe({
       next: (motivo: any) => {
@@ -383,38 +494,8 @@ export class NominaListComponent implements OnInit, OnDestroy {
   }
 
   // ---- Acciones sobre la corrida completa (el lote) ----
-
-  fn_pagar( item: any ) {
-
-    // Desde analisis/062 ningún recibo se omite por días incompletos: los
-    // marcajes no se corrigen, así que se pagan con las horas que suman.
-    this.servicesGServ.showDialog('¿Confirmar pago?'
-      , `Está a punto de pagar los ${ item.iPendientes } recibo(s) que siguen pendientes en esta nómina. Después de pagar no se pueden editar.`
-      , '¿Desea continuar?'
-      , 'Si', 'No')
-    .afterClosed().subscribe({
-      next: (resp) => {
-        if (resp) {
-          this.bShowSpinner = true;
-          this.nominaServ.CPagar(item.id)
-            .subscribe({
-              next: (resp2: any) => {
-                this.servicesGServ.showSnakbar(resp2.message);
-                this.bShowSpinner = false;
-                if (resp2.status === 0) {
-                  this.fn_refrescarCorrida(item.id);
-                }
-              },
-              error: (ex: HttpErrorResponse) => {
-                console.log(ex)
-                this.servicesGServ.showSnakbar('Problemas con el servicio');
-                this.bShowSpinner = false;
-              }
-            });
-        }
-      }
-    });
-  }
+  // Sin aprobación ni pago en lote (analisis/054): se aprueba y se paga
+  // recibo por recibo.
 
   // Eliminación física (permiso especial nomina_Eliminar, solo
   // BORRADOR) de la corrida completa.

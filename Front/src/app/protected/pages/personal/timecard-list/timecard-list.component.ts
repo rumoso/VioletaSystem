@@ -20,7 +20,8 @@ import {
   fn_horasColor,
   fn_barraCumplimiento,
   BarraCumplimiento,
-  fn_chipsEstatus
+  fn_chipsEstatus,
+  fn_ligadaDesc
 } from './semana.util';
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
@@ -208,7 +209,7 @@ export class TimecardListComponent implements OnInit, OnDestroy {
 
   fn_pagoDesc( item: ResumenSemanalItem ): string {
     if (item.bPagada) {
-      return `Pagada (nómina #${ item.idNomina })`;
+      return `${ fn_ligadaDesc(item) } (nómina #${ item.idNomina })`;
     }
     if (item.bEnNominaBorrador) {
       return `En nómina #${ item.idNominaBorrador } (borrador)`;

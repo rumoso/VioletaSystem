@@ -9,6 +9,7 @@
         <select class="pcl-slim-input" [formControl]="estatusControl" (change)="fn_buscar()">
             <option value="">Todos</option>
             <option value="BORRADOR">Borrador</option>
+            <option value="APROBADA">Aprobada</option>
             <option value="PAGADA">Pagada</option>
             <option value="CANCELADA">Cancelada</option>
         </select>
@@ -105,25 +106,21 @@
                         </td>
                         <td class="textAlingCenter">
                             {{ item.iEmpleados }}
-                            <span class="nl-pagados" *ngIf="item.iPagados > 0"
+                            <span class="nl-pagados" *ngIf="fn_avanceDesc(item)"
                                 [class.nl-pagados--completo]="item.iPagados === item.iEmpleados">
-                                {{ item.iPagados }} de {{ item.iEmpleados }} pagados
+                                {{ fn_avanceDesc(item) }}
                             </span>
                         </td>
                         <td class="textAlingRight">{{ item.totalPercepciones | currency }}</td>
                         <td class="textAlingRight">{{ item.totalDeducciones | currency }}</td>
                         <td class="textAlingRight" [class.nl-neto-negativo]="item.totalNeto < 0">{{ item.totalNeto | currency }}</td>
                         <td class="textAlingCenter">
-                            <span class="pcl-chip"
-                                [class.pcl-chip-activo]="item.estatus === 'PAGADA'"
-                                [class.pcl-chip-neutro]="item.estatus === 'BORRADOR'"
-                                [class.pcl-chip-inactivo]="item.estatus === 'CANCELADA'">
-                                {{ item.estatus }}
+                            <span class="pcl-chip" [ngClass]="fn_estatus(item.estatus).sClase">
+                                {{ fn_estatus(item.estatus).sTexto }}
                             </span>
                         </td>
                         <td class="textAlingCenter">
-                            <mat-icon class="grid-action-icon colorGreen" *ngIf="item.iPendientes > 0 && bPuedePagar" [matTooltip]="'Pagar los ' + item.iPendientes + ' recibo(s) pendientes'" (click)="$event.stopPropagation(); fn_pagar(item)">payments</mat-icon>
-                            <mat-icon class="grid-action-icon colorRed" *ngIf="item.iPagados === 0 && bPuedeEliminar" matTooltip="Eliminar nómina completa" (click)="$event.stopPropagation(); fn_eliminar(item)">delete_forever</mat-icon>
+                            <mat-icon class="grid-action-icon colorRed" *ngIf="item.iPagados === 0 && item.iAprobados === 0 && bPuedeEliminar" matTooltip="Eliminar nómina completa" (click)="$event.stopPropagation(); fn_eliminar(item)">delete_forever</mat-icon>
                         </td>
                     </tr>
 
@@ -147,6 +144,7 @@
                                             <th class="textAlingRight">Percepciones</th>
                                             <th class="textAlingRight">Deducciones</th>
                                             <th class="textAlingRight">Neto</th>
+                                            <th class="textAlingCenter">Forma de pago</th>
                                             <th class="textAlingCenter">Estatus</th>
                                             <th class="textAlingCenter">Acciones</th>
                                         </tr>
@@ -157,24 +155,29 @@
                                                 <span class="pcl-principal">{{ r.nombreEmpleado }}</span>
                                                 <span class="pcl-secundario" *ngIf="r.bSinListadoBase"> · sin conceptos</span>
                                                 <span class="pcl-secundario nl-incompletos" *ngIf="r.estatus === 'BORRADOR' && r.iIncompletas > 0"> · {{ r.iIncompletas }} día(s) incompleto(s), no suman horas</span>
+                                                <span class="pcl-secundario nl-incompletos" *ngIf="r.bSinSucursal" matTooltip="No saldrá en ninguna caja: asígnale sucursal en Empleados o cámbialo a transferencia"> · sin sucursal, no sale en caja</span>
                                             </td>
                                             <td class="textAlingRight">{{ r.totalPercepciones | currency }}</td>
                                             <td class="textAlingRight">{{ r.totalDeducciones | currency }}</td>
                                             <td class="textAlingRight" [class.nl-neto-negativo]="r.neto < 0">{{ r.neto | currency }}</td>
+                                            <td class="textAlingCenter" (click)="$event.stopPropagation()">
+                                                <select class="pcl-slim-input nl-forma-pago" *ngIf="fn_bFormaPagoEditable(r)"
+                                                    [ngModel]="+r.idFormaPago" (ngModelChange)="fn_cambiarFormaPago(item, r, $event)">
+                                                    <option *ngFor="let f of aFormasPago" [ngValue]="f.id">{{ f.name }}</option>
+                                                </select>
+                                                <span *ngIf="!fn_bFormaPagoEditable(r)">{{ fn_formaPagoDesc(r.idFormaPago) }}</span>
+                                            </td>
                                             <td class="textAlingCenter">
-                                                <span class="pcl-chip"
-                                                    [class.pcl-chip-activo]="r.estatus === 'PAGADA'"
-                                                    [class.pcl-chip-neutro]="r.estatus === 'BORRADOR'"
-                                                    [class.pcl-chip-inactivo]="r.estatus === 'CANCELADA'"
-                                                    [matTooltip]="r.estatus === 'PAGADA' && r.pagadaDateDesc ? 'Pagado el ' + r.pagadaDateDesc : (r.motivoCancelacion || '')">
-                                                    {{ r.estatus }}
+                                                <span class="pcl-chip" [ngClass]="fn_estatus(r.estatus).sClase" [matTooltip]="fn_tooltipEstatus(r)">
+                                                    {{ fn_estatus(r.estatus).sTexto }}
                                                 </span>
                                             </td>
                                             <td class="textAlingCenter">
                                                 <mat-icon class="grid-action-icon colorGreen" matTooltip="Ver recibo" (click)="$event.stopPropagation(); fn_abrirRecibo(item, r)">receipt_long</mat-icon>
                                                 <mat-icon class="grid-action-icon" matTooltip="Exportar recibo a PDF" (click)="$event.stopPropagation(); fn_pdfRecibo(r)">picture_as_pdf</mat-icon>
-                                                <mat-icon class="grid-action-icon colorGreen" *ngIf="r.estatus === 'BORRADOR' && bPuedePagar" matTooltip="Pagar a este empleado" (click)="$event.stopPropagation(); fn_pagarRecibo(item, r)">payments</mat-icon>
-                                                <mat-icon class="grid-action-icon colorOrange" *ngIf="r.estatus === 'PAGADA' && bPuedeCancelar" matTooltip="Cancelar el pago de este empleado" (click)="$event.stopPropagation(); fn_cancelarRecibo(item, r)">undo</mat-icon>
+                                                <mat-icon class="grid-action-icon colorGreen" *ngIf="r.estatus === 'BORRADOR' && bPuedeAprobar" matTooltip="Aprobar este recibo (pide autorización)" (click)="$event.stopPropagation(); fn_aprobarRecibo(item, r)">task_alt</mat-icon>
+                                                <mat-icon class="grid-action-icon colorGreen" *ngIf="r.estatus === 'APROBADA' && fn_bTransferencia(r) && bPuedeRegistrarTransferencia" matTooltip="Registrar transferencia" (click)="$event.stopPropagation(); fn_registrarTransferencia(item, r)">account_balance</mat-icon>
+                                                <mat-icon class="grid-action-icon colorOrange" *ngIf="(r.estatus === 'APROBADA' || r.estatus === 'PAGADA') && bPuedeCancelar" [matTooltip]="r.estatus === 'PAGADA' ? 'Cancelar el pago de este empleado' : 'Cancelar este recibo aprobado'" (click)="$event.stopPropagation(); fn_cancelarRecibo(item, r)">undo</mat-icon>
                                                 <mat-icon class="grid-action-icon colorRed" *ngIf="r.estatus === 'BORRADOR' && bPuedeExcluir" matTooltip="Excluir de la nómina" (click)="$event.stopPropagation(); fn_excluir(item, r)">person_remove</mat-icon>
                                             </td>
                                         </tr>
@@ -199,20 +202,17 @@
             [class.vl-tarjeta--gris]="item.estatus === 'CANCELADA'">
             <div class="vl-tarjeta-head">
                 <span class="vl-tarjeta-titulo">{{ fn_periodoDesc(item) }}</span>
-                <span class="pcl-chip"
-                    [class.pcl-chip-activo]="item.estatus === 'PAGADA'"
-                    [class.pcl-chip-neutro]="item.estatus === 'BORRADOR'"
-                    [class.pcl-chip-inactivo]="item.estatus === 'CANCELADA'">
-                    {{ item.estatus }}
+                <span class="pcl-chip" [ngClass]="fn_estatus(item.estatus).sClase">
+                    {{ fn_estatus(item.estatus).sTexto }}
                 </span>
             </div>
             <dl class="vl-tarjeta-datos">
                 <dt>Empleados</dt>
                 <dd>
                     {{ item.iEmpleados }}
-                    <span class="nl-pagados" *ngIf="item.iPagados > 0"
+                    <span class="nl-pagados" *ngIf="fn_avanceDesc(item)"
                         [class.nl-pagados--completo]="item.iPagados === item.iEmpleados">
-                        {{ item.iPagados }} de {{ item.iEmpleados }} pagados
+                        {{ fn_avanceDesc(item) }}
                     </span>
                 </dd>
                 <dt>Percepciones</dt><dd>{{ item.totalPercepciones | currency }}</dd>
@@ -225,8 +225,7 @@
                     {{ expandidas.has(item.id) ? 'Ocultar empleados' : 'Ver empleados' }}
                 </button>
                 <span>
-                    <mat-icon class="grid-action-icon colorGreen" *ngIf="item.iPendientes > 0 && bPuedePagar" [matTooltip]="'Pagar los ' + item.iPendientes + ' recibo(s) pendientes'" (click)="$event.stopPropagation(); fn_pagar(item)">payments</mat-icon>
-                    <mat-icon class="grid-action-icon colorRed" *ngIf="item.iPagados === 0 && bPuedeEliminar" matTooltip="Eliminar nómina completa" (click)="$event.stopPropagation(); fn_eliminar(item)">delete_forever</mat-icon>
+                    <mat-icon class="grid-action-icon colorRed" *ngIf="item.iPagados === 0 && item.iAprobados === 0 && bPuedeEliminar" matTooltip="Eliminar nómina completa" (click)="$event.stopPropagation(); fn_eliminar(item)">delete_forever</mat-icon>
                 </span>
             </div>
 
@@ -248,25 +247,31 @@
                                 <span class="pcl-principal">{{ r.nombreEmpleado }}</span>
                                 <span class="pcl-secundario" *ngIf="r.bSinListadoBase"> · sin conceptos</span>
                                                 <span class="pcl-secundario nl-incompletos" *ngIf="r.estatus === 'BORRADOR' && r.iIncompletas > 0"> · {{ r.iIncompletas }} día(s) incompleto(s), no suman horas</span>
+                                <span class="pcl-secundario nl-incompletos" *ngIf="r.bSinSucursal"> · sin sucursal, no sale en caja</span>
                             </span>
-                            <span class="pcl-chip"
-                                [class.pcl-chip-activo]="r.estatus === 'PAGADA'"
-                                [class.pcl-chip-neutro]="r.estatus === 'BORRADOR'"
-                                [class.pcl-chip-inactivo]="r.estatus === 'CANCELADA'"
-                                [matTooltip]="r.estatus === 'PAGADA' && r.pagadaDateDesc ? 'Pagado el ' + r.pagadaDateDesc : (r.motivoCancelacion || '')">
-                                {{ r.estatus }}
+                            <span class="pcl-chip" [ngClass]="fn_estatus(r.estatus).sClase" [matTooltip]="fn_tooltipEstatus(r)">
+                                {{ fn_estatus(r.estatus).sTexto }}
                             </span>
                         </div>
                         <dl class="vl-tarjeta-datos">
                             <dt>Percepciones</dt><dd>{{ r.totalPercepciones | currency }}</dd>
                             <dt>Deducciones</dt><dd>{{ r.totalDeducciones | currency }}</dd>
                             <dt>Neto</dt><dd [class.nl-neto-negativo]="r.neto < 0">{{ r.neto | currency }}</dd>
+                            <dt>Forma de pago</dt>
+                            <dd (click)="$event.stopPropagation()">
+                                <select class="pcl-slim-input nl-forma-pago" *ngIf="fn_bFormaPagoEditable(r)"
+                                    [ngModel]="+r.idFormaPago" (ngModelChange)="fn_cambiarFormaPago(item, r, $event)">
+                                    <option *ngFor="let f of aFormasPago" [ngValue]="f.id">{{ f.name }}</option>
+                                </select>
+                                <span *ngIf="!fn_bFormaPagoEditable(r)">{{ fn_formaPagoDesc(r.idFormaPago) }}</span>
+                            </dd>
                         </dl>
                         <div class="nl-tarjeta-recibo-acciones">
                             <mat-icon class="grid-action-icon colorGreen" matTooltip="Ver recibo" (click)="$event.stopPropagation(); fn_abrirRecibo(item, r)">receipt_long</mat-icon>
                             <mat-icon class="grid-action-icon" matTooltip="Exportar recibo a PDF" (click)="$event.stopPropagation(); fn_pdfRecibo(r)">picture_as_pdf</mat-icon>
-                            <mat-icon class="grid-action-icon colorGreen" *ngIf="r.estatus === 'BORRADOR' && bPuedePagar" matTooltip="Pagar a este empleado" (click)="$event.stopPropagation(); fn_pagarRecibo(item, r)">payments</mat-icon>
-                            <mat-icon class="grid-action-icon colorOrange" *ngIf="r.estatus === 'PAGADA' && bPuedeCancelar" matTooltip="Cancelar el pago de este empleado" (click)="$event.stopPropagation(); fn_cancelarRecibo(item, r)">undo</mat-icon>
+                            <mat-icon class="grid-action-icon colorGreen" *ngIf="r.estatus === 'BORRADOR' && bPuedeAprobar" matTooltip="Aprobar este recibo (pide autorización)" (click)="$event.stopPropagation(); fn_aprobarRecibo(item, r)">task_alt</mat-icon>
+                            <mat-icon class="grid-action-icon colorGreen" *ngIf="r.estatus === 'APROBADA' && fn_bTransferencia(r) && bPuedeRegistrarTransferencia" matTooltip="Registrar transferencia" (click)="$event.stopPropagation(); fn_registrarTransferencia(item, r)">account_balance</mat-icon>
+                            <mat-icon class="grid-action-icon colorOrange" *ngIf="(r.estatus === 'APROBADA' || r.estatus === 'PAGADA') && bPuedeCancelar" [matTooltip]="r.estatus === 'PAGADA' ? 'Cancelar el pago de este empleado' : 'Cancelar este recibo aprobado'" (click)="$event.stopPropagation(); fn_cancelarRecibo(item, r)">undo</mat-icon>
                             <mat-icon class="grid-action-icon colorRed" *ngIf="r.estatus === 'BORRADOR' && bPuedeExcluir" matTooltip="Excluir de la nómina" (click)="$event.stopPropagation(); fn_excluir(item, r)">person_remove</mat-icon>
                         </div>
                     </div>

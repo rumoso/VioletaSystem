@@ -4,6 +4,7 @@ const bcryptjs = require('bcryptjs');
 const { dbConnection } = require('../database/config');
 const { fn_responderCombo } = require('../helpers/busquedaCombo');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
+const { fn_busquedaPalabras, fn_ordenListado } = require('../helpers/busquedaListado');
 
 
 const getSucursalesForAddUser = async(req, res = response) => {
@@ -240,7 +241,10 @@ const getSucursalesList = async(req, res = response) => {
 
     try {
 
-        const sBusqueda = String(search || '').trim();
+        // analisis/061: nombre + descripción + dirección por palabras (cuenta
+        // la coincidencia en cualquiera); relevancia y después el orden de
+        // siempre. Sigue sin paginar.
+        const oBusq = fn_busquedaPalabras( "CONCAT_WS( ' ', S.name, S.description, S.address )", search, 'bqTxt' );
         const iIncluirInactivas = ( bIncluirInactivas === true || bIncluirInactivas === 'true' || bIncluirInactivas == 1 ) ? 1 : 0;
 
         const rows = await dbConnection.query(
@@ -258,12 +262,9 @@ const getSucursalesList = async(req, res = response) => {
                 , ( SELECT COUNT(*) FROM sucursalesconfig AS SC WHERE SC.idSucursal = S.idSucursal ) AS usuariosConAcceso
              FROM sucursales AS S
              WHERE ( :iIncluirInactivas = 1 OR S.active = 1 )
-               AND ( :sBusqueda = ''
-                     OR S.name LIKE CONCAT('%', :sBusqueda, '%')
-                     OR S.description LIKE CONCAT('%', :sBusqueda, '%')
-                     OR S.address LIKE CONCAT('%', :sBusqueda, '%') )
-             ORDER BY S.active DESC, S.name ASC`,
-            { replacements: { sBusqueda, iIncluirInactivas }, type: dbConnection.QueryTypes.SELECT }
+               AND ${ oBusq.sWhere }
+             ORDER BY ${ fn_ordenListado( [ oBusq ], 'S.active DESC, S.name ASC' ) }`,
+            { replacements: { ...oBusq.oReplacements, iIncluirInactivas }, type: dbConnection.QueryTypes.SELECT }
         );
 
         const horarios = rows.length === 0 ? [] : await dbConnection.query(

@@ -468,13 +468,17 @@ const fn_getHorasSemanaHorario = async(idEmpleado, transaction) => {
 // --------------------------------------------------------------
 const fn_getEstadoPagoSemana = async(idEmpleado, fechaInicio, fechaFin, transaction) => {
 
+    // Las jornadas se ligan al APROBAR el recibo (analisis/054); el
+    // estatus del recibo dice si ya además se pagó (sEstatusRecibo).
     const [pagada] = await dbConnection.query(
-        `SELECT J.idNomina, N.fechaInicio, N.fechaFin, N.pagadaDate, COUNT(*) AS c
+        `SELECT J.idNomina, N.fechaInicio, N.fechaFin, N.pagadaDate, COUNT(*) AS c,
+                ( SELECT R.estatus FROM nomina_recibos AS R
+                  WHERE R.idNomina = J.idNomina AND R.idEmpleado = J.idEmpleado LIMIT 1 ) AS sEstatusRecibo
          FROM timecard_jornadas AS J
          INNER JOIN nomina AS N ON N.idNomina = J.idNomina
          WHERE J.idEmpleado = :idEmpleado AND J.fecha BETWEEN :fechaInicio AND :fechaFin
            AND J.estatus = 'INCLUIDA_EN_NOMINA' AND J.idNomina IS NOT NULL
-         GROUP BY J.idNomina, N.fechaInicio, N.fechaFin, N.pagadaDate
+         GROUP BY J.idNomina, J.idEmpleado, N.fechaInicio, N.fechaFin, N.pagadaDate
          ORDER BY c DESC LIMIT 1`,
         { replacements: { idEmpleado, fechaInicio, fechaFin }, type: dbConnection.QueryTypes.SELECT, transaction }
     );
@@ -500,6 +504,7 @@ const fn_getEstadoPagoSemana = async(idEmpleado, fechaInicio, fechaFin, transact
         bPagada: !!pagada,
         idNomina: pagada ? pagada.idNomina : null,
         pagadaDate: pagada ? pagada.pagadaDate : null,
+        sEstatusRecibo: pagada ? pagada.sEstatusRecibo : null,
         bEnNominaBorrador: !!enBorrador,
         idNominaBorrador: enBorrador ? enBorrador.idNomina : null
     };

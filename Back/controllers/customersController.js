@@ -3,17 +3,47 @@ const bcryptjs = require('bcryptjs');
 
 const { dbConnection } = require('../database/config');
 const { fn_ejecutarCombo } = require('../helpers/busquedaCombo');
+const { fn_paginaListado, fn_busquedaPalabras, fn_combinarBusquedas, fn_ordenListado } = require('../helpers/busquedaListado');
 
-const getCustomersListWithPage = async(req, res = response) => {
+// analisis/061: filtro COMÚN de Clientes (listado y encabezado de dinero
+// electrónico). Apellidos y Nombre siguen separados, cada uno por
+// palabras; se suman sus relevancias. Antes SP getCustomersListWithPage y
+// getSUMDineroElectHeader (se quedan sin uso).
+const fn_clientesFiltro = ( body = {} ) => {
 
     const {
         createDateStart = ''
         , createDateEnd = ''
         , name = ''
         , lastName = ''
-        
-        , search = ''
-        , limiter = 10
+    } = body;
+
+    const oApe = fn_busquedaPalabras( 'C.lastName', lastName, 'bqApe' );
+    const oNom = fn_busquedaPalabras( 'C.name', name, 'bqNom' );
+    const oBusq = fn_combinarBusquedas([ oApe, oNom ]);
+
+    // Sin fecha de inicio no se filtra por fecha (como el SP). Se decide
+    // aquí: MySQL no deja comparar un DATETIME contra '' aunque el OR ya
+    // lo descarte.
+    const sFecha = String( createDateStart || '' ) === ''
+        ? '1 = 1'
+        : 'C.createDate BETWEEN :createDateStart AND :createDateEnd';
+
+    return {
+        sWhere: `${ sFecha }
+            AND ${ oBusq.sWhere }`,
+        sOrderBy: fn_ordenListado( [ oApe, oNom ], 'C.idCustomer DESC' ),
+        oReplacements: {
+            createDateStart: createDateStart ?? '', createDateEnd: createDateEnd ?? '',
+            ...oBusq.oReplacements
+        }
+    };
+};
+
+const getCustomersListWithPage = async(req, res = response) => {
+
+    const {
+        limiter = 10
         , start = 0
     } = req.body;
 
@@ -21,9 +51,39 @@ const getCustomersListWithPage = async(req, res = response) => {
 
     try{
 
+        const oFiltro = fn_clientesFiltro( req.body );
+        const oPagina = fn_paginaListado( start, limiter );
+
+        const [ oCuenta ] = await dbConnection.query(
+            `SELECT COUNT(*) AS iRows FROM customers as C WHERE ${ oFiltro.sWhere }`,
+            { replacements: oFiltro.oReplacements, type: dbConnection.QueryTypes.SELECT }
+        );
+        const iRows = Number( oCuenta?.iRows ) || 0;
+
         var OSQL = await dbConnection.query(
-            `call getCustomersListWithPage(:createDateStart, :createDateEnd, :name, :lastName, :search, :start, :limiter)`,
-            { replacements: { createDateStart: createDateStart, createDateEnd: createDateEnd, name: name, lastName: lastName, search: search, start: start, limiter: limiter }, type: dbConnection.QueryTypes.RAW }
+            `SELECT
+            :iRows AS iRows
+            , C.idCustomer
+            , C.createDate
+            , C.name
+            , C.lastName
+            , C.address
+            , C.tel
+            , C.eMail
+            , IFNULL( EMM.electronicMoneySum ,0) AS electronicMoneySum
+            , C.active
+            FROM customers as C
+            LEFT JOIN
+            (
+                SELECT EM.idCustomer, ROUND( SUM( EM.amount ) ,2) AS electronicMoneySum
+                FROM electronic_money AS EM
+                WHERE EM.active = 1
+                GROUP BY EM.idCustomer
+            ) AS EMM ON EMM.idCustomer = C.idCustomer
+            WHERE ${ oFiltro.sWhere }
+            ORDER BY ${ oFiltro.sOrderBy }
+            LIMIT :start, :limiter`,
+            { replacements: { ...oFiltro.oReplacements, ...oPagina, iRows }, type: dbConnection.QueryTypes.SELECT }
         )
 
         if(OSQL.length == 0){
@@ -40,13 +100,17 @@ const getCustomersListWithPage = async(req, res = response) => {
         }
         else{
 
-            const iRows = ( OSQL.length > 0 ? OSQL[0].iRows: 0 );
-
+            // Encabezado con el MISMO filtro que la lista.
             var OSQL_getSUMDineroElectHeader = await dbConnection.query(
-            `call getSUMDineroElectHeader(:createDateStart, :createDateEnd, :name, :lastName)`,
-            { replacements: { createDateStart: createDateStart, createDateEnd: createDateEnd, name: name, lastName: lastName }, type: dbConnection.QueryTypes.RAW }
-        )
-            
+                `SELECT SUM( EM.amount ) AS sumDineroElectronico
+                FROM customers AS C
+                INNER JOIN electronic_money AS EM ON C.idCustomer = EM.idCustomer
+                WHERE C.active = 1
+                AND EM.active = 1
+                AND ${ oFiltro.sWhere }`,
+                { replacements: oFiltro.oReplacements, type: dbConnection.QueryTypes.SELECT }
+            )
+
             res.json({
                 status: 0,
                 message: "Ejecutado correctamente.",
@@ -56,11 +120,11 @@ const getCustomersListWithPage = async(req, res = response) => {
                     header: OSQL_getSUMDineroElectHeader[0]
                 }
             });
-            
+
         }
-        
+
     }catch(error){
-      
+
         res.json({
             status: 2,
             message: "Sucedió un error inesperado",

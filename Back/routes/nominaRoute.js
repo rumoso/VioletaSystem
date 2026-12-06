@@ -12,12 +12,18 @@ const {
     , deleteReciboDetalle
     , restablecerAjusteHoras
     , excluirRecibo
+    , aprobarRecibo
     , pagarRecibo
     , cancelarRecibo
     , pagarNomina
     , cancelarNomina
     , deleteNomina
     , getNominasByEmpleado
+    , cambiarFormaPagoRecibo
+    , getRecibosPorPagarEnCaja
+    , getNetoReciboParaPago
+    , pagarReciboEnCaja
+    , pagarReciboTransferencia
      } = require('../controllers/nominaController');
 
 const router = Router();
@@ -77,6 +83,49 @@ router.post('/excluirRecibo',[
     validarCampos
 
 ], excluirRecibo );
+
+// Aprobar un recibo (analisis/054): autorización súper especial
+// nomina_Aprobar, una por recibo.
+router.post('/aprobarRecibo',[
+    check('idNominaRecibo','El recibo es obligatorio').not().isEmpty(),
+    check('auth_idUser','La autorización especial es obligatoria').isInt({ gt: 0 }),
+    validarCampos
+
+], aprobarRecibo );
+
+router.post('/cambiarFormaPagoRecibo',[
+    check('idNominaRecibo','El recibo es obligatorio').not().isEmpty(),
+    check('idFormaPago','La forma de pago debe ser Efectivo o Transferencia').isIn([1, 6, '1', '6']),
+    validarCampos
+
+], cambiarFormaPagoRecibo );
+
+router.post('/getRecibosPorPagarEnCaja',[
+    check('idCaja','La caja es obligatoria').isInt({ gt: 0 }),
+    validarCampos
+
+], getRecibosPorPagarEnCaja );
+
+router.post('/getNetoReciboParaPago',[
+    check('idNominaRecibo','El recibo es obligatorio').not().isEmpty(),
+    check('idCaja','La caja es obligatoria').isInt({ gt: 0 }),
+    validarCampos
+
+], getNetoReciboParaPago );
+
+router.post('/pagarReciboEnCaja',[
+    check('idNominaRecibo','El recibo es obligatorio').not().isEmpty(),
+    check('idCaja','La caja es obligatoria').isInt({ gt: 0 }),
+    validarCampos
+
+], pagarReciboEnCaja );
+
+router.post('/pagarReciboTransferencia',[
+    check('idNominaRecibo','El recibo es obligatorio').not().isEmpty(),
+    check('referenciaPago','La referencia de la transferencia es obligatoria').not().isEmpty(),
+    validarCampos
+
+], pagarReciboTransferencia );
 
 router.post('/pagarRecibo',[
     check('idNominaRecibo','El recibo es obligatorio').not().isEmpty(),

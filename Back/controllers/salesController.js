@@ -7,6 +7,7 @@ const path = require('path');
 
 const { dbConnection } = require('../database/config');
 const { fn_responderCombo } = require('../helpers/busquedaCombo');
+const { fn_paginaListado, fn_busquedaPalabras, fn_busquedaCodigo, fn_combinarBusquedas, fn_ordenListado } = require('../helpers/busquedaListado');
 const { Console } = require('console');
 const { fn_registrarDestajoByTaller, fn_reversarComisionByOrigen, fn_reversarDestajoByTaller, fn_registrarComisionVentaSiPagada, fn_registrarComisionTallerSiPagado } = require('./comisionesTrackController');
 const { fn_recalcularUtilidadTaller, fn_recalcularUtilidadTallerByIdSale } = require('../helpers/tallerUtilidad');
@@ -233,16 +234,18 @@ const getVentasListWithPage = async(req, res = response) => {
 
         const sDesde = String( createDateStart || '' ).substring(0, 10);
         const sHasta = String( createDateEnd || '' ).substring(0, 10);
-        const sSearch = String( search || '' );
+        // analisis/061: el folio busca por contenido (helper de listados):
+        // idéntico → empieza → contiene, y después S.keyx DESC.
+        const oFolio = fn_busquedaCodigo( 'S.idSale', search, 'bqFolio' );
 
         // Canceladas: notas, renglones y pagos inactivos; si no, los activos.
         const replacements = {
+            ...oFolio.oReplacements,
             idUser: Number( idUserLogON ) || 0,
             activo: bCancel ? 0 : 1,
             idSucursal: Number( idSucursalLogON ) || 0,
             idCustomer: Number( idCustomer ) || 0,
             idSaleType: Number( idSaleType ) || 0,
-            search: `%${ sSearch }%`,
             desde: sDesde,
             hasta: sHasta,
             start: Math.max( 0, parseInt( start, 10 ) || 0 ),
@@ -267,7 +270,7 @@ const getVentasListWithPage = async(req, res = response) => {
             'S.active = :activo'
         ];
         if( replacements.idSucursal > 0 ) aWhere.push( 'S.idSucursal = :idSucursal' );
-        if( sSearch !== '' )              aWhere.push( 'S.idSale LIKE :search' );
+        if( oFolio.bConBusqueda )         aWhere.push( oFolio.sWhere );
         // Mismo rango que antes (los dos días completos), sin envolver la
         // columna en una función.
         if( sDesde !== '' )               aWhere.push( 'S.createDate >= CAST( :desde AS DATE ) AND S.createDate < DATE_ADD( CAST( :hasta AS DATE ), INTERVAL 1 DAY )' );
@@ -296,6 +299,7 @@ const getVentasListWithPage = async(req, res = response) => {
                 SELECT
                     :iRows AS iRows
                     , S.keyx AS _keyx
+                    , ${ oFolio.sScore } AS _score
                     , S.idSale
                     , S.createDate
                     , DATE_FORMAT( S.createDate, '%d-%m-%Y') AS createDateDate
@@ -362,10 +366,10 @@ const getVentasListWithPage = async(req, res = response) => {
                 LEFT JOIN sobre_taller_status AS STS ON S.idSale = STS.idSale AND S.idSucursal = STS.idSucursal
                 LEFT JOIN sobre_status_cat AS SSC ON STS.idStatusSobre = SSC.idStatusSobre
                 ${ sWhere }
-                ORDER BY S.keyx DESC
+                ORDER BY ${ fn_ordenListado( [ oFolio ], 'S.keyx DESC' ) }
                 LIMIT :start, :limiter
             ) AS Q
-            ORDER BY Q._keyx DESC`,
+            ORDER BY Q._score DESC, Q._keyx DESC`,
             { replacements: { ...replacements, iRows }, type: dbConnection.QueryTypes.SELECT }
         );
 
@@ -383,7 +387,7 @@ const getVentasListWithPage = async(req, res = response) => {
         }
         else{
 
-            OSQL.forEach( ( o ) => { delete o._keyx; } );
+            OSQL.forEach( ( o ) => { delete o._keyx; delete o._score; } );
 
             res.json({
                 status: 0,
@@ -1276,6 +1280,19 @@ const disabledEgresos = async(req, res) => {
 
     try{
 
+        // El egreso de un pago de nómina se cancela desde la nómina
+        // (analisis/054): así el recibo no queda pagado sin su egreso.
+        const aNomina = await dbConnection.query(
+            `SELECT idNominaRecibo FROM nomina_recibos WHERE idEgreso = :idEgreso LIMIT 1`,
+            { replacements: { idEgreso: String(idEgreso ?? '') }, type: dbConnection.QueryTypes.SELECT }
+        );
+        if (aNomina.length > 0) {
+            return res.json({
+                status: 1,
+                message: `Este egreso es el pago del recibo de nómina #${ aNomina[0].idNominaRecibo }: se cancela desde la nómina.`
+            });
+        }
+
         var OSQL = await dbConnection.query(`call disabledEgresos(
         '${ idEgreso }'
         )`)
@@ -1890,6 +1907,45 @@ const disabledPayment = async(req, res) => {
     }
 }
 
+// analisis/061: listado de Egresos / Ingresos (mismas columnas y filtros
+// de fecha e importe que los SP getEgresosListWithPage /
+// getIngresosListWithPage). Descripción por palabras con relevancia y
+// después E.keyx DESC. El total usa el mismo filtro en todas las páginas.
+const fn_movimientosListado = async ( sTabla, sId, { date = '', description = '', amount = 0, start = 0, limiter = 10 } = {} ) => {
+
+    const oBusq = fn_busquedaPalabras( 'E.description', description, 'bqDesc' );
+    const sFecha = String( date || '' ).substring( 0, 10 );
+    const nImporte = Number( amount ) || 0;
+
+    // amount es FLOAT: se compara contra un FLOAT, como hacía el SP.
+    const sWhere = `E.active = 1
+        AND ${ oBusq.sWhere }
+        AND ( :amount = 0 OR E.amount = CAST( :amount AS FLOAT ) )
+        AND ( :date = '' OR CAST( E.createDate AS DATE ) = CAST( :date AS DATE ) )`;
+    const oRepl = { ...oBusq.oReplacements, amount: nImporte, date: sFecha };
+
+    const [ oCuenta ] = await dbConnection.query(
+        `SELECT COUNT(*) AS iRows FROM ${ sTabla } AS E WHERE ${ sWhere }`,
+        { replacements: oRepl, type: dbConnection.QueryTypes.SELECT }
+    );
+
+    return dbConnection.query(
+        `SELECT
+            :iRows AS iRows
+            , E.${ sId }
+            , DATE_FORMAT( E.createDate, '%d-%m-%Y') AS createDateDate
+            , DATE_FORMAT( E.createDate, '%h:%i:%s %p') AS createDateHours
+            , E.description
+            , ROUND( E.amount ,2) AS amount
+            , E.active
+        FROM ${ sTabla } AS E
+        WHERE ${ sWhere }
+        ORDER BY ${ fn_ordenListado( [ oBusq ], 'E.keyx DESC' ) }
+        LIMIT :start, :limiter`,
+        { replacements: { ...oRepl, ...fn_paginaListado( start, limiter ), iRows: Number( oCuenta?.iRows ) || 0 }, type: dbConnection.QueryTypes.SELECT }
+    );
+};
+
 const getEgresosListWithPage = async(req, res = response) => {
 
     var {
@@ -1897,7 +1953,6 @@ const getEgresosListWithPage = async(req, res = response) => {
         , description = ''
         , amount = 0
 
-        , search = ''
         , limiter = 10
         , start = 0
 
@@ -1912,22 +1967,9 @@ const getEgresosListWithPage = async(req, res = response) => {
 
     try{
 
-        // Parámetros enlazados: una descripción con apóstrofe ya no rompe la
-        // consulta (antes se pegaba el texto directo en el SQL).
-        var OSQL = await dbConnection.query(
-            `call getEgresosListWithPage(:date, :description, :amount, :search, :start, :limiter)`,
-            {
-                replacements: {
-                    date: String(date || '').substring(0, 10)
-                    , description: String(description || '')
-                    , amount: Number(amount) || 0
-                    , search: String(search || '')
-                    , start: Number(start) || 0
-                    , limiter: Number(limiter) || 10
-                },
-                type: dbConnection.QueryTypes.RAW
-            }
-        )
+        // analisis/061: consulta directa (antes SP getEgresosListWithPage, se queda
+        // sin uso), parámetros enlazados. Descripción por palabras.
+        var OSQL = await fn_movimientosListado( 'egresos', 'idEgreso', { date, description, amount, start, limiter } );
 
         if(OSQL.length == 0){
 
@@ -2524,7 +2566,6 @@ const getIngresosListWithPage = async(req, res = response) => {
         , description = ''
         , amount = 0
 
-        , search = ''
         , limiter = 10
         , start = 0
 
@@ -2539,22 +2580,9 @@ const getIngresosListWithPage = async(req, res = response) => {
 
     try{
 
-        // Parámetros enlazados: una descripción con apóstrofe ya no rompe la
-        // consulta (antes se pegaba el texto directo en el SQL).
-        var OSQL = await dbConnection.query(
-            `call getIngresosListWithPage(:date, :description, :amount, :search, :start, :limiter)`,
-            {
-                replacements: {
-                    date: String(date || '').substring(0, 10)
-                    , description: String(description || '')
-                    , amount: Number(amount) || 0
-                    , search: String(search || '')
-                    , start: Number(start) || 0
-                    , limiter: Number(limiter) || 10
-                },
-                type: dbConnection.QueryTypes.RAW
-            }
-        )
+        // analisis/061: consulta directa (antes SP getIngresosListWithPage, se queda
+        // sin uso), parámetros enlazados. Descripción por palabras.
+        var OSQL = await fn_movimientosListado( 'ingresos', 'idIngreso', { date, description, amount, start, limiter } );
 
         if(OSQL.length == 0){
 
@@ -2634,7 +2662,7 @@ const getDatosRelacionadosByIDCorteCaja = async(req, res = response) => {
 };
 
 const getRepPagosCanceladosWithPage = async(req, res = response) => {
-    
+
     var {
         createDateStart = ''
         , createDateEnd = ''
@@ -2642,60 +2670,75 @@ const getRepPagosCanceladosWithPage = async(req, res = response) => {
         , idSale = ''
         , idPayment = ''
 
-        , search = ''
         , limiter = 10
         , start = 0
 
         , idUserLogON
         , idSucursalLogON
-       
+
     } = req.body;
-
-    //console.log(req.body)
-
-    //const dbConnectionNEW = await createConexion();
 
     try{
 
-        // var OSQL_Sum = await dbConnection.query(`call getRepVentasSumByIdSaleType(
-        //     ${idUserLogON}
-        //     , '${createDateStart.substring(0, 10)}'
-        //     , '${createDateEnd.substring(0, 10)}'
-        //     , ${idCustomer}
-        //     , ${idSaleType}
+        // analisis/061: consulta directa CON PARÁMETROS (antes SP
+        // getRepPagosCanceladosWithPage armado pegando el texto al SQL; se
+        // queda sin uso). Folio y pago por contenido; relevancia y después
+        // PC.createDate DESC.
+        const oFolio = fn_busquedaCodigo( 'S.idSale', idSale || '', 'bqFolio' );
+        const oPago = fn_busquedaCodigo( 'P.idPayment', idPayment || '', 'bqPago' );
+        const oBusq = fn_combinarBusquedas([ oFolio, oPago ]);
 
-        //     , ${bCancel}
-        //     , ${bPending}
-        //     , ${bPagada}
+        const sDesde = String( createDateStart || '' ).substring(0, 10);
+        const sFiltro = `
+            FROM payments_canceled AS PC
+            INNER JOIN payments AS P ON PC.idPayment = P.idPayment
+            INNER JOIN sales AS S ON P.idRelation = S.idSale
+            INNER JOIN sucursalesconfig AS SC ON S.idSucursal = SC.idSucursal
+            WHERE SC.idUser = :idUser
+            AND ( :idSucursal = 0 OR S.idSucursal = :idSucursal )
+            ${ sDesde === '' ? '' : 'AND PC.createDate >= CAST( :desde AS DATE ) AND PC.createDate < CAST( :hasta AS DATE ) + INTERVAL 1 DAY' }
+            AND ( :idCustomer = 0 OR S.idCustomer = :idCustomer )
+            AND ${ oBusq.sWhere }`;
 
-        //     , '${ search }'
-        //     , ${ start }
-        //     , ${ limiter }
+        const replacements = {
+            idUser: Number( idUserLogON ) || 0,
+            idSucursal: Number( idSucursalLogON ) || 0,
+            desde: sDesde,
+            hasta: String( createDateEnd || '' ).substring(0, 10),
+            idCustomer: Number( idCustomer ) || 0,
+            ...oBusq.oReplacements
+        };
 
-        //     , ${ idSucursalLogON }
-        //     )`)
+        const [ oCuenta ] = await dbConnection.query(
+            `SELECT COUNT(*) AS iRows ${ sFiltro }`,
+            { replacements, type: dbConnection.QueryTypes.SELECT }
+        );
 
-        //console.log( OSQL_Sum )
-
-
-
-        var OSQL = await dbConnection.query(`call getRepPagosCanceladosWithPage(
-            ${idUserLogON}
-            , '${ createDateStart.substring(0, 10) }'
-            , '${ createDateEnd.substring(0, 10) }'
-            , ${ idCustomer }
-            , '${ idSale }'
-            , '${ idPayment }'
-
-
-            , '${ search }'
-            , ${ start }
-            , ${ limiter }
-
-            , ${ idSucursalLogON }
-            )`)
-
-        //console.log(OSQL)
+        var OSQL = await dbConnection.query(
+            `SELECT
+            :iRows AS iRows
+            , PC.idPayment
+            , S.idSale
+            , PC.createDate
+            , DATE_FORMAT( PC.createDate, '%d-%m-%Y') AS createDateDate
+            , DATE_FORMAT( PC.createDate, '%h:%i:%s %p') AS createDateHours
+            , S.idSucursal
+            , SS.name AS sucursalDesc
+            , S.idSeller_idUser
+            , U.name AS sellerName
+            , S.idCustomer
+            , CONCAT( C.lastName, ' ',C.name ) AS customerName
+            , ROUND( IFNULL( P.pago ,0) ,2) AS totalPago
+            , IFNULL( CCI.idCorteCaja ,'') AS idCorteCaja
+            ${ sFiltro.replace( 'INNER JOIN sucursalesconfig AS SC', `INNER JOIN sucursales AS SS ON S.idSucursal = SS.idSucursal
+            INNER JOIN users AS U ON S.idSeller_idUser = U.idUser
+            INNER JOIN customers AS C ON S.idCustomer = C.idCustomer
+            LEFT JOIN corte_caja_ingresos AS CCI ON CCI.idPayment = PC.idPayment
+            INNER JOIN sucursalesconfig AS SC` ) }
+            ORDER BY ${ fn_ordenListado( [ oFolio, oPago ], 'PC.createDate DESC' ) }
+            LIMIT :start, :limiter`,
+            { replacements: { ...replacements, ...fn_paginaListado( start, limiter ), iRows: Number( oCuenta?.iRows ) || 0 }, type: dbConnection.QueryTypes.SELECT }
+        )
 
         if(OSQL.length == 0){
 
@@ -2712,25 +2755,20 @@ const getRepPagosCanceladosWithPage = async(req, res = response) => {
         else{
 
             const iRows = ( OSQL.length > 0 ? OSQL[0].iRows: 0 );
-            
+
             res.json({
                 status: 0,
                 message: "Ejecutado correctamente.",
                 data:{
                     count: iRows,
-                    rows: OSQL,
-                    //repVentasSumByIdSaleType: OSQL_Sum
+                    rows: OSQL
                 }
             });
-            
+
         }
 
-        // await dbConnectionNEW.close();
-        
     }catch(error){
 
-        // await dbConnectionNEW.close();
-      
         res.json({
             status: 2,
             message: "Sucedió un error inesperado",
@@ -2787,9 +2825,23 @@ const fn_repPagosFiltro = ( body, { bAplicarSoloIngreso = true } = {} ) => {
     if( replacements.idSucursal > 0 )          aWhere.push( 'S.idSucursal = :idSucursal' );
     if( replacements.desde !== '' )            aWhere.push( 'P.createDate >= CAST( :desde AS DATE ) AND P.createDate < CAST( :hasta AS DATE ) + INTERVAL 1 DAY' );
     if( replacements.idCustomer > 0 )          aWhere.push( 'S.idCustomer = :idCustomer' );
-    if( replacements.idSale !== '' )           aWhere.push( 'S.idSale = :idSale' );
-    if( replacements.idPayment !== '' )        aWhere.push( 'P.idPayment = :idPayment' );
-    if( replacements.idCorteCaja !== '' )      aWhere.push( 'EXISTS ( SELECT 1 FROM corte_caja_ingresos AS CCF WHERE CCF.idPayment = P.idPayment AND CCF.idCorteCaja = :idCorteCaja )' );
+    // analisis/061: folio, pago y corte por contenido (helper de listados):
+    // idéntico → empieza → contiene. Lista, resumen y exportación usan
+    // este mismo filtro.
+    const oFolio = fn_busquedaCodigo( 'S.idSale', replacements.idSale, 'bqFolio' );
+    const oPago = fn_busquedaCodigo( 'P.idPayment', replacements.idPayment, 'bqPago' );
+    const oCorteCod = fn_busquedaCodigo( 'CCF.idCorteCaja', replacements.idCorteCaja, 'bqCorte' );
+    const oCorte = {
+        ...oCorteCod,
+        sWhere: `EXISTS ( SELECT 1 FROM corte_caja_ingresos AS CCF WHERE CCF.idPayment = P.idPayment AND ${ oCorteCod.sWhere } )`,
+        sScore: `IFNULL( ( SELECT MAX( ${ oCorteCod.sScore } ) FROM corte_caja_ingresos AS CCF WHERE CCF.idPayment = P.idPayment ), 0 )`
+    };
+    const aBusquedas = [ oFolio, oPago, oCorte ];
+    Object.assign( replacements, oFolio.oReplacements, oPago.oReplacements, oCorteCod.oReplacements );
+
+    if( oFolio.bConBusqueda )                  aWhere.push( oFolio.sWhere );
+    if( oPago.bConBusqueda )                   aWhere.push( oPago.sWhere );
+    if( oCorte.bConBusqueda )                  aWhere.push( oCorte.sWhere );
     if( replacements.idSeller > 0 )            aWhere.push( 'S.idSeller_idUser = :idSeller' );
     if( replacements.idFormaPago > 0 )         aWhere.push( 'P.idFormaPago = :idFormaPago' );
     if( replacements.idSaleType > 0 )          aWhere.push( 'S.idSaleType = :idSaleType' );
@@ -2804,7 +2856,12 @@ const fn_repPagosFiltro = ( body, { bAplicarSoloIngreso = true } = {} ) => {
     const bFiltroPorPago = replacements.idCustomer > 0 || replacements.idSale !== '' || replacements.idPayment !== ''
         || replacements.idCorteCaja !== '' || replacements.idSeller > 0 || replacements.idFormaPago > 0 || replacements.idSaleType > 0;
 
-    return { replacements, sDesde, bSolo, bFiltroPorPago };
+    // Relevancia de los códigos (0 sin texto): para ordenar la lista.
+    const sScore = aBusquedas.some( o => o.bConBusqueda )
+        ? `( ${ aBusquedas.filter( o => o.bConBusqueda ).map( o => o.sScore ).join( ' + ' ) } )`
+        : '0';
+
+    return { replacements, sDesde, bSolo, bFiltroPorPago, sScore };
 
 };
 
@@ -2825,7 +2882,7 @@ const getRepPagosWithPage = async(req, res = response) => {
 
     try{
 
-        const { replacements: oFiltro, sDesde } = fn_repPagosFiltro( req.body );
+        const { replacements: oFiltro, sDesde, sScore } = fn_repPagosFiltro( req.body );
 
         const replacements = {
             ...oFiltro,
@@ -2882,9 +2939,9 @@ const getRepPagosWithPage = async(req, res = response) => {
                 , IFNULL( CCI.idCorteCaja ,'') AS idCorteCaja
 
             FROM (
-                SELECT P.idPayment, P.keyx
+                SELECT P.idPayment, P.keyx, ${ sScore } AS _score
                 ${ sDesde }
-                ORDER BY P.keyx DESC
+                ORDER BY ${ sScore === '0' ? '' : '_score DESC, ' }P.keyx DESC
                 LIMIT :start, :limiter
             ) AS PAG
             INNER JOIN payments AS P ON P.idPayment = PAG.idPayment
@@ -2895,7 +2952,7 @@ const getRepPagosWithPage = async(req, res = response) => {
             LEFT JOIN forma_pago AS FP ON FP.idFormaPago = P.idFormaPago
             LEFT JOIN sales_type AS ST ON ST.idSaleType = S.idSaleType
             LEFT JOIN corte_caja_ingresos AS CCI ON CCI.idPayment = P.idPayment
-            ORDER BY PAG.keyx DESC`,
+            ORDER BY PAG._score DESC, PAG.keyx DESC`,
             { replacements: { ...replacements, iRows }, type: dbConnection.QueryTypes.SELECT }
         );
 
@@ -4483,7 +4540,9 @@ const getTallerPaginado = async(req, res = response) => {
         const payActive       = bCancel === 1 ? 0 : 1;
         const dateStart       = createDateStart ? createDateStart.substring(0, 10) : '';
         const dateEnd         = createDateEnd   ? createDateEnd.substring(0, 10)   : '';
-        const idSaleSearch    = idSale ? `%${idSale}%` : null;
+        // analisis/061: el folio busca por contenido (helper de listados):
+        // idéntico → empieza → contiene, y después T.idTaller DESC.
+        const oFolio          = fn_busquedaCodigo( 'T.idSale', idSale || '', 'bqFolio' );
 
         // Abonado de un folio y días de vencido: los mismos que pinta la lista
         // y que usa la consulta del panel (helpers/tallerListaSql.js).
@@ -4497,7 +4556,7 @@ const getTallerPaginado = async(req, res = response) => {
               -- Los borradores internos no existen para el negocio (analisis/041).
               AND T.bInterno = 0
               AND ( :idTallerStatus = 7 OR T.active = :activeFilter )
-              AND ( :idSaleSearch IS NULL OR T.idSale LIKE :idSaleSearch )
+              AND ${ oFolio.sWhere }
               ${ dateStart === '' ? '' : `-- Mismo rango (los dos días completos), sin función sobre la columna.
               AND T.createDate >= CAST(:dateStart AS DATE) AND T.createDate < DATE_ADD( CAST(:dateEnd AS DATE), INTERVAL 1 DAY )` }
               AND ( :idCustomer = 0  OR T.idCustomer = :idCustomer )
@@ -4521,7 +4580,7 @@ const getTallerPaginado = async(req, res = response) => {
             payActive,
             dateStart,
             dateEnd,
-            idSaleSearch,
+            ...oFolio.oReplacements,
             idCustomer: idCustomer || 0,
             idTallerStatus: idTallerStatus || 0,
             idTecnico: idTecnico || 0,
@@ -4552,7 +4611,7 @@ const getTallerPaginado = async(req, res = response) => {
         // ── DATOS PAGINADOS ──────────────────────────────────────────────────────
         const rows = await dbConnection.query(`
             ${ fn_sqlTallerRenglones( whereBase ) }
-            ORDER BY T.idTaller DESC
+            ORDER BY ${ fn_ordenListado( [ oFolio ], 'T.idTaller DESC' ) }
             LIMIT :start, :limiter
         `, { replacements, type: dbConnection.QueryTypes.SELECT });
 

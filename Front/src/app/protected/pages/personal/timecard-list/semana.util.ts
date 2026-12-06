@@ -143,9 +143,17 @@ export interface ResumenSemanalItem {
   bPagada: boolean;
   idNomina: number | null;
   pagadaDate?: string | null;
+  // Estatus del recibo de esa nómina (analisis/054): las jornadas se ligan
+  // al APROBAR, así que bPagada solo dice "ligada a la nómina #N".
+  sEstatusRecibo?: string | null;
   bEnNominaBorrador: boolean;
   idNominaBorrador: number | null;
   iComentarios?: number;
+}
+
+// "Aprobada" o "Pagada" para una semana ligada a una nómina (analisis/054).
+export function fn_ligadaDesc( item: ResumenSemanalItem ): string {
+  return item.sEstatusRecibo === 'APROBADA' ? 'Aprobada' : 'Pagada';
 }
 
 export function fn_horasFmt( n: number ): string {

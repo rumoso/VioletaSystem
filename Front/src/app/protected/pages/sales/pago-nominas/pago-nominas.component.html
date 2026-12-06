@@ -1,0 +1,91 @@
+<div class="egl-page">
+
+  <!-- ═══════════════ SIN CAJA ═══════════════ -->
+  <div class="egl-card pgn-sin-caja" *ngIf="cajaImpServ.bCargado && idCaja === 0">
+    <mat-icon>point_of_sale</mat-icon>
+    <span>No tienes una caja abierta. Ábrela en "Mi cuenta" para pagar nóminas.</span>
+  </div>
+
+  <!-- ═══════════════ FILTROS ═══════════════ -->
+  <div class="egl-card egl-filters" *ngIf="idCaja > 0">
+
+    <div class="egl-filters-row">
+      <div class="egl-field egl-field--desc">
+        <label class="egl-label">Empleado</label>
+        <div class="egl-wrap">
+          <mat-icon class="egl-wrap-icon">search</mat-icon>
+          <input type="text"
+            class="egl-input egl-input--with-icon"
+            placeholder="Buscar por nombre"
+            [(ngModel)]="sBuscar"
+            (keyup.enter)="fn_buscar()">
+        </div>
+      </div>
+    </div>
+
+    <div class="egl-filters-btns">
+      <button mat-stroked-button class="egl-btn-secondary" (click)="fn_limpiar()">
+        <mat-icon>filter_alt_off</mat-icon>
+        Limpiar
+      </button>
+      <button mat-flat-button class="egl-btn-primary" (click)="fn_buscar()">
+        <mat-icon>search</mat-icon>
+        Buscar
+      </button>
+      <div class="egl-divider-v"></div>
+      <span class="egl-count-badge">{{ pagination.length | number }} {{ pagination.length === 1 ? 'recibo por pagar' : 'recibos por pagar' }}</span>
+      <div class="vl-spacer"></div>
+      <span class="pgn-caja"><mat-icon>point_of_sale</mat-icon>{{ cajaImpServ.selectCajas.cajaDesc }}</span>
+    </div>
+
+  </div>
+
+  <!-- ═══════════════ TABLA (sin importes) ═══════════════ -->
+  <div class="egl-card egl-content" *ngIf="idCaja > 0">
+
+    <div class="egl-table-wrapper">
+      <table class="egl-table">
+        <thead>
+          <tr>
+            <th class="egl-th egl-th--center">Acciones</th>
+            <th class="egl-th egl-th--left">Empleado</th>
+            <th class="egl-th egl-th--left">Periodo</th>
+            <th class="egl-th egl-th--center">Aprobado</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let item of oData" class="egl-tr">
+            <td class="egl-td egl-td--center egl-td--actions">
+              <div class="egl-actions">
+                <button mat-flat-button class="egl-btn-primary pgn-btn-pagar" (click)="fn_pagar(item)">
+                  <mat-icon>draw</mat-icon>Pagar
+                </button>
+              </div>
+            </td>
+            <td class="egl-td egl-td--left">{{ item.nombreEmpleado }}</td>
+            <td class="egl-td egl-td--left">{{ fn_periodo(item) }}</td>
+            <td class="egl-td egl-td--center egl-td--date">
+              <span class="egl-date">{{ item.aprobadaDateDesc }}</span>
+            </td>
+          </tr>
+          <tr *ngIf="!oData || oData.length === 0">
+            <td colspan="4" class="egl-empty">
+              <mat-icon>payments</mat-icon>
+              <span>No hay recibos de nómina por pagar en esta caja</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="egl-pagination">
+      <app-pagination *ngIf="oData" [IPagination]="pagination"
+        (OPagination)="changePagination($event)">
+      </app-pagination>
+    </div>
+
+  </div>
+
+</div>
+
+<app-spinner [hidden]="!bShowSpinner"></app-spinner>

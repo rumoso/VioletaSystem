@@ -4,6 +4,32 @@ const moment = require('moment');
 const { dbConnection } = require('../database/config');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
 const { fn_getResumenPeriodo, fn_getResumenPendiente, fn_getHorasSemanaHorario, fn_getComentariosAsistencia } = require('./timecardController');
+const { fn_identificarFirma } = require('./authorizationActionsController');
+const { fn_tieneAccion } = require('../helpers/permisos');
+const { fn_busquedaPalabras, fn_combinarBusquedas, fn_ordenListado, fn_paginaListado } = require('../helpers/busquedaListado');
+
+// Formas de pago de un recibo (analisis/054).
+const FORMA_PAGO_EFECTIVO = 1;
+const FORMA_PAGO_TRANSFERENCIA = 6;
+
+// Datos de aprobación y pago de un recibo `R` (analisis/054), para el
+// detalle de la corrida y el recibo. Necesitan SQL_JOINS_PAGO_RECIBO y el
+// empleado como `E`.
+const SQL_PAGO_RECIBO = `
+    R.idFormaPago, IFNULL(FP_R.name, '') AS formaPagoNombre,
+    R.aprobadaDate, DATE_FORMAT(R.aprobadaDate, '%d-%m-%Y %H:%i') AS aprobadaDateDesc,
+    IFNULL(U_AP.name, '') AS aproboNombre,
+    DATE_FORMAT(R.pagadaDate, '%d-%m-%Y %H:%i') AS pagadaDateHoraDesc,
+    IFNULL(U_PG.name, '') AS pagoNombre,
+    IFNULL(U_RC.name, '') AS recibioNombre,
+    R.idEgreso, R.referenciaPago,
+    ( R.idFormaPago = ${ FORMA_PAGO_EFECTIVO } AND R.estatus IN ('BORRADOR', 'APROBADA') AND E.idSucursal IS NULL ) AS bSinSucursal`;
+
+const SQL_JOINS_PAGO_RECIBO = `
+    LEFT JOIN forma_pago AS FP_R ON FP_R.idFormaPago = R.idFormaPago
+    LEFT JOIN users AS U_AP ON U_AP.idUser = R.idAprobacionUser
+    LEFT JOIN users AS U_PG ON U_PG.idUser = R.idPagoUser
+    LEFT JOIN users AS U_RC ON U_RC.idUser = R.idRecibioUser`;
 
 // Pago de nómina (analisis/007-pago-nomina.md). Registro histórico en
 // tres niveles (nomina, nomina_recibos, nomina_recibo_detalle) como
@@ -12,9 +38,10 @@ const { fn_getResumenPeriodo, fn_getResumenPendiente, fn_getHorasSemanaHorario, 
 // compartida — nunca createConexion(); toda operación multi-statement
 // va con `dbConnection.transaction()` y COMMIT/ROLLBACK estricto.
 
-// Totales de un recibo a partir de sus líneas de detalle. "Comisiones"
-// es la única línea cuyo monto puede venir en negativo (bEsComisiones);
-// en ese caso se suma tal cual al neto aunque esté tipada PERCEPCION.
+// Totales de un recibo a partir de sus líneas de detalle. Las líneas de
+// comisión (bEsComisiones: una por tipo de la bitácora, analisis/051, o
+// la "Comisiones" única de recibos anteriores) son las únicas cuyo monto
+// puede venir en negativo; en ese caso se suma tal cual al neto aunque esté tipada PERCEPCION.
 // Para las demás líneas, el monto siempre es positivo y el signo lo
 // da el tipo (PERCEPCION suma, DEDUCCION resta).
 const _fn_calcularTotales = (rows) => {
@@ -294,6 +321,38 @@ const _fn_aplicarAjusteHoras = async(idNominaRecibo, idUserLogON, transaction) =
 
 // --------------------------------------------------------------
 
+// Comisiones desglosadas (analisis/051): una línea del recibo por cada
+// `comisiones_track.tipo`. El catálogo de tipos es abierto (008): un
+// tipo que no esté aquí sale con su propio nombre en formato legible,
+// sin tocar la nómina.
+const _aLineasComision = [
+    { tipo: 'DESTAJO',         nombre: 'Destajo' },
+    { tipo: 'DESTAJO_INTERNO', nombre: 'Destajo taller interno' },
+    { tipo: 'VENTA',           nombre: 'Comisiones por venta' },
+    { tipo: 'MANUAL',          nombre: 'Comisiones manuales' }
+];
+
+const fn_nombreLineaComision = (tipo) => {
+    const sTipo = String(tipo || '').trim();
+    const oConocido = _aLineasComision.find(l => l.tipo === sTipo.toUpperCase());
+    if (oConocido) return oConocido.nombre;
+
+    const sLegible = sTipo.replace(/_/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+    return sLegible ? sLegible.charAt(0).toUpperCase() + sLegible.slice(1) : 'Comisiones';
+};
+
+// Orden de salida: los tipos conocidos en el orden de la tabla y
+// después los demás por nombre.
+const fn_ordenarLineasComision = (lineas) => {
+    const fnPos = (tipo) => {
+        const i = _aLineasComision.findIndex(l => l.tipo === String(tipo || '').toUpperCase());
+        return i >= 0 ? i : _aLineasComision.length;
+    };
+    return [ ...lineas ].sort((a, b) =>
+        (fnPos(a.tipo) - fnPos(b.tipo)) || fn_nombreLineaComision(a.tipo).localeCompare(fn_nombreLineaComision(b.tipo), 'es')
+    );
+};
+
 const generarNomina = async(req, res = response) => {
 
     const {
@@ -428,22 +487,29 @@ const generarNomina = async(req, res = response) => {
 
             // Comisiones pendientes (bitácora analisis/008) — sin fechas
             // se toman TODAS las pendientes del empleado; con fechas,
-            // solo las del rango. Puede resultar negativa.
-            const [comisionesRow] = await dbConnection.query(
-                `SELECT IFNULL(SUM(monto), 0) AS total FROM comisiones_track
+            // solo las del rango. Una línea por tipo (analisis/051), cada
+            // una neta de su tipo: puede quedar negativa aunque las otras
+            // no, y no se compensan entre sí. Un tipo que suma 0 no lleva
+            // línea. Pagar/cancelar siguen ligando/liberando todos los
+            // renglones del rango; el desglose es solo del recibo.
+            const comisionesRows = await dbConnection.query(
+                `SELECT tipo, IFNULL(SUM(monto), 0) AS total FROM comisiones_track
                  WHERE idUser = :idUser AND estatus = 'PENDIENTE'
                  AND ( :fechaInicio IS NULL OR fecha >= :fechaInicio )
-                 AND ( :fechaFin IS NULL OR fecha <= :fechaFin )`,
+                 AND ( :fechaFin IS NULL OR fecha <= :fechaFin )
+                 GROUP BY tipo`,
                 { replacements: { idUser: emp.idUser, fechaInicio: sFechaInicio, fechaFin: sFechaFin }, type: dbConnection.QueryTypes.SELECT, transaction }
             );
 
-            const totalComisiones = parseFloat(comisionesRow.total) || 0;
+            for (const c of fn_ordenarLineasComision(comisionesRows)) {
 
-            if (totalComisiones !== 0) {
+                const montoTipo = Math.round((parseFloat(c.total) || 0) * 100) / 100;
+                if (montoTipo === 0) continue;
+
                 await dbConnection.query(
                     `INSERT INTO nomina_recibo_detalle (idNominaRecibo, conceptoDesc, tipo, monto, bEsComisiones, createDate, idCreateUser)
-                     VALUES (:idNominaRecibo, 'Comisiones', 'PERCEPCION', :monto, 1, :createDate, :idCreateUser)`,
-                    { replacements: { idNominaRecibo, monto: totalComisiones, createDate: oGetDateNow, idCreateUser: idUserLogON }, type: dbConnection.QueryTypes.INSERT, transaction }
+                     VALUES (:idNominaRecibo, :conceptoDesc, 'PERCEPCION', :monto, 1, :createDate, :idCreateUser)`,
+                    { replacements: { idNominaRecibo, conceptoDesc: fn_nombreLineaComision(c.tipo), monto: montoTipo, createDate: oGetDateNow, idCreateUser: idUserLogON }, type: dbConnection.QueryTypes.INSERT, transaction }
                 );
             }
 
@@ -516,6 +582,8 @@ const getNominasList = async(req, res = response) => {
                 N.totalPercepciones, N.totalDeducciones, N.totalNeto,
                 ( SELECT COUNT(*) FROM nomina_recibos WHERE idNomina = N.idNomina ) AS iEmpleados,
                 ( SELECT COUNT(*) FROM nomina_recibos WHERE idNomina = N.idNomina AND estatus = 'PAGADA' ) AS iPagados,
+                ( SELECT COUNT(*) FROM nomina_recibos WHERE idNomina = N.idNomina AND estatus = 'APROBADA' ) AS iAprobados,
+                ( SELECT COUNT(*) FROM nomina_recibos WHERE idNomina = N.idNomina AND estatus = 'CANCELADA' ) AS iCancelados,
                 ( SELECT COUNT(*) FROM nomina_recibos WHERE idNomina = N.idNomina AND estatus = 'BORRADOR' ) AS iPendientes
              FROM nomina AS N
              ${ sJoinEmpleados }
@@ -586,12 +654,20 @@ const getNominaDetalle = async(req, res = response) => {
             )
             : row;
 
+        // Aprobación y pago (analisis/054): forma de pago, quién aprobó,
+        // quién entregó y quién recibió. bSinSucursal marca los recibos en
+        // efectivo cuyo empleado no tiene sucursal: no saldrán en ninguna
+        // caja hasta que se le asigne una (o se pasen a transferencia).
         const recibos = await dbConnection.query(
-            `SELECT idNominaRecibo AS id, idEmpleado, nombreEmpleado, totalPercepciones, totalDeducciones, neto, bSinListadoBase,
-                    estatus, pagadaDate, motivoCancelacion, iIncompletas, sAjusteHorasMotivo,
-                    ( estatus = 'BORRADOR' ) AS bPagable,
-                    DATE_FORMAT(pagadaDate, '%d-%m-%Y') AS pagadaDateDesc
-             FROM nomina_recibos WHERE idNomina = :id ORDER BY nombreEmpleado ASC`,
+            `SELECT R.idNominaRecibo AS id, R.idEmpleado, R.idUser, R.nombreEmpleado, R.totalPercepciones, R.totalDeducciones, R.neto, R.bSinListadoBase,
+                    R.estatus, R.pagadaDate, R.motivoCancelacion, R.iIncompletas, R.sAjusteHorasMotivo,
+                    ( R.estatus = 'BORRADOR' ) AS bAprobable,
+                    DATE_FORMAT(R.pagadaDate, '%d-%m-%Y') AS pagadaDateDesc,
+                    ${ SQL_PAGO_RECIBO }
+             FROM nomina_recibos AS R
+             LEFT JOIN empleados AS E ON E.idEmpleado = R.idEmpleado
+             ${ SQL_JOINS_PAGO_RECIBO }
+             WHERE R.idNomina = :id ORDER BY R.nombreEmpleado ASC`,
             { replacements: { id }, type: dbConnection.QueryTypes.SELECT }
         );
 
@@ -652,6 +728,7 @@ const getRecibo = async(req, res = response) => {
                     DATE_FORMAT(N.fechaInicio, '%d-%m-%Y') AS fechaInicioDesc,
                     DATE_FORMAT(N.fechaFin, '%d-%m-%Y') AS fechaFinDesc,
                     DATE_FORMAT(R.pagadaDate, '%d-%m-%Y') AS pagadaDateDesc,
+                    ${ SQL_PAGO_RECIBO },
                     IFNULL( ( SELECT GROUP_CONCAT( R.name ORDER BY R.name SEPARATOR ', ' )
                    FROM rolesconfig AS RC INNER JOIN roles AS R ON R.idRol = RC.idRol
                    WHERE RC.idUser = R_U.idUser AND R.active = 1 AND R.bSistema = 0 ), '' ) AS puesto,
@@ -663,6 +740,7 @@ const getRecibo = async(req, res = response) => {
              LEFT JOIN empleados AS E ON E.idEmpleado = R.idEmpleado
              LEFT JOIN users AS R_U ON R_U.idUser = R.idUser
              LEFT JOIN sucursales AS S ON S.idSucursal = E.idSucursal
+             ${ SQL_JOINS_PAGO_RECIBO }
              WHERE R.idNominaRecibo = :idNominaRecibo LIMIT 1`,
             { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT }
         );
@@ -680,7 +758,7 @@ const getRecibo = async(req, res = response) => {
         // Un día incompleto ya no impide pagar (analisis/062): los
         // marcajes no se corrigen a mano, así que ese día simplemente no
         // suma horas. iIncompletas se sigue entregando para el aviso.
-        recibo.bPagable = recibo.estatus === 'BORRADOR';
+        recibo.bAprobable = recibo.estatus === 'BORRADOR';
 
         // Comentarios de RH de los días del periodo (analisis/062). Se
         // leen vivos —no se congelan con el recibo— y no tocan importes.
@@ -749,8 +827,9 @@ const insertUpdateReciboDetalle = async(req, res = response) => {
             return res.json({ status: 1, message: sError });
         }
 
-        // La línea "Comisiones" es la única excepción al monto siempre
-        // positivo (analisis/007) — se detecta por el registro existente,
+        // Las líneas de comisión (bEsComisiones: una por tipo, analisis/051,
+        // o la "Comisiones" de recibos anteriores) son la única excepción
+        // al monto siempre positivo (analisis/007) — se detecta por el registro existente,
         // nunca por lo que mande el cliente, para que no se pueda crear
         // una línea nueva en negativo desde este endpoint.
         let bEsLineaComisiones = false;
@@ -1019,26 +1098,35 @@ const excluirRecibo = async(req, res = response) => {
 // esta pagado debe mirar el recibo.
 
 // Deduce el estatus de la corrida a partir de sus recibos y lo escribe.
-// Se llama despues de CADA pago o cancelacion, individual o por lote.
+// Se llama despues de CADA aprobación, pago o cancelación (analisis/054):
+//   BORRADOR  mientras quede algún recibo en borrador;
+//   APROBADA  sin borradores pero con alguno aprobado sin pagar;
+//   PAGADA    todos los no cancelados están pagados;
+//   CANCELADA todos cancelados.
 const _fn_recalcularEstatusNomina = async(idNomina, transaction) => {
 
     const [conteo] = await dbConnection.query(
         `SELECT COUNT(*) AS iTotal,
+                SUM(estatus = 'BORRADOR') AS iBorradores,
                 SUM(estatus = 'PAGADA') AS iPagados,
-                SUM(estatus = 'CANCELADA') AS iCancelados
+                SUM(estatus = 'CANCELADA') AS iCancelados,
+                MAX(aprobadaDate) AS aprobadaDate
          FROM nomina_recibos WHERE idNomina = :idNomina`,
         { replacements: { idNomina }, type: dbConnection.QueryTypes.SELECT, transaction }
     );
 
     const iTotal = Number(conteo.iTotal) || 0;
+    const iBorradores = Number(conteo.iBorradores) || 0;
     const iPagados = Number(conteo.iPagados) || 0;
     const iCancelados = Number(conteo.iCancelados) || 0;
 
     let estatus = 'BORRADOR';
     if (iTotal > 0 && iCancelados === iTotal) {
         estatus = 'CANCELADA';
-    } else if (iTotal > 0 && (iPagados + iCancelados) === iTotal) {
+    } else if (iTotal > 0 && iBorradores === 0 && (iPagados + iCancelados) === iTotal) {
         estatus = 'PAGADA';
+    } else if (iTotal > 0 && iBorradores === 0) {
+        estatus = 'APROBADA';
     }
 
     if (estatus === 'PAGADA') {
@@ -1053,10 +1141,19 @@ const _fn_recalcularEstatusNomina = async(idNomina, transaction) => {
         );
 
         await dbConnection.query(
-            `UPDATE nomina SET estatus = 'PAGADA', pagadaDate = :f, idPagoUser = :u,
+            `UPDATE nomina SET estatus = 'PAGADA', aprobadaDate = :a, pagadaDate = :f, idPagoUser = :u,
                     canceladaDate = NULL, idCancelUser = NULL, motivoCancelacion = NULL
              WHERE idNomina = :idNomina`,
-            { replacements: { f: ultimo ? ultimo.pagadaDate : null, u: ultimo ? ultimo.idPagoUser : null, idNomina }, type: dbConnection.QueryTypes.UPDATE, transaction }
+            { replacements: { a: conteo.aprobadaDate || null, f: ultimo ? ultimo.pagadaDate : null, u: ultimo ? ultimo.idPagoUser : null, idNomina }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+    } else if (estatus === 'APROBADA') {
+
+        await dbConnection.query(
+            `UPDATE nomina SET estatus = 'APROBADA', aprobadaDate = :a, pagadaDate = NULL, idPagoUser = NULL,
+                    canceladaDate = NULL, idCancelUser = NULL, motivoCancelacion = NULL
+             WHERE idNomina = :idNomina`,
+            { replacements: { a: conteo.aprobadaDate || null, idNomina }, type: dbConnection.QueryTypes.UPDATE, transaction }
         );
 
     } else if (estatus === 'CANCELADA') {
@@ -1076,11 +1173,10 @@ const _fn_recalcularEstatusNomina = async(idNomina, transaction) => {
 
     } else {
 
-        // Vuelve a BORRADOR (ej. se cancelo un recibo de una corrida que
-        // estaba PAGADA): se limpian las marcas de un estado que ya no
-        // aplica, para no dejar una fecha de pago en algo no pagado.
+        // BORRADOR: se limpian las marcas de un estado que ya no aplica,
+        // para no dejar una fecha de aprobación o de pago en algo abierto.
         await dbConnection.query(
-            `UPDATE nomina SET estatus = 'BORRADOR', pagadaDate = NULL, idPagoUser = NULL,
+            `UPDATE nomina SET estatus = 'BORRADOR', aprobadaDate = NULL, pagadaDate = NULL, idPagoUser = NULL,
                     canceladaDate = NULL, idCancelUser = NULL, motivoCancelacion = NULL
              WHERE idNomina = :idNomina`,
             { replacements: { idNomina }, type: dbConnection.QueryTypes.UPDATE, transaction }
@@ -1088,11 +1184,11 @@ const _fn_recalcularEstatusNomina = async(idNomina, transaction) => {
     }
 };
 
-// Paga UN recibo: congela sus horas con el valor de este momento y liga
-// las comisiones y jornadas de ESE empleado. Lo comparten el pago
-// individual y el pago por lote, para que no puedan divergir.
-// Devuelve { ok, message } en vez de responder — quien llama decide.
-const _fn_pagarUnRecibo = async(idNominaRecibo, idUserLogON, transaction) => {
+// Aprueba UN recibo (analisis/054; antes "pagar"): congela sus horas con
+// el valor de este momento y liga las comisiones y jornadas de ESE
+// empleado. No entrega dinero: el pago es otro paso (caja o
+// transferencia). Devuelve { ok, message } en vez de responder.
+const _fn_aprobarUnRecibo = async(idNominaRecibo, idAutoriza, idUserLogON, transaction) => {
 
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
 
@@ -1101,7 +1197,8 @@ const _fn_pagarUnRecibo = async(idNominaRecibo, idUserLogON, transaction) => {
                 N.fechaInicio, N.fechaFin
          FROM nomina_recibos AS R
          INNER JOIN nomina AS N ON N.idNomina = R.idNomina
-         WHERE R.idNominaRecibo = :idNominaRecibo LIMIT 1`,
+         WHERE R.idNominaRecibo = :idNominaRecibo LIMIT 1
+         FOR UPDATE`,
         { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
     );
 
@@ -1114,22 +1211,20 @@ const _fn_pagarUnRecibo = async(idNominaRecibo, idUserLogON, transaction) => {
 
     // 1) Ajuste por horas con el valor FINAL (analisis/019): escribe
     //    horas, valor de la hora y línea de ajuste con lo de este
-    //    momento. Al pasar a PAGADA ya nada de eso se vuelve a tocar.
+    //    momento. Al aprobar ya nada de eso se vuelve a tocar.
     //    Va en la MISMA transacción que el ligado de jornadas de abajo —
     //    eso garantiza que recibo y jornadas digan lo mismo.
-    //    Un día incompleto ya no detiene el pago (analisis/062): no aporta
-    //    horas y queda ligado a esta nómina como cualquier otro día.
+    //    Un día incompleto no detiene la aprobación (analisis/062).
     const calc = await _fn_aplicarAjusteHoras(idNominaRecibo, idUserLogON, transaction);
 
     await dbConnection.query(
         `UPDATE nomina_recibos
-         SET estatus = 'PAGADA', pagadaDate = :f, idPagoUser = :u, updateDate = :f
+         SET estatus = 'APROBADA', aprobadaDate = :f, idAprobacionUser = :u, updateDate = :f
          WHERE idNominaRecibo = :idNominaRecibo`,
-        { replacements: { f: oGetDateNow, u: idUserLogON, idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        { replacements: { f: oGetDateNow, u: idAutoriza, idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
     );
 
-    // 2) Ligar SOLO lo de este empleado. Mismo criterio de fechas que
-    //    ya usaba el pago por lote, acotado ahora a un recibo.
+    // 2) Ligar SOLO lo de este empleado.
     await dbConnection.query(
         `UPDATE comisiones_track AS CT
          INNER JOIN nomina_recibos AS R ON R.idUser = CT.idUser AND R.idNominaRecibo = :idNominaRecibo
@@ -1155,26 +1250,86 @@ const _fn_pagarUnRecibo = async(idNominaRecibo, idUserLogON, transaction) => {
         { replacements: { idNominaRecibo, sFinEfectiva: calc.sFechaFinEfectiva }, type: dbConnection.QueryTypes.UPDATE, transaction }
     );
 
-    return { ok: true, idNomina: recibo.idNomina };
+    // 3) Neto en cero o negativo: no hay dinero que entregar.
+    const bPagadoSinEntrega = await _fn_resolverNetoSinPago(idNominaRecibo, idAutoriza, oGetDateNow, transaction);
+
+    return { ok: true, idNomina: recibo.idNomina, bPagadoSinEntrega };
 };
 
-// Cancela UN recibo pagado: libera SUS comisiones y SUS jornadas, sin
-// tocar a los demas empleados del lote.
+// PENDIENTE DE DECIDIR por Rubén (analisis/054): un recibo aprobado con
+// neto redondeado en cero o negativo no tiene dinero que entregar, así que
+// queda PAGADA en el mismo momento, sin caja, sin egreso y sin firmas;
+// quien "entregó" es quien aprobó. Alternativa en estudio: no dejar
+// aprobarlo hasta que se ajuste. Todo lo de esta regla vive SOLO aquí.
+// Regresa true si lo dejó pagado.
+const _fn_resolverNetoSinPago = async(idNominaRecibo, idAutoriza, sFecha, transaction) => {
+
+    const [r] = await dbConnection.query(
+        `SELECT neto FROM nomina_recibos WHERE idNominaRecibo = :idNominaRecibo LIMIT 1`,
+        { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    if (!r || _fn_redondear(r.neto) > 0) {
+        return false;
+    }
+
+    await dbConnection.query(
+        `UPDATE nomina_recibos
+         SET estatus = 'PAGADA', pagadaDate = :f, idPagoUser = :u, updateDate = :f
+         WHERE idNominaRecibo = :idNominaRecibo AND estatus = 'APROBADA'`,
+        { replacements: { f: sFecha, u: idAutoriza, idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
+    );
+
+    return true;
+};
+
+// Cancela UN recibo aprobado o pagado: libera SUS comisiones y SUS
+// jornadas, sin tocar a los demas empleados del lote. Si se pagó en caja,
+// desactiva su egreso, salvo que ya haya entrado a un corte de caja
+// (analisis/054).
 const _fn_cancelarUnRecibo = async(idNominaRecibo, motivo, idUserLogON, transaction) => {
 
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
 
     const [recibo] = await dbConnection.query(
-        `SELECT idNominaRecibo, idNomina, idEmpleado, idUser, estatus, nombreEmpleado
-         FROM nomina_recibos WHERE idNominaRecibo = :idNominaRecibo LIMIT 1`,
+        `SELECT idNominaRecibo, idNomina, idEmpleado, idUser, estatus, nombreEmpleado, idEgreso
+         FROM nomina_recibos WHERE idNominaRecibo = :idNominaRecibo LIMIT 1
+         FOR UPDATE`,
         { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
     );
 
     if (!recibo) {
         return { ok: false, message: "El recibo no existe." };
     }
-    if (recibo.estatus !== 'PAGADA') {
-        return { ok: false, message: `Solo se puede cancelar un recibo pagado (${ recibo.nombreEmpleado }).` };
+    if (recibo.estatus !== 'APROBADA' && recibo.estatus !== 'PAGADA') {
+        return { ok: false, message: `Solo se puede cancelar un recibo aprobado o pagado (${ recibo.nombreEmpleado }).` };
+    }
+
+    if (recibo.idEgreso) {
+
+        const [enCorte] = await dbConnection.query(
+            // Mismo criterio que el pre-corte (getPreEgresosCorteCaja):
+            // un egreso ligado a un corte ya no es de la caja abierta.
+            `SELECT CCE.idCorteCaja
+             FROM corte_caja_egresos AS CCE
+             WHERE CCE.idEgreso = :idEgreso
+             LIMIT 1`,
+            { replacements: { idEgreso: recibo.idEgreso }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (enCorte) {
+            return { ok: false, message: `No se puede cancelar el recibo de ${ recibo.nombreEmpleado }: el pago ya entró al corte de caja #${ enCorte.idCorteCaja }.` };
+        }
+
+        // Igual que disabledEgresos (procedimiento del mismo nombre).
+        await dbConnection.query(
+            `UPDATE egresos SET active = 0 WHERE idEgreso = :idEgreso`,
+            { replacements: { idEgreso: recibo.idEgreso }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+        await dbConnection.query(
+            `DELETE FROM sync_up WHERE tabla = 'Egresos' AND idRelation = :idEgreso`,
+            { replacements: { idEgreso: recibo.idEgreso }, type: dbConnection.QueryTypes.DELETE, transaction }
+        );
     }
 
     await dbConnection.query(
@@ -1199,38 +1354,52 @@ const _fn_cancelarUnRecibo = async(idNominaRecibo, motivo, idUserLogON, transact
     return { ok: true, idNomina: recibo.idNomina };
 };
 
-// Paga un solo recibo (analisis/013): el empleado al que se le dio clic
-// y nadie mas.
-const pagarRecibo = async(req, res = response) => {
+// Aprueba un solo recibo (analisis/054) con la autorización súper
+// especial `nomina_Aprobar` (código o rostro): cada recibo pide la suya.
+// Quien aprueba es quien autorizó (auth_idUser), no el conectado.
+const aprobarRecibo = async(req, res = response) => {
 
     const {
         idNominaRecibo
+        , auth_idUser
 
         , idUserLogON
     } = req.body;
 
-    const transaction = await dbConnection.transaction();
+    let transaction;
 
     try{
 
-        const resultado = await _fn_pagarUnRecibo(idNominaRecibo, idUserLogON, transaction);
+        if (!(Number(auth_idUser) > 0) || !(await fn_tieneAccion(Number(auth_idUser), 'nomina_Aprobar'))) {
+            return res.json({ status: 1, message: "Quien autorizó no tiene permiso para aprobar recibos de nómina." });
+        }
+
+        transaction = await dbConnection.transaction();
+
+        const resultado = await _fn_aprobarUnRecibo(idNominaRecibo, Number(auth_idUser), idUserLogON, transaction);
 
         if (!resultado.ok) {
             await transaction.rollback();
             return res.json({ status: 1, message: resultado.message });
         }
 
-        // El ajuste por horas pudo moverse al pagar: totales de la corrida al día.
+        // El ajuste por horas pudo moverse al aprobar: totales de la corrida al día.
         await _fn_recalcularNomina(resultado.idNomina, transaction);
         await _fn_recalcularEstatusNomina(resultado.idNomina, transaction);
 
         await transaction.commit();
 
-        res.json({ status: 0, message: "Recibo pagado con éxito." });
+        res.json({
+            status: 0,
+            message: resultado.bPagadoSinEntrega
+                ? "Recibo aprobado. Su neto no es mayor a cero: queda pagado sin entrega de dinero."
+                : "Recibo aprobado con éxito.",
+            data: { bPagadoSinEntrega: resultado.bPagadoSinEntrega }
+        });
 
     }catch(error){
 
-        await transaction.rollback();
+        if (transaction) await transaction.rollback();
 
         res.json({
             status: 2,
@@ -1239,6 +1408,12 @@ const pagarRecibo = async(req, res = response) => {
         });
 
     }
+};
+
+// Antes pagaba el recibo; desde analisis/054 aprobar y pagar son pasos
+// distintos. Se conserva la ruta para que nada viejo pague por aquí.
+const pagarRecibo = async(req, res = response) => {
+    res.json({ status: 1, message: "El recibo se aprueba (con autorización) y se paga en caja o por transferencia." });
 };
 
 const cancelarRecibo = async(req, res = response) => {
@@ -1285,64 +1460,461 @@ const cancelarRecibo = async(req, res = response) => {
     }
 };
 
-// Pago por lote: atajo que paga todos los recibos que sigan en
-// BORRADOR. Conserva su contrato (recibe el id de la CORRIDA) pero por
-// dentro reusa el mismo camino del pago individual.
+// Sin aprobación ni pago en lote (analisis/054): se conserva la ruta,
+// pero ya no hace nada.
 const pagarNomina = async(req, res = response) => {
+    res.json({ status: 1, message: "La nómina se aprueba y se paga recibo por recibo." });
+};
+
+// ---- Forma de pago y pago (analisis/054) ----
+
+// Efectivo (1) o Transferencia (6), mientras el recibo no esté pagado.
+const cambiarFormaPagoRecibo = async(req, res = response) => {
 
     const {
-        id
+        idNominaRecibo
+        , idFormaPago
 
         , idUserLogON
     } = req.body;
 
-    const transaction = await dbConnection.transaction();
+    let transaction;
 
     try{
 
-        const [nomina] = await dbConnection.query(
-            `SELECT estatus FROM nomina WHERE idNomina = :id LIMIT 1`,
-            { replacements: { id }, type: dbConnection.QueryTypes.SELECT, transaction }
+        const iForma = Number(idFormaPago);
+        if (iForma !== FORMA_PAGO_EFECTIVO && iForma !== FORMA_PAGO_TRANSFERENCIA) {
+            return res.json({ status: 1, message: "La forma de pago debe ser Efectivo o Transferencia." });
+        }
+
+        if (!(await fn_tieneAccion(idUserLogON, 'nomina_Generar'))) {
+            return res.json({ status: 1, message: "No tienes permiso para preparar la nómina." });
+        }
+
+        transaction = await dbConnection.transaction();
+
+        const [recibo] = await dbConnection.query(
+            `SELECT estatus FROM nomina_recibos WHERE idNominaRecibo = :idNominaRecibo LIMIT 1 FOR UPDATE`,
+            { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
-        if (!nomina) {
+        if (!recibo) {
             await transaction.rollback();
-            return res.json({ status: 1, message: "La nómina no existe." });
+            return res.json({ status: 1, message: "El recibo no existe." });
+        }
+        if (recibo.estatus !== 'BORRADOR' && recibo.estatus !== 'APROBADA') {
+            await transaction.rollback();
+            return res.json({ status: 1, message: "La forma de pago solo se cambia mientras el recibo no esté pagado." });
         }
 
-        const pendientes = await dbConnection.query(
-            `SELECT idNominaRecibo FROM nomina_recibos WHERE idNomina = :id AND estatus = 'BORRADOR'`,
-            { replacements: { id }, type: dbConnection.QueryTypes.SELECT, transaction }
+        await dbConnection.query(
+            `UPDATE nomina_recibos SET idFormaPago = :iForma, updateDate = :f WHERE idNominaRecibo = :idNominaRecibo`,
+            { replacements: { iForma, f: moment().format('YYYY-MM-DD HH:mm:ss'), idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
         );
-
-        if (pendientes.length === 0) {
-            await transaction.rollback();
-            return res.json({ status: 1, message: "Esta nómina ya no tiene recibos pendientes de pago." });
-        }
-
-        // Los días incompletos ya no omiten recibos (analisis/062):
-        // cualquier error aborta todo el lote.
-        let iPagados = 0;
-
-        for (const p of pendientes) {
-            const resultado = await _fn_pagarUnRecibo(p.idNominaRecibo, idUserLogON, transaction);
-            if (!resultado.ok) {
-                await transaction.rollback();
-                return res.json({ status: 1, message: resultado.message });
-            }
-            iPagados++;
-        }
-
-        await _fn_recalcularNomina(id, transaction);
-        await _fn_recalcularEstatusNomina(id, transaction);
 
         await transaction.commit();
 
-        res.json({ status: 0, message: `${ iPagados } recibo(s) pagado(s).`, data: { omitidos: [] } });
+        res.json({ status: 0, message: "Forma de pago actualizada." });
 
     }catch(error){
 
-        await transaction.rollback();
+        if (transaction) await transaction.rollback();
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+// Recibos que se pueden pagar en una caja: aprobados, en efectivo, con
+// neto mayor a cero y de empleados de la sucursal de esa caja. La lista
+// va SIN IMPORTES (Rubén: "el dinero es muy celoso"): ni en la pantalla
+// ni en la respuesta. Lo comparten la lista y el neto para pago.
+const _SQL_RECIBOS_EN_CAJA = `
+    FROM nomina_recibos AS R
+    INNER JOIN nomina AS N ON N.idNomina = R.idNomina
+    INNER JOIN empleados AS E ON E.idEmpleado = R.idEmpleado
+    INNER JOIN cajas AS C ON C.idCaja = :idCaja AND C.active = 1 AND C.idSucursal = E.idSucursal
+    WHERE R.estatus = 'APROBADA'
+      AND R.idFormaPago = ${ FORMA_PAGO_EFECTIVO }
+      AND ROUND(R.neto, 2) > 0`;
+
+const getRecibosPorPagarEnCaja = async(req, res = response) => {
+
+    const {
+        idCaja = 0
+        , search = ''
+        , start = 0
+        , limiter = 10
+
+        , idUserLogON
+    } = req.body;
+
+    try{
+
+        if (!(await fn_tieneAccion(idUserLogON, 'caja_PagarNomina'))) {
+            return res.json({ status: 1, message: "No tienes permiso para pagar nóminas en caja." });
+        }
+
+        const oPagina = fn_paginaListado(start, limiter);
+        const oNombre = fn_busquedaPalabras('R.nombreEmpleado', search, 'bqNom');
+        const { sWhere, oReplacements } = fn_combinarBusquedas([ oNombre ]);
+        const oRep = { ...oReplacements, idCaja: Number(idCaja) || 0 };
+
+        const [conteo] = await dbConnection.query(
+            `SELECT COUNT(*) AS iRows ${ _SQL_RECIBOS_EN_CAJA } AND ${ sWhere }`,
+            { replacements: oRep, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        const rows = await dbConnection.query(
+            `SELECT R.idNominaRecibo AS id, R.idNomina, R.idUser, R.nombreEmpleado,
+                    DATE_FORMAT(N.fechaInicio, '%d-%m-%Y') AS fechaInicioDesc,
+                    DATE_FORMAT(N.fechaFin, '%d-%m-%Y') AS fechaFinDesc,
+                    DATE_FORMAT(R.aprobadaDate, '%d-%m-%Y') AS aprobadaDateDesc
+             ${ _SQL_RECIBOS_EN_CAJA } AND ${ sWhere }
+             ORDER BY ${ fn_ordenListado([ oNombre ], 'R.nombreEmpleado ASC, R.idNominaRecibo ASC') }
+             LIMIT :start, :limiter`,
+            { replacements: { ...oRep, start: oPagina.start, limiter: oPagina.limiter }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        res.json({
+            status: 0,
+            message: "Ejecutado correctamente.",
+            data: { count: Number(conteo.iRows) || 0, rows }
+        });
+
+    }catch(error){
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+// El neto de UN recibo, al abrir el pago en caja (mismas condiciones y
+// permiso que la lista). La pantalla lo enseña solo en el tooltip.
+const getNetoReciboParaPago = async(req, res = response) => {
+
+    const {
+        idNominaRecibo
+        , idCaja = 0
+
+        , idUserLogON
+    } = req.body;
+
+    try{
+
+        if (!(await fn_tieneAccion(idUserLogON, 'caja_PagarNomina'))) {
+            return res.json({ status: 1, message: "No tienes permiso para pagar nóminas en caja." });
+        }
+
+        const [recibo] = await dbConnection.query(
+            `SELECT R.idNominaRecibo AS id, R.idUser, R.nombreEmpleado, ROUND(R.neto, 2) AS neto
+             ${ _SQL_RECIBOS_EN_CAJA } AND R.idNominaRecibo = :idNominaRecibo
+             LIMIT 1`,
+            { replacements: { idCaja: Number(idCaja) || 0, idNominaRecibo }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        if (!recibo) {
+            return res.json({ status: 1, message: "Este recibo ya no está pendiente de pago en esta caja." });
+        }
+
+        recibo.neto = _fn_redondear(recibo.neto);
+
+        res.json({ status: 0, message: "Ejecutado correctamente.", data: recibo });
+
+    }catch(error){
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+// Folio del egreso con la misma regla del procedimiento insertEgresos /
+// getIDs_BySucursal: un consecutivo por relación ('Egresos') y el folio
+// "EG<sucursal>-<n>". El renglón se bloquea para que dos pagos no tomen
+// el mismo número.
+const _fn_siguienteIdEgreso = async(idSucursal, transaction) => {
+
+    const [actual] = await dbConnection.query(
+        `SELECT id FROM ids_BySucursal WHERE relation = 'Egresos' ORDER BY keyx DESC LIMIT 1 FOR UPDATE`,
+        { type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    const iSiguiente = actual ? Number(actual.id) + 1 : 1;
+
+    await dbConnection.query(
+        `DELETE FROM ids_BySucursal WHERE relation = 'Egresos' AND keyx > 1`,
+        { type: dbConnection.QueryTypes.DELETE, transaction }
+    );
+    await dbConnection.query(
+        `INSERT INTO ids_BySucursal (idSucursal, relation, id, createDate) VALUES (:idSucursal, 'Egresos', :id, NOW())`,
+        { replacements: { idSucursal, id: iSiguiente }, type: dbConnection.QueryTypes.INSERT, transaction }
+    );
+
+    return `EG${ idSucursal }-${ iSiguiente }`;
+};
+
+// ¿Se puede pagar este recibo con esta forma de pago? Regresa el motivo
+// o null.
+const _fn_validarPagable = (recibo, iFormaPago) => {
+    if (!recibo) return "El recibo no existe.";
+    if (recibo.estatus === 'PAGADA') return "Este recibo ya está pagado.";
+    if (recibo.estatus === 'BORRADOR') return "Este recibo todavía no está aprobado.";
+    if (recibo.estatus !== 'APROBADA') return "Este recibo está cancelado.";
+    if (Number(recibo.idFormaPago) !== iFormaPago) {
+        return iFormaPago === FORMA_PAGO_EFECTIVO
+            ? "Este recibo se paga por transferencia, no en caja."
+            : "Este recibo se paga en efectivo, en caja.";
+    }
+    if (recibo.neto !== undefined && _fn_redondear(recibo.neto) <= 0) return "Este recibo no tiene dinero que entregar.";
+    return null;
+};
+
+// Pago en caja (analisis/054): firma del empleado (recibe) y del cajero
+// (entrega), validadas aquí; genera un egreso en efectivo ligado al
+// recibo. Si el cajero cobra su propio recibo, firma una sola vez: el
+// Front manda solo `firmaEmpleado` y esa misma persona queda como quien
+// entrega (con su permiso caja_PagarNomina).
+const pagarReciboEnCaja = async(req, res = response) => {
+
+    const {
+        idNominaRecibo
+        , idCaja
+        , firmaEmpleado = null
+        , firmaCajero = null
+
+        , idUserLogON
+    } = req.body;
+
+    let transaction;
+
+    try{
+
+        if (!(await fn_tieneAccion(idUserLogON, 'caja_PagarNomina'))) {
+            return res.json({ status: 1, message: "No tienes permiso para pagar nóminas en caja." });
+        }
+
+        // Revisión previa (sin bloquear) para no gastar firmas de rostro
+        // en un recibo que de todos modos no se puede pagar.
+        const [previo] = await dbConnection.query(
+            `SELECT estatus, idFormaPago, neto FROM nomina_recibos WHERE idNominaRecibo = :idNominaRecibo LIMIT 1`,
+            { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT }
+        );
+        const sErrorPrevio = _fn_validarPagable(previo, FORMA_PAGO_EFECTIVO);
+        if (sErrorPrevio) {
+            return res.json({ status: 1, message: sErrorPrevio });
+        }
+
+        const oFirmaEmp = await fn_identificarFirma(firmaEmpleado, `Pago de nómina: recibe (recibo #${ idNominaRecibo })`);
+        if (!oFirmaEmp.ok) {
+            return res.json({ status: 1, message: `Firma de quien recibe: ${ oFirmaEmp.message }` });
+        }
+
+        let idCajero = oFirmaEmp.idUser;
+        const bUnaFirma = !(firmaCajero && (firmaCajero.authorizationCode || firmaCajero.ticket));
+        if (!bUnaFirma) {
+            const oFirmaCaj = await fn_identificarFirma(firmaCajero, `Pago de nómina: entrega (recibo #${ idNominaRecibo })`);
+            if (!oFirmaCaj.ok) {
+                return res.json({ status: 1, message: `Firma de quien entrega: ${ oFirmaCaj.message }` });
+            }
+            idCajero = oFirmaCaj.idUser;
+        }
+
+        transaction = await dbConnection.transaction();
+
+        // 1. Recibo aprobado, en efectivo y con neto > 0, bloqueado para
+        //    que no se pague dos veces.
+        const [recibo] = await dbConnection.query(
+            `SELECT R.idNominaRecibo, R.idNomina, R.idUser, R.nombreEmpleado, R.estatus, R.idFormaPago, R.neto,
+                    E.idSucursal
+             FROM nomina_recibos AS R
+             LEFT JOIN empleados AS E ON E.idEmpleado = R.idEmpleado
+             WHERE R.idNominaRecibo = :idNominaRecibo LIMIT 1
+             FOR UPDATE`,
+            { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        const sError = _fn_validarPagable(recibo, FORMA_PAGO_EFECTIVO);
+        if (sError) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: sError });
+        }
+
+        // 2. La firma de quien recibe es la del empleado del recibo.
+        if (Number(oFirmaEmp.idUser) !== Number(recibo.idUser)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: "La firma no corresponde al empleado del recibo." });
+        }
+
+        // 3. Quien entrega tiene caja_PagarNomina (también si es el mismo
+        //    empleado cobrando su propio recibo con una sola firma).
+        if (!(await fn_tieneAccion(idCajero, 'caja_PagarNomina'))) {
+            await transaction.rollback();
+            return res.json({
+                status: 1,
+                message: bUnaFirma
+                    ? "Falta la firma de quien entrega (cajero)."
+                    : "Quien entrega no tiene permiso para pagar nóminas en caja."
+            });
+        }
+
+        // 4. La caja existe, está activa y es de la sucursal del empleado.
+        const [caja] = await dbConnection.query(
+            `SELECT idCaja, idSucursal FROM cajas WHERE idCaja = :idCaja AND active = 1 LIMIT 1`,
+            { replacements: { idCaja: Number(idCaja) || 0 }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+        if (!caja) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: "Selecciona una caja activa." });
+        }
+        if (!recibo.idSucursal) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: "El empleado no tiene sucursal asignada: no se puede pagar en caja." });
+        }
+        if (Number(caja.idSucursal) !== Number(recibo.idSucursal)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: "Este recibo se paga en una caja de la sucursal del empleado." });
+        }
+
+        // 5. Egreso en efectivo por el neto, en la caja del cajero.
+        const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+        const nNeto = _fn_redondear(recibo.neto);
+        const idEgreso = await _fn_siguienteIdEgreso(Number(caja.idSucursal), transaction);
+
+        await dbConnection.query(
+            `INSERT INTO egresos (idEgreso, createDate, idCaja, idFormaPago, description, amount, idUser, active)
+             VALUES (:idEgreso, :f, :idCaja, :idFormaPago, :description, :amount, :idUser, 1)`,
+            {
+                replacements: {
+                    idEgreso, f: oGetDateNow, idCaja: caja.idCaja, idFormaPago: FORMA_PAGO_EFECTIVO,
+                    description: `Pago de nómina #${ recibo.idNomina } — ${ recibo.nombreEmpleado } (recibo #${ recibo.idNominaRecibo })`,
+                    amount: nNeto, idUser: idCajero
+                },
+                type: dbConnection.QueryTypes.INSERT, transaction
+            }
+        );
+
+        // 6. Recibo pagado: quién entregó, quién recibió y su egreso.
+        await dbConnection.query(
+            `UPDATE nomina_recibos
+             SET estatus = 'PAGADA', pagadaDate = :f, idPagoUser = :idCajero, idRecibioUser = :idRecibio,
+                 idEgreso = :idEgreso, updateDate = :f
+             WHERE idNominaRecibo = :idNominaRecibo`,
+            { replacements: { f: oGetDateNow, idCajero, idRecibio: oFirmaEmp.idUser, idEgreso, idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        // 7. Estatus de la corrida.
+        await _fn_recalcularEstatusNomina(recibo.idNomina, transaction);
+
+        await transaction.commit();
+
+        res.json({ status: 0, message: `Pago registrado. Egreso ${ idEgreso }.`, data: { idEgreso } });
+
+    }catch(error){
+
+        if (transaction) await transaction.rollback();
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+};
+
+// Transferencia (analisis/054): se registra desde nómina con la
+// referencia y la firma de conformidad del empleado. Sin egreso.
+const pagarReciboTransferencia = async(req, res = response) => {
+
+    const {
+        idNominaRecibo
+        , referenciaPago = ''
+        , firmaEmpleado = null
+
+        , idUserLogON
+    } = req.body;
+
+    let transaction;
+
+    try{
+
+        if (!(await fn_tieneAccion(idUserLogON, 'nomina_Pagar'))) {
+            return res.json({ status: 1, message: "No tienes permiso para registrar pagos por transferencia." });
+        }
+
+        const sReferencia = String(referenciaPago || '').trim();
+        if (!sReferencia) {
+            return res.json({ status: 1, message: "La referencia de la transferencia es obligatoria." });
+        }
+        if (sReferencia.length > 100) {
+            return res.json({ status: 1, message: "La referencia no puede pasar de 100 caracteres." });
+        }
+
+        const [previo] = await dbConnection.query(
+            `SELECT estatus, idFormaPago, neto FROM nomina_recibos WHERE idNominaRecibo = :idNominaRecibo LIMIT 1`,
+            { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT }
+        );
+        const sErrorPrevio = _fn_validarPagable(previo, FORMA_PAGO_TRANSFERENCIA);
+        if (sErrorPrevio) {
+            return res.json({ status: 1, message: sErrorPrevio });
+        }
+
+        const oFirma = await fn_identificarFirma(firmaEmpleado, `Pago de nómina por transferencia (recibo #${ idNominaRecibo })`);
+        if (!oFirma.ok) {
+            return res.json({ status: 1, message: `Firma del empleado: ${ oFirma.message }` });
+        }
+
+        transaction = await dbConnection.transaction();
+
+        const [recibo] = await dbConnection.query(
+            `SELECT idNominaRecibo, idNomina, idUser, estatus, idFormaPago, neto
+             FROM nomina_recibos WHERE idNominaRecibo = :idNominaRecibo LIMIT 1
+             FOR UPDATE`,
+            { replacements: { idNominaRecibo }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        const sError = _fn_validarPagable(recibo, FORMA_PAGO_TRANSFERENCIA);
+        if (sError) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: sError });
+        }
+
+        if (Number(oFirma.idUser) !== Number(recibo.idUser)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: "La firma no corresponde al empleado del recibo." });
+        }
+
+        const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+
+        await dbConnection.query(
+            `UPDATE nomina_recibos
+             SET estatus = 'PAGADA', pagadaDate = :f, idPagoUser = :u, idRecibioUser = :idRecibio,
+                 referenciaPago = :ref, updateDate = :f
+             WHERE idNominaRecibo = :idNominaRecibo`,
+            { replacements: { f: oGetDateNow, u: idUserLogON, idRecibio: oFirma.idUser, ref: sReferencia, idNominaRecibo }, type: dbConnection.QueryTypes.UPDATE, transaction }
+        );
+
+        await _fn_recalcularEstatusNomina(recibo.idNomina, transaction);
+
+        await transaction.commit();
+
+        res.json({ status: 0, message: "Transferencia registrada." });
+
+    }catch(error){
+
+        if (transaction) await transaction.rollback();
 
         res.json({
             status: 2,
@@ -1381,14 +1953,16 @@ const cancelarNomina = async(req, res = response) => {
             return res.json({ status: 1, message: "La nómina no existe." });
         }
 
+        // Aprobados y pagados (analisis/054): los dos tienen horas y
+        // comisiones ligadas; un pagado en caja además su egreso.
         const pagados = await dbConnection.query(
-            `SELECT idNominaRecibo FROM nomina_recibos WHERE idNomina = :id AND estatus = 'PAGADA'`,
+            `SELECT idNominaRecibo FROM nomina_recibos WHERE idNomina = :id AND estatus IN ('APROBADA', 'PAGADA')`,
             { replacements: { id }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
         if (pagados.length === 0) {
             await transaction.rollback();
-            return res.json({ status: 1, message: "Esta nómina no tiene recibos pagados que cancelar." });
+            return res.json({ status: 1, message: "Esta nómina no tiene recibos aprobados o pagados que cancelar." });
         }
 
         for (const p of pagados) {
@@ -1444,9 +2018,11 @@ const deleteNomina = async(req, res = response) => {
 
         // Basta UN recibo pagado para bloquear (analisis/013): con pago
         // por empleado la corrida puede seguir en BORRADOR y aun asi
-        // tener dinero ya entregado que quedaria sin comprobante.
+        // tener dinero ya entregado que quedaria sin comprobante. Un
+        // aprobado también (analisis/054): ya tiene horas y comisiones
+        // ligadas a esta nómina.
         const [pagados] = await dbConnection.query(
-            `SELECT COUNT(*) AS iPagados FROM nomina_recibos WHERE idNomina = :id AND estatus = 'PAGADA'`,
+            `SELECT COUNT(*) AS iPagados FROM nomina_recibos WHERE idNomina = :id AND estatus IN ('APROBADA', 'PAGADA')`,
             { replacements: { id }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
 
@@ -1454,7 +2030,7 @@ const deleteNomina = async(req, res = response) => {
             await transaction.rollback();
             return res.json({
                 status: 1,
-                message: `No se puede eliminar: ya tiene ${ pagados.iPagados } recibo(s) pagado(s). Cancélalos en su lugar.`
+                message: `No se puede eliminar: ya tiene ${ pagados.iPagados } recibo(s) aprobado(s) o pagado(s). Cancélalos en su lugar.`
             });
         }
 
@@ -1540,9 +2116,15 @@ module.exports = {
     , deleteReciboDetalle
     , restablecerAjusteHoras
     , excluirRecibo
+    , aprobarRecibo
     , pagarRecibo
     , cancelarRecibo
     , pagarNomina
+    , cambiarFormaPagoRecibo
+    , getRecibosPorPagarEnCaja
+    , getNetoReciboParaPago
+    , pagarReciboEnCaja
+    , pagarReciboTransferencia
     , cancelarNomina
     , getNominasByEmpleado
 }

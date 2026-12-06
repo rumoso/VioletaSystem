@@ -5,6 +5,7 @@ import { MatSlideToggleChange } from '@angular/material/slide-toggle';
 import { ResponseGet } from 'src/app/protected/interfaces/global.interfaces';
 import { PermisosService } from 'src/app/protected/services/permisos.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
+import { fn_filtrarPorPalabras, fn_prepararBusqueda, fn_puntajePalabras, fn_ordenarPorPuntaje } from 'src/app/protected/utils/busqueda-palabras';
 
 // Permisos de acciones de un puesto ('R') o de un usuario ('U')
 // (analisis/056, adaptado de AgroEnvases). Cada switch guarda al
@@ -108,20 +109,25 @@ export class ActionsconfComponent implements OnInit {
 
   // Buscador LOCAL: todo ya está cargado. Busca en el nombre, la
   // descripción y la sección (quien busca "ventas" espera el bloque entero).
+  // analisis/061: por palabras con orden por relevancia (estable). Si la
+  // sección coincide entra completa, como antes.
   fn_filtrar(): void {
 
-    const t = this.sFiltro.trim().toLowerCase();
+    const oBusq = fn_prepararBusqueda( this.sFiltro );
+    const fn_ptsAccion = ( a: any ) => fn_puntajePalabras( oBusq, [ a.nameHtml, a.name, a.description ].filter( Boolean ).join( ' ' ) );
 
-    this.aSeccionesFiltradas = !t ? this.aSecciones : this.aSecciones
-      .map( ( sec ) => {
-        if( sec.sectionName.toLowerCase().includes( t ) ) return sec;
-        const acciones = sec.acciones.filter( ( a ) =>
-          ( a.nameHtml || '' ).toLowerCase().includes( t ) ||
-          ( a.name || '' ).toLowerCase().includes( t ) ||
-          ( a.description || '' ).toLowerCase().includes( t ) );
-        return { ...sec, acciones };
-      })
-      .filter( ( sec ) => sec.acciones.length > 0 );
+    this.aSeccionesFiltradas = !oBusq.bConBusqueda ? this.aSecciones : fn_ordenarPorPuntaje(
+      this.aSecciones
+        .map( ( sec ) => {
+          const iSec = fn_puntajePalabras( oBusq, sec.sectionName );
+          const acciones = iSec > 0
+            ? fn_ordenarPorPuntaje( sec.acciones, fn_ptsAccion )
+            : fn_filtrarPorPalabras( sec.acciones, this.sFiltro, ( a: any ) => [ a.nameHtml, a.name, a.description ].filter( Boolean ).join( ' ' ) );
+          return { sec: { ...sec, acciones }, iPts: Math.max( iSec, ...acciones.map( fn_ptsAccion ), 0 ) };
+        })
+        .filter( ( o ) => o.sec.acciones.length > 0 ),
+      ( o ) => o.iPts
+    ).map( ( o ) => o.sec );
 
     this.iTotalFiltrado = this.aSeccionesFiltradas.reduce( ( n, s ) => n + s.acciones.length, 0 );
 

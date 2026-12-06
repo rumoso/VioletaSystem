@@ -259,6 +259,7 @@
 .pcl-chip-activo { background: #e8f5e9; color: #2e7d32; }
 .pcl-chip-inactivo { background: #ffebee; color: #c62828; }
 .pcl-chip-neutro { background: #ede7f6; color: #4527a0; }
+.pcl-chip-aprobada { background: #fff3e0; color: #b26a00; }
 
 /* Acciones */
 .pcl-acciones {

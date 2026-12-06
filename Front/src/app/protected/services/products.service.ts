@@ -38,7 +38,6 @@ export class ProductsService {
       , idQuality: parametersForm.idQuality
       , idOrigin: parametersForm.idOrigin
 
-      ,search: pagination.search
       ,start: start
       ,limiter: limiter
     };
@@ -122,7 +121,6 @@ export class ProductsService {
       , iConInventario: parametersForm.iConInventario
       , iInventarioNegativo: parametersForm.iInventarioNegativo ? 1 : 0
 
-      , search: pagination.search
       , start: start
       , limiter: limiter
     };

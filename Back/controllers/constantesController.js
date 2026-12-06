@@ -3,6 +3,7 @@ const moment = require('moment');
 
 const { dbConnection } = require('../database/config');
 const { fn_tieneAccion } = require('../helpers/permisos');
+const { fn_busquedaPalabras, fn_ordenListado } = require('../helpers/busquedaListado');
 
 //////////////////////////////////////////////////////////////////////////////////////////////////
 // Catálogo de constantes del sistema (analisis/040-catalogo-de-constantes.md).
@@ -50,15 +51,19 @@ const getConstantesList = async(req, res = response) => {
 
     try {
 
+        // analisis/061: clave + valor por palabras (helper de listados);
+        // relevancia y después C.sKey. Sigue sin paginar.
+        const oBusq = fn_busquedaPalabras( "CONCAT_WS( ' ', C.sKey, C.sValue )", search, 'bqTxt' );
+
         const rows = await dbConnection.query(
             `SELECT C.idConstante, C.sKey, C.sValue, C.sValue2, C.sValue3, C.sValue4, C.active,
                     DATE_FORMAT(C.createDate, '%d-%m-%Y %h:%i %p') AS createDateDesc,
                     U.name AS createUserDesc
              FROM constantes AS C
              LEFT JOIN users AS U ON U.idUser = C.idCreateUser
-             WHERE ( :search = '' OR C.sKey LIKE :like OR C.sValue LIKE :like )
-             ORDER BY C.sKey`,
-            { replacements: { search, like: `%${ search }%` }, type: dbConnection.QueryTypes.SELECT }
+             WHERE ${ oBusq.sWhere }
+             ORDER BY ${ fn_ordenListado( [ oBusq ], 'C.sKey' ) }`,
+            { replacements: oBusq.oReplacements, type: dbConnection.QueryTypes.SELECT }
         );
 
         res.json({ status: 0, message: 'Ejecutado correctamente.', data: { rows } });

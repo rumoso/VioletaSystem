@@ -3,11 +3,8 @@
     <div mat-dialog-title class="pcm-header">
         <div class="pcm-header-titulo">
             <span class="pcm-titulo">Recibo — {{ recibo?.nombreEmpleado }}</span>
-            <span class="pcl-chip" *ngIf="recibo"
-                [class.pcl-chip-activo]="recibo.estatus === 'PAGADA'"
-                [class.pcl-chip-neutro]="recibo.estatus === 'BORRADOR'"
-                [class.pcl-chip-inactivo]="recibo.estatus === 'CANCELADA'">
-                {{ recibo.estatus }}
+            <span class="pcl-chip" *ngIf="recibo" [ngClass]="oEstatus.sClase">
+                {{ oEstatus.sTexto }}
             </span>
         </div>
         <button mat-icon-button (click)="fn_close()">
@@ -29,6 +26,24 @@
         <p class="pcm-slim-hint" *ngIf="bSoloLectura">
             Este recibo ya no está en borrador — es de solo lectura.
         </p>
+        <!-- Aprobación, forma de pago y pago (analisis/054) -->
+        <div class="rc-pago">
+            <div class="pcm-slim-field rc-pago-forma">
+                <label class="pcm-slim-label">Forma de pago</label>
+                <select class="pcm-slim-input" *ngIf="bFormaPagoEditable"
+                    [ngModel]="+recibo.idFormaPago" (ngModelChange)="fn_cambiarFormaPago($event)">
+                    <option *ngFor="let f of aFormasPago" [ngValue]="f.id">{{ f.name }}</option>
+                </select>
+                <span *ngIf="!bFormaPagoEditable">{{ formaPagoDesc }}</span>
+            </div>
+            <div class="rc-pago-lineas">
+                <span class="pcm-slim-hint" *ngFor="let l of aLineasPago">{{ l }}</span>
+                <span class="pcm-slim-hint nr-monto-negativo" *ngIf="recibo.bSinSucursal">
+                    El empleado no tiene sucursal: no saldrá en ninguna caja. Asígnale sucursal en Empleados o cámbialo a transferencia.
+                </span>
+            </div>
+        </div>
+
         <p class="pcm-slim-hint" *ngIf="recibo.bSinListadoBase">
             Este empleado no tenía conceptos configurados al generarse la nómina.
         </p>
@@ -108,7 +123,7 @@
         <p class="pcm-slim-hint rc-horas-aviso"
             *ngIf="recibo.bHorasVivas && (recibo.horasTrabajadas > 0 || recibo.horasEsperadas > 0)">
             <mat-icon>sync</mat-icon>
-            Horas al día (solo días ya cerrados): se actualizan solas conforme cierran los días, y quedan fijas al pagar.
+            Horas al día (solo días ya cerrados): se actualizan solas conforme cierran los días, y quedan fijas al aprobar.
         </p>
 
         <!-- Comentarios de RH sobre los días del periodo (analisis/062):
@@ -154,7 +169,7 @@
                     [class.pcm-concepto-row-editando]="conceptoEditando?.id === item.id">
                     <div class="rc-linea-nombre">
                         {{ item.conceptoDesc }}
-                        <mat-icon class="nr-icon-comisiones" *ngIf="item.bEsComisiones" matTooltip="Suma de la bitácora de comisiones del periodo">info</mat-icon>
+                        <mat-icon class="nr-icon-comisiones" *ngIf="item.bEsComisiones" matTooltip="Suma de la bitácora de comisiones del periodo para este concepto">info</mat-icon>
                         <span class="rc-chip" *ngIf="item.bAjusteHoras" [class.rc-chip--manual]="bAjusteManual"
                             [matTooltip]="bAjusteManual ? 'Ya no se recalcula sola' : 'Se recalcula sola con las horas del checador'">{{ bAjusteManual ? 'Ajustado a mano' : 'Automático' }}</span>
                     </div>
@@ -179,7 +194,7 @@
                     [class.pcm-concepto-row-editando]="conceptoEditando?.id === item.id">
                     <div class="rc-linea-nombre">
                         {{ item.conceptoDesc }}
-                        <mat-icon class="nr-icon-comisiones" *ngIf="item.bEsComisiones" matTooltip="Suma de la bitácora de comisiones del periodo">info</mat-icon>
+                        <mat-icon class="nr-icon-comisiones" *ngIf="item.bEsComisiones" matTooltip="Suma de la bitácora de comisiones del periodo para este concepto">info</mat-icon>
                         <span class="rc-chip" *ngIf="item.bAjusteHoras" [class.rc-chip--manual]="bAjusteManual"
                             [matTooltip]="bAjusteManual ? 'Ya no se recalcula sola' : 'Se recalcula sola con las horas del checador'">{{ bAjusteManual ? 'Ajustado a mano' : 'Automático' }}</span>
                     </div>
@@ -214,22 +229,28 @@
             Exportar a PDF</button>
 
         <button mat-raised-button color="warn" type="button"
-        *ngIf="recibo?.estatusNomina !== 'PAGADA' && fn_hasPermission('nomina_Eliminar')"
+        *ngIf="bPuedeEliminarNomina"
         (click)="fn_eliminar()">
             <mat-icon matPrefix class="my-icon">delete_forever</mat-icon>
             Eliminar nómina</button>
 
         <button mat-raised-button color="warn" type="button"
-        *ngIf="recibo?.estatus === 'PAGADA' && fn_hasPermission('nomina_Cancelar')"
+        *ngIf="(recibo?.estatus === 'APROBADA' || recibo?.estatus === 'PAGADA') && fn_hasPermission('nomina_Cancelar')"
         (click)="fn_cancelar()">
             <mat-icon matPrefix class="my-icon">cancel</mat-icon>
-            Cancelar pago</button>
+            {{ recibo?.estatus === 'PAGADA' ? 'Cancelar pago' : 'Cancelar recibo' }}</button>
 
         <button mat-raised-button color="primary" type="button"
-        *ngIf="recibo?.estatus === 'BORRADOR' && fn_hasPermission('nomina_Pagar')"
-        (click)="fn_pagar()">
-            <mat-icon matPrefix class="my-icon">payments</mat-icon>
-            Pagar a este empleado</button>
+        *ngIf="bPuedeRegistrarTransferencia"
+        (click)="fn_registrarTransferencia()">
+            <mat-icon matPrefix class="my-icon">account_balance</mat-icon>
+            Registrar transferencia</button>
+
+        <button mat-raised-button color="primary" type="button"
+        *ngIf="bPuedeAprobar"
+        (click)="fn_aprobar()">
+            <mat-icon matPrefix class="my-icon">task_alt</mat-icon>
+            Aprobar recibo</button>
 
         <button mat-raised-button type="button" (click)="fn_close()">
             <mat-icon matPrefix class="my-icon">close</mat-icon>

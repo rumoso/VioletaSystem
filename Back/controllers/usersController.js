@@ -4,6 +4,7 @@ const moment = require('moment');
 
 const { dbConnection } = require('../database/config');
 const { fn_ejecutarCombo, fn_responderCombo } = require('../helpers/busquedaCombo');
+const { fn_busquedaPalabras, fn_busquedaCodigo, fn_ordenListado } = require('../helpers/busquedaListado');
 const { TIPO_ROL, ID_CONCEPTO_SUELDO_BASE } = require('../helpers/constantes');
 const { fn_reglasIncumplidas } = require('../helpers/pwdSegura');
 const { fn_tieneAccion } = require('../helpers/permisos');
@@ -48,6 +49,17 @@ const getUsersListWithPage = async(req, res = response) => {
     const sFilterActive = ['ACTIVOS', 'INACTIVOS'].includes(filterActive) ? filterActive : '';
     const sFilterPendiente = ['PENDIENTES', 'COMPLETOS'].includes(filterPendiente) ? filterPendiente : '';
 
+    // analisis/061: un mismo texto busca en el nombre por palabras O en
+    // el usuario como código (por contenido); la relevancia es la suma.
+    // Mismo prefijo en U y en X: mismos parámetros.
+    const oNomU = fn_busquedaPalabras( 'U.name', search, 'bqNom' );
+    const oUsrU = fn_busquedaCodigo( 'U.userName', search, 'bqUsr' );
+    const sWhereTexto = oNomU.bConBusqueda ? `( ${ oNomU.sWhere } OR ${ oUsrU.sWhere } )` : '1 = 1';
+    const sOrden = fn_ordenListado( [
+        fn_busquedaPalabras( 'X.name', search, 'bqNom' ),
+        fn_busquedaCodigo( 'X.userName', search, 'bqUsr' )
+    ], 'X.idUser DESC' );
+
     // Antes era el SP getUsersListWithPage; ahora query directa para poder
     // calcular y filtrar los pendientes de configurar (analisis/050).
     const sBase = `
@@ -80,7 +92,7 @@ const getUsersListWithPage = async(req, res = response) => {
         LEFT JOIN empleados AS E ON E.idUser = U.idUser
         LEFT JOIN sucursales AS S ON S.idSucursal = E.idSucursal
         WHERE
-        ( :search = '' OR U.name LIKE CONCAT('%', :search ,'%') OR U.userName LIKE CONCAT('%', :search ,'%') )
+        ${ sWhereTexto }
         AND ( :filterFaceID = ''
               OR ( :filterFaceID = 'CON' AND FR.idFaceReference IS NOT NULL )
               OR ( :filterFaceID = 'SIN' AND FR.idFaceReference IS NULL ) )
@@ -99,7 +111,8 @@ const getUsersListWithPage = async(req, res = response) => {
                 OR ( :filterPendiente = 'COMPLETOS' AND ( X.bFaltaLaboral + X.bFaltaSueldo + X.bFaltaDestajo + X.bFaltaComision ) = 0 ) )`;
 
     const oReplacements = {
-        search, start: Number(start) || 0, limiter: Number(limiter) || 10, filterFaceID: sFilterFaceID
+        ...oNomU.oReplacements, ...oUsrU.oReplacements,
+        start: Number(start) || 0, limiter: Number(limiter) || 10, filterFaceID: sFilterFaceID
         , idRol: Number(idRol) || 0, idTipoRol: Number(idTipoRol) || 0
         , filterAcceso: sFilterAcceso, filterActive: sFilterActive, filterPendiente: sFilterPendiente
         , idTipoEmpleado: TIPO_ROL.EMPLEADO, idTipoTecnico: TIPO_ROL.TECNICO, idTipoVendedor: TIPO_ROL.VENDEDOR
@@ -123,7 +136,7 @@ const getUsersListWithPage = async(req, res = response) => {
                     , IF( X.bFaltaComision = 1, '% de comisión', NULL ) ) AS pendientesDesc
              FROM ( ${ sBase } ) AS X
              ${ sWherePendiente }
-             ORDER BY X.idUser DESC
+             ORDER BY ${ sOrden }
              LIMIT :start, :limiter`,
             { replacements: oReplacements, type: dbConnection.QueryTypes.SELECT }
         );

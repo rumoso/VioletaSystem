@@ -5,6 +5,7 @@ import { Injectable } from '@angular/core';
 // sola descarga por sesión) y no viajan en el bundle de la pantalla.
 import { firstValueFrom } from 'rxjs';
 import { fn_redondear, fn_importeConLetra, fn_minutosDeHoras, fn_minutosDesc } from 'src/app/protected/utils/numero.util';
+import { fn_estatusNomina, fn_lineasPagoRecibo } from 'src/app/protected/utils/nomina-estatus.util';
 
 @Injectable({
   providedIn: 'root'
@@ -169,9 +170,10 @@ export class PrinterPDFService {
     doc.text(`Folio ${ String(recibo.idNominaRecibo || '').padStart(6, '0') }`, pageWidth - M, 24.5, { align: 'right' });
 
     // Chip de estatus
-    const sEstatus = String(recibo.estatus || '');
-    const colorEstatus: [number, number, number] =
-      sEstatus === 'PAGADA' ? VERDE : sEstatus === 'CANCELADA' ? ROJO : INDIGO;
+    // Texto y color del estatus en un solo lugar (analisis/054).
+    const oEstatus = fn_estatusNomina(recibo.estatus);
+    const sEstatus = oEstatus.sTexto.toUpperCase();
+    const colorEstatus: [number, number, number] = oEstatus.rgb;
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7);
     const anchoChip = doc.getTextWidth(sEstatus) + 7;
@@ -385,6 +387,21 @@ export class PrinterPDFService {
     const sLetra = `SON: ${ fn_importeConLetra(neto) }`;
     doc.text(doc.splitTextToSize(sLetra, anchoUtil), M, y);
     y += 4.5 * doc.splitTextToSize(sLetra, anchoUtil).length + 6;
+
+    // Aprobación y pago (analisis/054): quién aprobó y, si ya se pagó,
+    // quién entregó y quién recibió, o la referencia de la transferencia.
+    const aLineasPago = fn_lineasPagoRecibo(recibo);
+    if (aLineasPago.length > 0) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(SUAVE[0], SUAVE[1], SUAVE[2]);
+      for (const sLinea of aLineasPago) {
+        const aPartes = doc.splitTextToSize(sLinea, anchoUtil);
+        doc.text(aPartes, M, y);
+        y += 3.8 * aPartes.length;
+      }
+      y += 3;
+    }
 
     // ── Firma ──
     // Si ya no cabe con holgura, se pasa a la hoja siguiente: una firma

@@ -13,6 +13,7 @@ import { PhysicalInventoryComponent } from '../physical-inventory/physical-inven
 import { VistaLista } from 'src/app/protected/utils/vista-lista';
 import { ComboPaginado } from 'src/app/protected/utils/combo-paginado';
 import { fn_textoCombo } from '../../../utils/combo-texto.util';
+import { fn_filtrarPorPalabras } from 'src/app/protected/utils/busqueda-palabras';
 
 @Component({
   selector: 'app-physical-inventory-audit',
@@ -122,10 +123,9 @@ export class PhysicalInventoryAuditComponent {
       oList = oList.filter( item => item.bConInventario == 0 );
     }
 
-    if( this.searchText ){
-      const sSearch = this.searchText.toLowerCase();
-      oList = oList.filter( item => ( item.name || '' ).toLowerCase().includes( sSearch ) );
-    }
+    // analisis/061: grupo o familia por palabras, con orden por relevancia
+    // (estable), después del filtro de radio.
+    oList = fn_filtrarPorPalabras( oList, this.searchText, ( item: any ) => item.name );
 
     return oList;
 

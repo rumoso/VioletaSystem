@@ -190,3 +190,10 @@
 .nl-incompletos {
     color: #4527a0;
 }
+
+/* Forma de pago editable en el renglón (analisis/054) */
+.nl-forma-pago {
+  min-width: 120px;
+  padding: 2px 6px;
+  font-size: 12px;
+}

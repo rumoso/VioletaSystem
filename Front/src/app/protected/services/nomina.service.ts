@@ -64,24 +64,53 @@ export class NominaService {
     return this.http.post<any>( `${ this.baseURL }/${ this._api }/excluirRecibo`, { idNominaRecibo } );
   }
 
-  // Pago por empleado (analisis/013): paga solo ese recibo. El pago por
-  // lote (CPagar) se conserva como atajo para pagar todos los pendientes.
-  CPagarRecibo( idNominaRecibo: number ): Observable<any> {
-    const data: any = { idNominaRecibo };
+  // Aprobar UN recibo (analisis/054) con la autorización súper especial
+  // nomina_Aprobar: una por recibo, nunca guardada. Sin lote.
+  CAprobarRecibo( idNominaRecibo: number, auth_idUser: number ): Observable<any> {
+    const data: any = { idNominaRecibo, auth_idUser };
     data.idUserLogON = this.authServ.getIdUserSession();
-    return this.http.post<any>( `${ this.baseURL }/${ this._api }/pagarRecibo`, data );
+    return this.http.post<any>( `${ this.baseURL }/${ this._api }/aprobarRecibo`, data );
+  }
+
+  // Efectivo (1) o Transferencia (6), mientras no esté pagado.
+  CCambiarFormaPago( idNominaRecibo: number, idFormaPago: number ): Observable<any> {
+    const data: any = { idNominaRecibo, idFormaPago };
+    data.idUserLogON = this.authServ.getIdUserSession();
+    return this.http.post<any>( `${ this.baseURL }/${ this._api }/cambiarFormaPagoRecibo`, data );
+  }
+
+  // Firma = { authorizationCode } o { ticket } (rostro). El servidor
+  // identifica a la persona; nunca se manda un idUser.
+  CPagarTransferencia( idNominaRecibo: number, referenciaPago: string, firmaEmpleado: any ): Observable<any> {
+    const data: any = { idNominaRecibo, referenciaPago, firmaEmpleado };
+    data.idUserLogON = this.authServ.getIdUserSession();
+    return this.http.post<any>( `${ this.baseURL }/${ this._api }/pagarReciboTransferencia`, data );
+  }
+
+  // ---- Caja: "Pago de nóminas" (analisis/054). La lista no trae importes. ----
+
+  CGetRecibosPorPagarEnCaja( idCaja: number, search: string, start: number, limiter: number ): Observable<ResponseGet> {
+    const data: any = { idCaja, search, start, limiter };
+    data.idUserLogON = this.authServ.getIdUserSession();
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getRecibosPorPagarEnCaja`, data );
+  }
+
+  CGetNetoParaPago( idNominaRecibo: number, idCaja: number ): Observable<ResponseGet> {
+    const data: any = { idNominaRecibo, idCaja };
+    data.idUserLogON = this.authServ.getIdUserSession();
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getNetoReciboParaPago`, data );
+  }
+
+  CPagarEnCaja( idNominaRecibo: number, idCaja: number, firmaEmpleado: any, firmaCajero: any ): Observable<any> {
+    const data: any = { idNominaRecibo, idCaja, firmaEmpleado, firmaCajero };
+    data.idUserLogON = this.authServ.getIdUserSession();
+    return this.http.post<any>( `${ this.baseURL }/${ this._api }/pagarReciboEnCaja`, data );
   }
 
   CCancelarRecibo( idNominaRecibo: number, motivo: string ): Observable<any> {
     const data: any = { idNominaRecibo, motivo };
     data.idUserLogON = this.authServ.getIdUserSession();
     return this.http.post<any>( `${ this.baseURL }/${ this._api }/cancelarRecibo`, data );
-  }
-
-  CPagar( id: number ): Observable<any> {
-    const data: any = { id };
-    data.idUserLogON = this.authServ.getIdUserSession();
-    return this.http.post<any>( `${ this.baseURL }/${ this._api }/pagarNomina`, data );
   }
 
   CCancelar( id: number, motivo: string ): Observable<any> {

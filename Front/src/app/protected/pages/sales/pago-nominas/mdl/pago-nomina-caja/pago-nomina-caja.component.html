@@ -1,0 +1,50 @@
+<div class="vm-modal">
+
+  <div class="vm-header" mat-dialog-title>
+    <div class="vm-header-texto">
+      <span class="vm-titulo"><mat-icon>payments</mat-icon> Pagar nómina</span>
+      <span class="vm-subtitulo">{{ recibo.nombreEmpleado }}</span>
+    </div>
+    <button mat-icon-button type="button" (click)="fn_cerrar()"><mat-icon>close</mat-icon></button>
+  </div>
+
+  <mat-dialog-content class="vm-content">
+
+    <div class="vm-aviso vm-aviso--error" *ngIf="sError">
+      <mat-icon>error</mat-icon>
+      <span>{{ sError }}</span>
+    </div>
+
+    <div class="pnc-dato">
+      <span class="vm-dato-label">Empleado</span>
+      <span class="pnc-valor">
+        {{ recibo.nombreEmpleado }}
+        <!-- Neto solo con el mouse encima (analisis/054) -->
+        <mat-icon class="pnc-neto" *ngIf="sNetoTooltip" [matTooltip]="sNetoTooltip">info_outline</mat-icon>
+      </span>
+    </div>
+
+    <div class="pnc-dato">
+      <span class="vm-dato-label">Periodo</span>
+      <span class="pnc-valor">{{ sPeriodo }}</span>
+    </div>
+
+    <p class="vm-dato-label pnc-nota" *ngIf="!bUnaFirma">
+      Firman quien recibe (el empleado) y quien entrega (el cajero), cada uno con su código de autorización o su rostro.
+    </p>
+    <p class="vm-dato-label pnc-nota" *ngIf="bUnaFirma">
+      Es tu propio recibo: una sola firma, como quien recibe y quien entrega.
+    </p>
+
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end" class="vm-actions">
+    <button mat-stroked-button type="button" class="vl-btn-secondary" (click)="fn_cerrar()">Cerrar</button>
+    <button mat-flat-button type="button" class="vl-btn-primary" (click)="fn_firmarYPagar()" [disabled]="bShowSpinner">
+      <mat-icon>draw</mat-icon>{{ bUnaFirma ? 'Firmar y pagar' : 'Firmas y pagar' }}
+    </button>
+  </mat-dialog-actions>
+
+</div>
+
+<app-spinner [hidden]="!bShowSpinner"></app-spinner>

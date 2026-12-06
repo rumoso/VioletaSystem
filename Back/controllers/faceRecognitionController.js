@@ -13,6 +13,7 @@ const { fn_tieneMenu, fn_tieneAccion } = require('../helpers/permisos');
 const { fn_propositoRetoValido, fn_generarReto, fn_consumirReto, fn_registrarFalloLogin } = require('../helpers/faceReto');
 const { fn_getConstanteNumero } = require('../helpers/constantesSistema');
 const { fn_esquemaPersona, fn_imgPersona } = require('../helpers/facePersona');
+const { fn_busquedaPalabras, fn_ordenListado } = require('../helpers/busquedaListado');
 
 // Reconocimiento facial (analisis/004-reconocimiento-facial.md y
 // analisis/020-reconocimiento-facial-validado-en-servidor.md).
@@ -1056,12 +1057,16 @@ const _SQL_JOINS_BITACORA = `
              LEFT JOIN customers AS CI ON L.tipoPersonaIdentificada = 'CLIENTE' AND CI.idCustomer = L.idPersonaIdentificada
              LEFT JOIN users AS UI ON L.tipoPersonaIdentificada = 'USUARIO' AND UI.idUser = L.idPersonaIdentificada`;
 
-const _SQL_FILTROS_BITACORA = `
+// analisis/061: la persona se busca por palabras sobre el nombre esperado
+// y el identificado juntos (cuenta la coincidencia en cualquiera).
+const _SQL_PERSONA_BUSQUEDA = `CONCAT_WS( ' ', ${ _SQL_PERSONA_ESPERADA }, ${ _SQL_PERSONA_IDENTIFICADA } )`;
+
+const _fn_filtrosBitacora = ( sWherePersona ) => `
              WHERE ( :modo = '' OR L.modo = :modo )
              AND ( :resultado = '' OR L.resultado = :resultado )
              AND ( :startDate IS NULL OR L.createDate >= :startDate )
              AND ( :endDate IS NULL OR L.createDate < DATE_ADD(:endDate, INTERVAL 1 DAY) )
-             AND ( :persona = '' OR ${ _SQL_PERSONA_ESPERADA } LIKE :personaLike OR ${ _SQL_PERSONA_IDENTIFICADA } LIKE :personaLike )`;
+             AND ${ sWherePersona }`;
 
 const getFaceVerificationLogTrack = async(req, res = response) => {
 
@@ -1086,11 +1091,12 @@ const getFaceVerificationLogTrack = async(req, res = response) => {
         // "Incorrect DATE value: ''" aunque esa parte del OR no aplique.
         const sStart = startDate ? startDate.substring(0, 10) : null;
         const sEnd = endDate ? endDate.substring(0, 10) : null;
-        const sPersona = String(persona || '').trim();
+        const oPersona = fn_busquedaPalabras( _SQL_PERSONA_BUSQUEDA, persona, 'bqPer' );
+        const sFiltros = _fn_filtrosBitacora( oPersona.sWhere );
 
         const replacements = {
             modo, resultado, startDate: sStart, endDate: sEnd,
-            persona: sPersona, personaLike: `%${ sPersona }%`,
+            ...oPersona.oReplacements,
             start: Number(start), limiter: Number(limiter)
         };
 
@@ -1101,7 +1107,7 @@ const getFaceVerificationLogTrack = async(req, res = response) => {
             `SELECT COUNT(*) AS iRows
              FROM face_verification_log AS L
              ${ _SQL_JOINS_BITACORA }
-             ${ _SQL_FILTROS_BITACORA }`,
+             ${ sFiltros }`,
             { replacements, type: dbConnection.QueryTypes.SELECT }
         );
 
@@ -1126,8 +1132,8 @@ const getFaceVerificationLogTrack = async(req, res = response) => {
              FROM face_verification_log AS L
              ${ _SQL_JOINS_BITACORA }
              LEFT JOIN users AS UC ON UC.idUser = L.idCreateUser
-             ${ _SQL_FILTROS_BITACORA }
-             ORDER BY L.createDate DESC, L.idFaceVerificationLog DESC
+             ${ sFiltros }
+             ORDER BY ${ fn_ordenListado( [ oPersona ], 'L.createDate DESC, L.idFaceVerificationLog DESC' ) }
              LIMIT :start, :limiter`,
             { replacements, type: dbConnection.QueryTypes.SELECT }
         );
