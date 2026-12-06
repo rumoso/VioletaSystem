@@ -40,3 +40,13 @@
 
 .pi-comentarios { min-width: 180px; }
 .pi-comentarios textarea.vl-input { min-height: 40px; }
+
+/* analisis/063: movimientos durante el conteo */
+.pi-decisiones { padding: 6px 0; }
+.pi-espaciador { flex: 1; }
+.pi-seleccion { font-size: 12px; color: #5f6b7a; }
+.pi-btn-discreto { color: #5f6b7a; font-size: 12px; }
+.pi-col-sel { width: 40px; }
+.pi-marcas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+tr.pi-inconsistente td { background: #fff8e1; }
+.pi-inv-actual { font-weight: 700; color: #1565c0; text-decoration: underline; }

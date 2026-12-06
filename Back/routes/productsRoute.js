@@ -26,6 +26,11 @@ const {
     , getPhysicalInventoryHeaderBySucursal
     , getAuditPhysicalInventory
     , deletePhysicalInventory
+    , getMovimientosPhysicalInventoryDetail
+    , addProductPhysicalInventory
+    , emparejarPhysicalInventoryDetail
+    , conservarFotoPhysicalInventoryDetail
+    , recontarPhysicalInventoryDetail
 
     , getCatListWithPage
     , insertUpdateCat
@@ -253,6 +258,34 @@ router.post('/deletePhysicalInventory', [
 
   validarCampos
 ], deletePhysicalInventory);
+
+// analisis/063: movimientos durante el conteo.
+router.post('/getMovimientosPhysicalInventoryDetail', [
+  check('idPhysicalInventory','id obligatorío').not().isEmpty(),
+  check('idProduct','Producto obligatorío').isNumeric(),
+  validarCampos
+], getMovimientosPhysicalInventoryDetail);
+
+router.post('/addProductPhysicalInventory', [
+  check('idPhysicalInventory','id obligatorío').not().isEmpty(),
+  check('idProduct','Producto obligatorío').isNumeric(),
+  validarCampos
+], addProductPhysicalInventory);
+
+router.post('/emparejarPhysicalInventoryDetail', [
+  check('idPhysicalInventory','id obligatorío').not().isEmpty(),
+  validarCampos
+], emparejarPhysicalInventoryDetail);
+
+router.post('/conservarFotoPhysicalInventoryDetail', [
+  check('idPhysicalInventory','id obligatorío').not().isEmpty(),
+  validarCampos
+], conservarFotoPhysicalInventoryDetail);
+
+router.post('/recontarPhysicalInventoryDetail', [
+  check('idPhysicalInventory','id obligatorío').not().isEmpty(),
+  validarCampos
+], recontarPhysicalInventoryDetail);
 
 router.post('/getCatListWithPage', [
 

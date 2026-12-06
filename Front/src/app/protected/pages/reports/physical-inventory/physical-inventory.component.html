@@ -130,6 +130,54 @@
 
     </div>
 
+    <!-- analisis/063: movimientos después de crear el inventario -->
+    <div *ngIf="bAbierto && oPhysicalInventoryHeader.iInconsistentes > 0" class="vm-aviso vm-aviso--warn">
+      <mat-icon>sync_problem</mat-icon>
+      {{ oPhysicalInventoryHeader.iInconsistentes }} inconsistencia(s) sin decidir: productos cuyo inventario actual es distinto a la foto.
+    </div>
+    <div *ngIf="bAbierto && oPhysicalInventoryHeader.iPendientesAutorizar > 0" class="vm-aviso vm-aviso--warn">
+      <mat-icon>hourglass_top</mat-icon>
+      {{ oPhysicalInventoryHeader.iPendientesAutorizar }} producto(s) contados con entradas o devoluciones pendientes de autorizar.
+      <span *ngIf="oPhysicalInventoryHeader.bBlock == 1">&nbsp;El inventario no se puede terminar hasta que se autoricen o cancelen.</span>
+    </div>
+
+    <div *ngIf="bAbierto" class="pi-botones pi-decisiones">
+      <mat-checkbox color="primary"
+        [(ngModel)]="bSoloConMovimientos"
+        (change)="ev_toggleSoloConMovimientos()">
+        Con movimientos después de crear el inventario
+        <span *ngIf="oPhysicalInventoryHeader.iConMovimientos > 0">({{ oPhysicalInventoryHeader.iConMovimientos }})</span>
+      </mat-checkbox>
+
+      <span class="pi-espaciador"></span>
+
+      <span class="pi-seleccion" *ngIf="iSeleccionados > 0">{{ iSeleccionados }} seleccionado(s)</span>
+
+      <button mat-flat-button
+        class="vl-btn-primary"
+        type="button"
+        [disabled]="iSeleccionados == 0"
+        (click)="ev_decision('emparejar')">
+        <mat-icon>sync</mat-icon>
+        Emparejar foto</button>
+
+      <button mat-stroked-button
+        class="vl-btn-secondary"
+        type="button"
+        *ngIf="oPhysicalInventoryHeader.idStatus == 1"
+        [disabled]="iSeleccionados == 0"
+        (click)="ev_decision('recontar')">
+        <mat-icon>restart_alt</mat-icon>
+        Contar de nuevo</button>
+
+      <button mat-button
+        class="pi-btn-discreto"
+        type="button"
+        [disabled]="iSeleccionados == 0"
+        (click)="ev_decision('conservarFoto')">
+        Conservar foto</button>
+    </div>
+
     <!-- Exportar -->
     <div class="pi-botones">
       <button mat-stroked-button
@@ -153,17 +201,31 @@
         <table class="vl-table">
           <thead>
             <tr>
+              <th *ngIf="bAbierto" class="vl-center pi-col-sel">
+                <mat-checkbox color="primary"
+                  *ngIf="aInconsistentesPagina.length > 0"
+                  [checked]="bTodosPaginaMarcados"
+                  (change)="ev_toggleTodos($event.checked)"
+                  matTooltip="Seleccionar todos los inconsistentes"></mat-checkbox>
+              </th>
               <th>Código de barras</th>
               <th>Nombre</th>
               <th class="vl-right">Inventario</th>
+              <th *ngIf="bMuestraInventarioActual" class="vl-right">Inventario actual</th>
               <th class="vl-center">Mostrador</th>
               <th class="vl-right">Diferencia</th>
               <th>Comentarios</th>
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let item of catlist">
+            <tr *ngFor="let item of catlist" [class.pi-inconsistente]="bAbierto && item.bInconsistente == 1">
 
+              <td *ngIf="bAbierto" class="vl-center pi-col-sel">
+                <mat-checkbox color="primary"
+                  *ngIf="item.bInconsistente == 1"
+                  [checked]="bTodos || oSeleccion.has(item.idPhysicalInventoryDetail)"
+                  (change)="ev_toggleRenglon(item, $event.checked)"></mat-checkbox>
+              </td>
               <td>
                 <span class="vl-code"><mat-icon>qr_code</mat-icon>{{ item.barCode }}</span>
               </td>
@@ -175,9 +237,26 @@
                   <span *ngIf="item.cDiff > 0 && oPhysicalInventoryHeader.idStatus == 1" class="material-icons manitaSobre colorBlue">autorenew</span>
                   <span>{{ item.name }}</span>
                 </span>
+                <div class="pi-marcas" *ngIf="bAbierto">
+                  <span *ngIf="item.bInconsistente == 1 && item.sSugerencia" class="vl-chip"
+                    [ngClass]="item.sSugerencia == 'CONTAR_DE_NUEVO' ? 'vl-chip--danger' : 'vl-chip--pend'">{{ fn_sugerenciaTexto(item) }}</span>
+                  <span *ngIf="item.bPendienteAutorizar == 1" class="vl-chip vl-chip--warn"
+                    matTooltip="Entradas o devoluciones sin autorizar al contarlo">Pendiente de autorizar ({{ item.cPendiente }})</span>
+                  <span *ngIf="item.bAgregado == 1" class="vl-chip vl-chip--neutro"
+                    matTooltip="Se agregó al escanear: no estaba en la foto">Agregado</span>
+                  <span *ngIf="item.cCantidadOriginal != null" class="vl-chip vl-chip--ok"
+                    matTooltip="Foto original: {{ item.cCantidadOriginal }}">Foto emparejada</span>
+                  <span *ngIf="item.bConservada == 1" class="vl-chip vl-chip--neutro"
+                    matTooltip="Se decidió conservar la foto">Foto conservada</span>
+                </div>
               </td>
 
               <td class="vl-right vl-num">{{ item.cCantidad }}</td>
+              <td *ngIf="bMuestraInventarioActual" class="vl-right vl-num">
+                <a *ngIf="item.cInventarioActual != null" class="pi-inv-actual manitaSobre"
+                  matTooltip="Ver movimientos desde que se creó el inventario"
+                  (click)="ev_verMovimientos(item)">{{ item.cInventarioActual }}</a>
+              </td>
               <td *ngIf="oPhysicalInventoryHeader.idStatus == 2 || oPhysicalInventoryHeader.idStatus == 4" class="vl-center vl-num">{{ item.cMostrador }}</td>
               <td *ngIf="oPhysicalInventoryHeader.idStatus == 1 || oPhysicalInventoryHeader.idStatus == 3" class="vl-center">
                 <div class="pi-contador">

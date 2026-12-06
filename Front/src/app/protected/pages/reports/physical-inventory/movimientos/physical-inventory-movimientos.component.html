@@ -1,0 +1,69 @@
+<div class="vm-modal">
+
+  <div class="vm-header">
+    <div class="vm-header-texto">
+      <span class="vm-titulo">
+        <mat-icon>swap_vert</mat-icon>
+        Movimientos desde que se creó el inventario
+      </span>
+      <span class="vm-subtitulo">{{ ODataP.barCode }} - {{ ODataP.name }}</span>
+    </div>
+    <button mat-icon-button type="button" (click)="fn_CerrarMDL()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <div class="vm-content">
+
+    <div class="vm-grid">
+      <div class="vm-dato">
+        <span class="vm-dato-label">Foto</span>
+        <span class="vm-dato-valor">{{ ODataP.cCantidad }}</span>
+      </div>
+      <div class="vm-dato" *ngIf="ODataP.cCantidadOriginal != null">
+        <span class="vm-dato-label">Foto original</span>
+        <span class="vm-dato-valor">{{ ODataP.cCantidadOriginal }}</span>
+      </div>
+      <div class="vm-dato">
+        <span class="vm-dato-label">Inventario actual</span>
+        <span class="vm-dato-valor">{{ ODataP.cInventarioActual }}</span>
+      </div>
+    </div>
+
+    <div class="vl-table-wrapper">
+      <table class="vl-table">
+        <thead>
+          <tr>
+            <th>Fecha</th>
+            <th>Tipo</th>
+            <th class="vl-right">Cantidad</th>
+            <th>Descripción</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let m of aMovimientos">
+            <td>{{ m.fecha }}</td>
+            <td>{{ m.tipo }}</td>
+            <td class="vl-right vl-num">{{ m.cantidad }}</td>
+            <td>{{ m.description }}</td>
+            <td>
+              <span class="vl-chip" [ngClass]="m.bCuenta == 1 ? 'vl-chip--ok' : 'vl-chip--warn'">{{ m.sEstado }}</span>
+            </td>
+          </tr>
+          <tr *ngIf="!bShowSpinner && aMovimientos.length == 0">
+            <td colspan="5">Sin movimientos capturados desde que se creó el inventario.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="vm-aviso vm-aviso--warn">
+      Se listan por fecha de captura: una entrada capturada antes del inventario y autorizada después cambia el inventario actual pero no sale aquí.
+    </div>
+
+  </div>
+
+</div>
+
+<app-spinner [hidden]="!bShowSpinner"></app-spinner>

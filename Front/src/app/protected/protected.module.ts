@@ -52,6 +52,7 @@ import { UtilidadComponent } from './pages/reports/utilidad/utilidad.component';
 import { SuppliersComponent } from './pages/catssales/suppliers/suppliers.component';
 import { ActionsconfComponent } from './pages/security/mdl/actionsconf/actionsconf.component';
 import { PhysicalInventoryComponent } from './pages/reports/physical-inventory/physical-inventory.component';
+import { PhysicalInventoryMovimientosComponent } from './pages/reports/physical-inventory/movimientos/physical-inventory-movimientos.component';
 import { PhysicalInventoryListComponent } from './pages/reports/physical-inventory-list/physical-inventory-list.component';
 import { PhysicalInventoryAuditComponent } from './pages/reports/physical-inventory-audit/physical-inventory-audit.component';
 import { MetalInventarioComponent } from './pages/reports/metal-inventario/metal-inventario.component';
@@ -163,6 +164,7 @@ import { PantallaMenuComponent } from './pages/security/menus-list/mdl/pantalla-
     SuppliersComponent,
     ActionsconfComponent,
     PhysicalInventoryComponent,
+    PhysicalInventoryMovimientosComponent,
     PhysicalInventoryListComponent,
     PhysicalInventoryAuditComponent,
     MetalInventarioComponent,

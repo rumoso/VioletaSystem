@@ -200,3 +200,5 @@ SELECT 'alter_nomina_aprobacion_054' AS script;
 SOURCE alter_nomina_aprobacion_054.sql;
 SELECT 'insert_actions_nomina_054' AS script;
 SOURCE insert_actions_nomina_054.sql;
+SELECT 'alter_inventario_fisico_063' AS script;
+SOURCE alter_inventario_fisico_063.sql;

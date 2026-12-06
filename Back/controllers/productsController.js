@@ -8,6 +8,12 @@ const { fn_ejecutarCombo } = require('../helpers/busquedaCombo');
 const {
     fn_paginaListado, fn_busquedaPalabras, fn_busquedaCodigo, fn_combinarBusquedas, fn_ordenListado
 } = require('../helpers/busquedaListado');
+const { fn_tieneAccion } = require('../helpers/permisos');
+const {
+    fn_r2, SQL_IL_CUENTA, SQL_IL_PENDIENTE, SQL_EXISTENCIA_INVENTARIO, SQL_EXISTENCIA_ACTUAL, SQL_CON_MOVIMIENTOS,
+    fn_sqlInconsistente, fn_existencia, fn_existenciaProductos, fn_pendienteAutorizar, fn_sugerencia,
+    fn_recalcularBOKInventario, fn_tipoMovimiento
+} = require('../helpers/inventarioFisico');
 
 const getProductsListWithPage = async(req, res = response) => {
 
@@ -1079,11 +1085,44 @@ const getPhysicalInventoryListWithPage = async(req, res = response) => {
 
 };
 
+// ══════════════════════════════════════════════════════════════
+// INVENTARIO FÍSICO (analisis/063): consultas directas. Los SP
+// getPhysicalInventoryDetail, getPhysicalInventoryHeader,
+// verifyPhysicalInventoryDetail, updateMostradorPhysicalInventoryDetail y
+// changeStatusPhysicalInventory se quedan sin uso. La foto se conserva;
+// el usuario decide emparejar, contar de nuevo o conservar la foto.
+// ══════════════════════════════════════════════════════════════
+
+const ACCION_MODIF_MOSTRADOR = 'inv_ModifMostradorInventarioFisico';
+
+const _fn_bool = (v) => v === true || v === 1 || v === '1' || v === 'true';
+
+// Encabezado mínimo del inventario (activo). Con bBloquear lo deja
+// bloqueado hasta el COMMIT.
+const _fn_leerInventario = async (idPhysicalInventory, transaction, bBloquear = false) => {
+
+    const [ o ] = await dbConnection.query(
+        `SELECT PII.idPhysicalInventory, PII.idSucursal, PII.idStatus, IFNULL( PII.bBlock, 0 ) AS bBlock, PII.createDate
+         FROM physical_inventory AS PII
+         WHERE PII.idPhysicalInventory = :idPhysicalInventory AND PII.active = 1
+         LIMIT 1 ${ bBloquear ? 'FOR UPDATE' : '' }`,
+        { replacements: { idPhysicalInventory: String(idPhysicalInventory || '') }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    return o || null;
+
+};
+
+// Lista de ids de detalle que manda la pantalla (números, sin repetir).
+const _fn_idsDetalle = (aIds) =>
+    [ ...new Set( (Array.isArray(aIds) ? aIds : []).map((n) => parseInt(n, 10)).filter((n) => n > 0) ) ];
+
 const getPhysicalInventoryDetailListWithPage = async(req, res = response) => {
 
     const {
         iOption = 1
         , idPhysicalInventory
+        , bSoloConMovimientos = false
 
         , search = ''
         , limiter = 10
@@ -1091,48 +1130,104 @@ const getPhysicalInventoryDetailListWithPage = async(req, res = response) => {
 
         , idUserLogON
         , idSucursalLogON
-       
-    } = req.body;
 
-    //console.log(req.body)
+    } = req.body;
 
     try{
 
-        var OSQL = await dbConnection.query(`call getPhysicalInventoryDetail(
-            ${ iOption }
-            ,'${ idPhysicalInventory }'
+        const oInv = await _fn_leerInventario( idPhysicalInventory );
+        // Un inventario terminado no calcula inventario actual ni marcas.
+        const bAbierto = !!oInv && Number(oInv.idStatus) !== 4;
+        const bSoloMov = bAbierto && _fn_bool( bSoloConMovimientos );
+        const oPagina = fn_paginaListado( start, limiter );
 
-            , '${ search }'
-            , ${ start }
-            , ${ limiter }
-            )`)
+        const sJoinEx = bAbierto
+            ? `LEFT JOIN ${ SQL_EXISTENCIA_INVENTARIO } AS EX ON EX.idProduct = PID.idProduct`
+            : '';
 
-        if(OSQL.length == 0){
+        const sWhere = `
+            WHERE PID.idPhysicalInventory = :idPhysicalInventory
+            AND P.active = 1
+            AND ( :iOption = 1 OR ROUND( PID.cDiff, 2 ) <> 0 )
+            ${ bSoloMov ? `AND ${ SQL_CON_MOVIMIENTOS }` : '' }`;
 
-            res.json({
-                status:0,
-                message:"Ejecutado correctamente.",
-                data:{
-                count: 0,
-                rows: null
-                }
-            });
+        const oRep = { idPhysicalInventory: String(idPhysicalInventory), iOption: Number(iOption) === 2 ? 2 : 1 };
 
-        }
-        else{
+        const [ oCount ] = await dbConnection.query(
+            `SELECT COUNT(*) AS iRows
+             FROM products AS P
+             INNER JOIN physical_inventory_detail AS PID ON P.idProduct = PID.idProduct
+             ${ sJoinEx }
+             ${ sWhere }`,
+            { replacements: oRep, type: dbConnection.QueryTypes.SELECT }
+        );
 
-            const iRows = ( OSQL.length > 0 ? OSQL[0].iRows: 0 );
-            
-            res.json({
-                status: 0,
-                message: "Ejecutado correctamente.",
-                data:{
-                    count: iRows,
-                    rows: OSQL
-                }
-            });
-            
-        }
+        const iRows = Number(oCount.iRows) || 0;
+
+        const aRows = await dbConnection.query(
+            `SELECT
+                ${ iRows } AS iRows
+                , PII.idPhysicalInventory
+                , PID.idPhysicalInventoryDetail
+                , P.idProduct
+                , P.barCode
+                , P.name
+                , ROUND( PID.cCantidad, 2 ) AS cCantidad
+                , ROUND( PID.cMostrador, 2 ) AS cMostrador
+                , ROUND( PID.cDiff, 2 ) AS cDiff
+                , PID.comments
+                , PID.bOK
+                , PID.active
+                , ROUND( PID.cCantidadOriginal, 2 ) AS cCantidadOriginal
+                , ROUND( PID.cExistenciaAlContar, 2 ) AS cExistenciaAlContar
+                , ROUND( PID.cExistenciaRevisada, 2 ) AS cExistenciaRevisada
+                , PID.conteoDate
+                , ROUND( IFNULL( PID.cPendiente, 0 ), 2 ) AS cPendiente
+                , IFNULL( PID.bPendienteAutorizar, 0 ) AS bPendienteAutorizar
+                , IFNULL( PID.bAgregado, 0 ) AS bAgregado
+                ${ bAbierto
+                    ? `, ${ SQL_EXISTENCIA_ACTUAL } AS cExistenciaActual
+                       , CASE WHEN ${ fn_sqlInconsistente() } THEN 1 ELSE 0 END AS bInconsistente`
+                    : `, NULL AS cExistenciaActual, 0 AS bInconsistente` }
+             FROM products AS P
+             INNER JOIN physical_inventory_detail AS PID ON P.idProduct = PID.idProduct
+             INNER JOIN physical_inventory AS PII ON PID.idPhysicalInventory = PII.idPhysicalInventory
+             ${ sJoinEx }
+             ${ sWhere }
+             ORDER BY PID.cDiff DESC, PID.idPhysicalInventoryDetail
+             LIMIT :start, :limiter`,
+            { replacements: { ...oRep, ...oPagina }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        // "Inventario actual" solo donde la existencia difiere de la foto;
+        // sugerencia solo en los inconsistentes sin decidir.
+        const rows = aRows.map((r) => {
+            const bConMov = bAbierto && fn_r2(r.cExistenciaActual) !== fn_r2(r.cCantidad);
+            const bInc = Number(r.bInconsistente) === 1;
+            const o = {
+                ...r,
+                cInventarioActual: bConMov ? fn_r2(r.cExistenciaActual) : null,
+                bConMovimientos: bConMov ? 1 : 0,
+                bInconsistente: bInc ? 1 : 0,
+                bConservada: bConMov && !bInc ? ( r.cExistenciaRevisada != null ? 1 : 0 ) : 0,
+                sSugerencia: bInc ? fn_sugerencia(r, r.cExistenciaActual) : null
+            };
+            delete o.cExistenciaActual;
+            if (!bAbierto) {
+                o.bPendienteAutorizar = 0;
+                o.cPendiente = 0;
+            }
+            return o;
+        });
+
+        res.json({
+            status: 0,
+            message: "Ejecutado correctamente.",
+            data:{
+                count: iRows,
+                rows: rows.length > 0 ? rows : null
+            }
+        });
 
     }catch(error){
 
@@ -1145,6 +1240,113 @@ const getPhysicalInventoryDetailListWithPage = async(req, res = response) => {
 
 };
 
+// Movimientos del producto desde la creación del inventario (para decidir).
+const getMovimientosPhysicalInventoryDetail = async(req, res = response) => {
+
+    const {
+        idPhysicalInventory
+        , idProduct
+    } = req.body;
+
+    try{
+
+        const oInv = await _fn_leerInventario( idPhysicalInventory );
+
+        if (!oInv) {
+            return res.json({ status: 1, message: 'No se encontró el inventario físico.', data: { rows: [] } });
+        }
+
+        const aMov = await dbConnection.query(
+            `SELECT IL.idInventarylog
+                , IL.createDate
+                , DATE_FORMAT( IL.createDate, '%d-%m-%Y %h:%i %p' ) AS fecha
+                , ROUND( IL.cantidad, 2 ) AS cantidad
+                , IL.description
+                , IL.firmaVer
+                , IL.firmaMost
+                , CASE WHEN ${ SQL_IL_CUENTA } THEN 1 ELSE 0 END AS bCuenta
+                , CASE WHEN ILD.idInventarylog IS NULL THEN 0 ELSE 1 END AS bDevolucion
+                , U.name AS userName
+             FROM inventarylog AS IL
+             LEFT JOIN inventarylog_devolution AS ILD ON ILD.idInventarylog = IL.idInventarylog
+             LEFT JOIN users AS U ON U.idUser = IL.idUser
+             WHERE IL.idProduct = :idProduct
+               AND IL.active = 1
+               AND IL.createDate >= :createDate
+             ORDER BY IL.createDate, IL.idInventarylog`,
+            { replacements: { idProduct: Number(idProduct) || 0, createDate: oInv.createDate }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        const rows = aMov.map((m) => ({
+            idInventarylog: m.idInventarylog,
+            fecha: m.fecha,
+            tipo: fn_tipoMovimiento(m.description, Number(m.bDevolucion) === 1),
+            cantidad: fn_r2(m.cantidad),
+            description: m.description,
+            userName: m.userName,
+            bCuenta: Number(m.bCuenta),
+            sEstado: Number(m.bCuenta) === 1
+                ? 'Cuenta para la existencia'
+                : ( Number(m.firmaVer) !== 1 && Number(m.firmaMost) !== 1
+                    ? 'Le faltan las dos firmas'
+                    : ( Number(m.firmaVer) !== 1 ? 'Le falta la firma de verificación' : 'Le falta la firma de mostrador' ) )
+        }));
+
+        res.json({
+            status: 0,
+            message: "Ejecutado correctamente.",
+            data: { rows }
+        });
+
+    }catch(error){
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+    }
+
+};
+
+// Suma `cantidad` al conteo de un renglón (escaneo o ±1) y guarda con qué
+// existencia y pendiente se contó. Dentro de la transacción de quien llama,
+// con el renglón ya bloqueado.
+const _fn_contarRenglon = async (oRenglon, cantidad, oGetDateNow, transaction) => {
+
+    const cExistencia = await fn_existencia( oRenglon.idProduct, transaction );
+    const oPend = await fn_pendienteAutorizar( oRenglon.idProduct, transaction );
+    const cMostrador = fn_r2( fn_r2(oRenglon.cMostrador) + fn_r2(cantidad) );
+    const cDiff = fn_r2( fn_r2(oRenglon.cCantidad) - cMostrador );
+
+    await dbConnection.query(
+        `UPDATE physical_inventory_detail
+         SET cMostrador = :cMostrador
+           , cDiff = :cDiff
+           , bOK = :bOK
+           , conteoDate = :oGetDateNow
+           , cExistenciaAlContar = :cExistencia
+           , cPendiente = :cPendiente
+           , bPendienteAutorizar = :bPendiente
+         WHERE idPhysicalInventoryDetail = :idPhysicalInventoryDetail`,
+        { replacements: {
+            cMostrador, cDiff, bOK: cDiff === 0 ? 1 : 0, oGetDateNow, cExistencia,
+            cPendiente: oPend.cPendiente, bPendiente: oPend.iMovimientos > 0 ? 1 : 0,
+            idPhysicalInventoryDetail: oRenglon.idPhysicalInventoryDetail
+        }, transaction }
+    );
+
+    await fn_recalcularBOKInventario( oRenglon.idPhysicalInventory, transaction );
+
+    return { cExistencia, oPend };
+
+};
+
+const _fn_avisoPendiente = (oPend) =>
+    oPend.iMovimientos > 0
+        ? `Tiene ${ oPend.cPendiente } pieza(s) pendientes de autorizar (entradas o devoluciones sin firmar). El sistema no las cuenta hasta que se autoricen.`
+        : '';
+
 const verifyPhysicalInventoryDetail = async(req, res) => {
 
     const {
@@ -1156,33 +1358,100 @@ const verifyPhysicalInventoryDetail = async(req, res) => {
         idSucursalLogON
     } = req.body;
 
-    //console.log(req.body)
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+    const sBarCode = String(barCode || '').trim();
+    const cCantidad = fn_r2(cantidad);
+
+    let transaction;
 
     try{
 
-        var OSQL = await dbConnection.query(
-            `call verifyPhysicalInventoryDetail(:idPhysicalInventory, :barCode, :cantidad, :idUserLogON)`,
-            { replacements: { idPhysicalInventory, barCode, cantidad, idUserLogON }, type: dbConnection.QueryTypes.RAW }
-        )
-
-        if(OSQL.length == 0){
-
-            res.json({
-                status: -1,
-                message: "No se pudo verificar el producto."
-            });
-
+        if (!(cCantidad > 0)) {
+            return res.json({ status: -1, message: 'La cantidad debe ser mayor a cero.' });
         }
-        else{
 
-            res.json({
-                status: OSQL[0].out_id,
-                message: OSQL[0].message
-            });
+        transaction = await dbConnection.transaction();
 
+        const oInv = await _fn_leerInventario( idPhysicalInventory, transaction, true );
+
+        if (!oInv) {
+            await transaction.rollback();
+            return res.json({ status: -1, message: 'No se encontró el inventario físico.' });
         }
+
+        if (Number(oInv.idStatus) !== 1) {
+            await transaction.rollback();
+            return res.json({ status: -1, message: 'El inventario físico ya no está En proceso: no se puede escanear.' });
+        }
+
+        // El lector compara EXACTO (analisis/061).
+        const [ oRenglon ] = await dbConnection.query(
+            `SELECT PID.idPhysicalInventoryDetail, PID.idPhysicalInventory, PID.idProduct, P.name
+                , PID.cCantidad, PID.cMostrador
+             FROM physical_inventory_detail AS PID
+             INNER JOIN products AS P ON P.idProduct = PID.idProduct
+             WHERE PID.idPhysicalInventory = :idPhysicalInventory
+               AND PID.active = 1 AND P.active = 1
+               AND P.barCode = :barCode
+             ORDER BY PID.idPhysicalInventoryDetail
+             LIMIT 1
+             FOR UPDATE`,
+            { replacements: { idPhysicalInventory: oInv.idPhysicalInventory, barCode: sBarCode }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oRenglon) {
+
+            // ¿Existe el producto? Primero el de la sucursal del inventario.
+            const [ oProd ] = await dbConnection.query(
+                `SELECT P.idProduct, P.name, P.idSucursal
+                 FROM products AS P
+                 WHERE P.active = 1 AND P.barCode = :barCode
+                 ORDER BY CASE WHEN P.idSucursal = :idSucursal THEN 0 ELSE 1 END, P.idProduct
+                 LIMIT 1`,
+                { replacements: { barCode: sBarCode, idSucursal: oInv.idSucursal }, type: dbConnection.QueryTypes.SELECT, transaction }
+            );
+
+            await transaction.rollback();
+
+            if (!oProd) {
+                return res.json({ status: -1, message: 'Producto no encontrado.' });
+            }
+
+            if (Number(oProd.idSucursal) !== Number(oInv.idSucursal)) {
+                return res.json({
+                    status: -1,
+                    message: `El producto no está en este inventario físico y es de otra sucursal. ( ${ oProd.name } )`
+                });
+            }
+
+            // Estatus propio: la pantalla pregunta si se agrega (T6).
+            return res.json({
+                status: -2,
+                message: `El producto no está en este inventario físico. ( ${ oProd.name } )`,
+                data: { idProduct: oProd.idProduct, name: oProd.name, cantidad: cCantidad }
+            });
+        }
+
+        const { oPend } = await _fn_contarRenglon( oRenglon, cCantidad, oGetDateNow, transaction );
+
+        await transaction.commit();
+
+        const sAviso = _fn_avisoPendiente( oPend );
+
+        res.json({
+            status: 1,
+            message: `Producto verificado con éxito. ( ${ oRenglon.name } )${ sAviso ? ' ' + sAviso : '' }`,
+            data: {
+                idProduct: oRenglon.idProduct,
+                bPendienteAutorizar: oPend.iMovimientos > 0 ? 1 : 0,
+                cPendiente: oPend.cPendiente,
+                sAviso
+            }
+        });
 
     }catch(error){
+
+        if (transaction && !transaction.finished) { await transaction.rollback(); }
 
         res.json({
             status: 2,
@@ -1194,8 +1463,329 @@ const verifyPhysicalInventoryDetail = async(req, res) => {
 
 }
 
+// Agregar al inventario un producto que no estaba en la foto (al escanear).
+const addProductPhysicalInventory = async(req, res) => {
+
+    const {
+        idPhysicalInventory,
+        idProduct,
+        cantidad = 1,
+
+        idUserLogON,
+        idSucursalLogON
+    } = req.body;
+
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+    const cCantidad = fn_r2(cantidad);
+
+    let transaction;
+
+    try{
+
+        if (!(cCantidad > 0)) {
+            return res.json({ status: 1, message: 'La cantidad debe ser mayor a cero.' });
+        }
+
+        transaction = await dbConnection.transaction();
+
+        const oInv = await _fn_leerInventario( idPhysicalInventory, transaction, true );
+
+        if (!oInv) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se encontró el inventario físico.' });
+        }
+
+        if (Number(oInv.idStatus) !== 1) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'El inventario físico ya no está En proceso: no se pueden agregar productos.' });
+        }
+
+        const [ oProd ] = await dbConnection.query(
+            `SELECT P.idProduct, P.name, P.barCode, P.idSucursal, P.active, ROUND( P.cost, 2 ) AS cost, ROUND( P.price, 2 ) AS price
+             FROM products AS P
+             WHERE P.idProduct = :idProduct
+             FOR UPDATE`,
+            { replacements: { idProduct: Number(idProduct) || 0 }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oProd || Number(oProd.active) !== 1) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'El producto no existe o no está activo.' });
+        }
+
+        if (Number(oProd.idSucursal) !== Number(oInv.idSucursal)) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: `No se puede agregar: ${ oProd.name } es de otra sucursal.` });
+        }
+
+        const [ oYa ] = await dbConnection.query(
+            `SELECT PID.idPhysicalInventoryDetail
+             FROM physical_inventory_detail AS PID
+             WHERE PID.idPhysicalInventory = :idPhysicalInventory AND PID.idProduct = :idProduct
+             LIMIT 1`,
+            { replacements: { idPhysicalInventory: oInv.idPhysicalInventory, idProduct: oProd.idProduct }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (oYa) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: `${ oProd.name } ya está en este inventario físico.` });
+        }
+
+        // Misma regla que al generar: en un inventario "real" no puede estar
+        // en otro inventario "real" abierto.
+        if (Number(oInv.bBlock) === 1) {
+
+            const [ oOtro ] = await dbConnection.query(
+                `SELECT PII.idPhysicalInventory
+                 FROM physical_inventory_detail AS PID
+                 INNER JOIN physical_inventory AS PII ON PID.idPhysicalInventory = PII.idPhysicalInventory
+                 WHERE PID.idProduct = :idProduct
+                   AND PID.active = 1 AND PII.active = 1
+                   AND PII.idStatus <> 4 AND PII.bBlock = 1
+                   AND PII.idPhysicalInventory <> :idPhysicalInventory
+                 LIMIT 1`,
+                { replacements: { idPhysicalInventory: oInv.idPhysicalInventory, idProduct: oProd.idProduct }, type: dbConnection.QueryTypes.SELECT, transaction }
+            );
+
+            if (oOtro) {
+                await transaction.rollback();
+                return res.json({
+                    status: 1,
+                    message: `No se puede agregar: ${ oProd.name } ya está en el inventario físico real abierto #${ oOtro.idPhysicalInventory }.`
+                });
+            }
+        }
+
+        const cExistencia = await fn_existencia( oProd.idProduct, transaction );
+
+        const [ idNuevo ] = await dbConnection.query(
+            `INSERT INTO physical_inventory_detail
+                ( idPhysicalInventory, idSucursal, idProduct, cost, price, cCantidad, cMostrador, cDiff, comments, bOK, active, bAgregado )
+             VALUES
+                ( :idPhysicalInventory, :idSucursal, :idProduct, :cost, :price, :cCantidad, 0, :cCantidad, '', :bOK, 1, 1 )`,
+            { replacements: {
+                idPhysicalInventory: oInv.idPhysicalInventory, idSucursal: oInv.idSucursal, idProduct: oProd.idProduct,
+                cost: fn_r2(oProd.cost), price: fn_r2(oProd.price), cCantidad: cExistencia, bOK: cExistencia === 0 ? 1 : 0
+            }, type: dbConnection.QueryTypes.INSERT, transaction }
+        );
+
+        const oRenglon = {
+            idPhysicalInventoryDetail: idNuevo,
+            idPhysicalInventory: oInv.idPhysicalInventory,
+            idProduct: oProd.idProduct,
+            cCantidad: cExistencia,
+            cMostrador: 0
+        };
+
+        const { oPend } = await _fn_contarRenglon( oRenglon, cCantidad, oGetDateNow, transaction );
+
+        await transaction.commit();
+
+        const sAviso = _fn_avisoPendiente( oPend );
+
+        res.json({
+            status: 0,
+            message: `Producto agregado y verificado con éxito. ( ${ oProd.name } )${ sAviso ? ' ' + sAviso : '' }`,
+            insertID: idNuevo,
+            data: { bPendienteAutorizar: oPend.iMovimientos > 0 ? 1 : 0, cPendiente: oPend.cPendiente, sAviso }
+        });
+
+    }catch(error){
+
+        if (transaction && !transaction.finished) { await transaction.rollback(); }
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+
+}
+
+// Renglones a decidir, bloqueados, con su existencia de ESTE instante.
+// bTodos = todos los inconsistentes sin decidir del inventario; si no, los
+// ids indicados. bSoloInconsistentes deja solo los que lo siguen siendo.
+const _fn_renglonesDecision = async (oInv, aIds, bTodos, bSoloInconsistentes, transaction) => {
+
+    const ids = _fn_idsDetalle( aIds );
+
+    if (!bTodos && ids.length === 0) {
+        return [];
+    }
+
+    const aRenglones = await dbConnection.query(
+        `SELECT PID.idPhysicalInventoryDetail, PID.idPhysicalInventory, PID.idProduct
+            , PID.cCantidad, PID.cMostrador, PID.cCantidadOriginal, PID.cExistenciaRevisada
+            , PID.cExistenciaAlContar, PID.conteoDate, PID.active, P.active AS productActive
+         FROM physical_inventory_detail AS PID
+         INNER JOIN products AS P ON P.idProduct = PID.idProduct
+         WHERE PID.idPhysicalInventory = :idPhysicalInventory
+           AND PID.active = 1 AND P.active = 1
+           ${ bTodos ? '' : 'AND PID.idPhysicalInventoryDetail IN (:ids)' }
+         ORDER BY PID.idPhysicalInventoryDetail
+         FOR UPDATE`,
+        { replacements: { idPhysicalInventory: oInv.idPhysicalInventory, ids: ids.length ? ids : [ 0 ] }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    const mapa = await fn_existenciaProductos( aRenglones.map((r) => r.idProduct), transaction );
+
+    return aRenglones
+        .map((r) => ({ ...r, cExistencia: mapa.get(Number(r.idProduct)) || 0 }))
+        .filter((r) => {
+            if (!bSoloInconsistentes && !bTodos) { return true; }
+            const bConMov = fn_r2(r.cExistencia) !== fn_r2(r.cCantidad);
+            const bDecidido = r.cExistenciaRevisada != null && fn_r2(r.cExistenciaRevisada) === fn_r2(r.cExistencia);
+            return bConMov && !bDecidido;
+        });
+
+};
+
+// Validaciones comunes de emparejar / conservar / contar de nuevo.
+const _fn_validarDecision = async (oBody, aEstatus, transaction) => {
+
+    const { idPhysicalInventory, auth_idUser = 0 } = oBody;
+
+    if (!(Number(auth_idUser) > 0) || !(await fn_tieneAccion( auth_idUser, ACCION_MODIF_MOSTRADOR ))) {
+        return { sError: 'No tiene autorización para modificar el inventario físico.' };
+    }
+
+    const oInv = await _fn_leerInventario( idPhysicalInventory, transaction, true );
+
+    if (!oInv) {
+        return { sError: 'No se encontró el inventario físico.' };
+    }
+
+    if (!aEstatus.includes(Number(oInv.idStatus))) {
+        return { sError: aEstatus.length === 1
+            ? 'Solo se puede contar de nuevo mientras el inventario está En proceso.'
+            : 'El inventario físico ya está Terminado.' };
+    }
+
+    return { oInv };
+
+};
+
+const _fn_decision = (sTipo) => async(req, res) => {
+
+    const {
+        idPhysicalInventoryDetail = [],
+        bTodos = false,
+        auth_idUser = 0,
+
+        idUserLogON
+    } = req.body;
+
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+    const bTodosOK = _fn_bool( bTodos );
+
+    let transaction;
+
+    try{
+
+        transaction = await dbConnection.transaction();
+
+        const { oInv, sError } = await _fn_validarDecision( req.body, sTipo === 'RECONTAR' ? [ 1 ] : [ 1, 2, 3 ], transaction );
+
+        if (sError) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: sError });
+        }
+
+        const aRenglones = await _fn_renglonesDecision(
+            oInv, Array.isArray(idPhysicalInventoryDetail) ? idPhysicalInventoryDetail : [ idPhysicalInventoryDetail ],
+            bTodosOK, sTipo !== 'RECONTAR', transaction );
+
+        for (const r of aRenglones) {
+
+            if (sTipo === 'EMPAREJAR') {
+
+                const cCantidad = fn_r2(r.cExistencia);
+                const cDiff = fn_r2( cCantidad - fn_r2(r.cMostrador) );
+
+                await dbConnection.query(
+                    `UPDATE physical_inventory_detail
+                     SET cCantidadOriginal = IFNULL( cCantidadOriginal, cCantidad )
+                       , cCantidad = :cCantidad
+                       , cDiff = :cDiff
+                       , bOK = :bOK
+                       , cExistenciaRevisada = NULL
+                       , emparejadoDate = :oGetDateNow
+                       , idEmparejoUser = :auth_idUser
+                     WHERE idPhysicalInventoryDetail = :id`,
+                    { replacements: { cCantidad, cDiff, bOK: cDiff === 0 ? 1 : 0, oGetDateNow, auth_idUser, id: r.idPhysicalInventoryDetail }, transaction }
+                );
+
+            } else if (sTipo === 'CONSERVAR') {
+
+                await dbConnection.query(
+                    `UPDATE physical_inventory_detail
+                     SET cExistenciaRevisada = :cExistencia
+                       , revisadoDate = :oGetDateNow
+                       , idRevisoUser = :auth_idUser
+                     WHERE idPhysicalInventoryDetail = :id`,
+                    { replacements: { cExistencia: fn_r2(r.cExistencia), oGetDateNow, auth_idUser, id: r.idPhysicalInventoryDetail }, transaction }
+                );
+
+            } else {
+
+                // Contar de nuevo: el renglón queda como no contado.
+                const cDiff = fn_r2(r.cCantidad);
+
+                await dbConnection.query(
+                    `UPDATE physical_inventory_detail
+                     SET cMostrador = 0
+                       , cDiff = :cDiff
+                       , bOK = 0
+                       , conteoDate = NULL
+                       , cExistenciaAlContar = NULL
+                     WHERE idPhysicalInventoryDetail = :id`,
+                    { replacements: { cDiff, id: r.idPhysicalInventoryDetail }, transaction }
+                );
+
+            }
+        }
+
+        if (aRenglones.length > 0 && sTipo !== 'CONSERVAR') {
+            await fn_recalcularBOKInventario( oInv.idPhysicalInventory, transaction );
+        }
+
+        await transaction.commit();
+
+        const n = aRenglones.length;
+        const oMensajes = {
+            EMPAREJAR: `Se emparejó la foto de ${ n } producto(s).`,
+            CONSERVAR: `Se conservó la foto de ${ n } producto(s).`,
+            RECONTAR: `${ n } producto(s) quedaron para contarse de nuevo.`
+        };
+
+        res.json({
+            status: n > 0 ? 0 : 1,
+            message: n > 0 ? oMensajes[ sTipo ] : 'Ningún producto seleccionado tiene inconsistencias por decidir.',
+            data: { iAfectados: n }
+        });
+
+    }catch(error){
+
+        if (transaction && !transaction.finished) { await transaction.rollback(); }
+
+        res.json({
+            status: 2,
+            message: "Sucedió un error inesperado",
+            data: error.message
+        });
+
+    }
+
+};
+
+const emparejarPhysicalInventoryDetail = _fn_decision('EMPAREJAR');
+const conservarFotoPhysicalInventoryDetail = _fn_decision('CONSERVAR');
+const recontarPhysicalInventoryDetail = _fn_decision('RECONTAR');
+
 const changeStatusPhysicalInventory = async(req, res) => {
-   
+
     const {
         idPhysicalInventory,
         idStatus,
@@ -1206,27 +1796,156 @@ const changeStatusPhysicalInventory = async(req, res) => {
         idSucursalLogON
     } = req.body;
 
-    //console.log(req.body)
-
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+    const iNuevo = Number(idStatus);
+
+    let transaction;
 
     try{
 
-        var OSQL = await dbConnection.query(`call changeStatusPhysicalInventory(
-        '${ oGetDateNow }'
-        ,'${ idPhysicalInventory }'
-        ,${ idStatus }
+        // Verificar y Terminar piden autorización (la pantalla ya la pide).
+        const oAccion = { 3: 'inv_VerificarInventarioFisico', 4: 'inv_TerminarinventarioFisico' };
+        if (oAccion[ iNuevo ] && !(Number(auth_idUser) > 0 && await fn_tieneAccion( auth_idUser, oAccion[ iNuevo ] ))) {
+            return res.json({ status: 1, message: 'No tiene autorización para cambiar el Estatus.' });
+        }
 
-        ,${ auth_idUser }
-        ,${ idUserLogON }
-        )`)
+        transaction = await dbConnection.transaction();
+
+        const oInv = await _fn_leerInventario( idPhysicalInventory, transaction, true );
+        const iActual = oInv ? Number(oInv.idStatus) : 0;
+
+        const bOK = ( iActual === 1 && [ 2, 3, 4 ].includes(iNuevo) )
+            || ( iActual === 2 && [ 3, 4 ].includes(iNuevo) )
+            || ( iActual === 3 && iNuevo === 4 );
+
+        if (!bOK) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'No se pudo cambiar el Estatus.' });
+        }
+
+        const oRep = { idPhysicalInventory: oInv.idPhysicalInventory };
+
+        if (iNuevo === 4) {
+
+            // Los renglones quedan bloqueados: un movimiento de último
+            // segundo no se cuela entre la revisión y el ajuste.
+            await dbConnection.query(
+                `SELECT PID.idPhysicalInventoryDetail FROM physical_inventory_detail AS PID
+                 WHERE PID.idPhysicalInventory = :idPhysicalInventory FOR UPDATE`,
+                { replacements: oRep, type: dbConnection.QueryTypes.SELECT, transaction }
+            );
+
+            // 1. Inconsistencias sin decidir (reales y no reales).
+            const [ oInc ] = await dbConnection.query(
+                `SELECT COUNT(*) AS n
+                 FROM physical_inventory_detail AS PID
+                 INNER JOIN products AS P ON P.idProduct = PID.idProduct
+                 LEFT JOIN ${ SQL_EXISTENCIA_INVENTARIO } AS EX ON EX.idProduct = PID.idProduct
+                 WHERE PID.idPhysicalInventory = :idPhysicalInventory
+                   AND ${ fn_sqlInconsistente() }`,
+                { replacements: oRep, type: dbConnection.QueryTypes.SELECT, transaction }
+            );
+
+            const iInconsistentes = Number(oInc.n) || 0;
+
+            if (iInconsistentes > 0) {
+                await transaction.rollback();
+                return res.json({
+                    status: 1,
+                    message: `Hay ${ iInconsistentes } producto(s) con inventario distinto a la foto. Decida si se empareja o se conserva la foto.`,
+                    data: { iInconsistentes, aPendientes: [] }
+                });
+            }
+
+            // 2. Inventario real: renglones marcados con pendiente que SIGUE
+            //    sin autorizar (se calcula en este momento).
+            if (Number(oInv.bBlock) === 1) {
+
+                const aPendientes = await dbConnection.query(
+                    `SELECT P.barCode, P.name, ROUND( SUM( ABS( IL.cantidad ) ), 2 ) AS cPendiente
+                     FROM physical_inventory_detail AS PID
+                     INNER JOIN products AS P ON P.idProduct = PID.idProduct
+                     INNER JOIN inventarylog AS IL ON IL.idProduct = PID.idProduct AND ${ SQL_IL_PENDIENTE }
+                     WHERE PID.idPhysicalInventory = :idPhysicalInventory
+                       AND PID.active = 1 AND P.active = 1
+                       AND PID.bPendienteAutorizar = 1
+                     GROUP BY PID.idPhysicalInventoryDetail, P.barCode, P.name
+                     ORDER BY P.barCode`,
+                    { replacements: oRep, type: dbConnection.QueryTypes.SELECT, transaction }
+                );
+
+                if (aPendientes.length > 0) {
+                    await transaction.rollback();
+                    const sLista = aPendientes.slice(0, 10).map((p) => `${ p.barCode } - ${ p.name } (${ fn_r2(p.cPendiente) } pz)`).join(', ');
+                    return res.json({
+                        status: 1,
+                        message: `No se puede terminar: ${ aPendientes.length } producto(s) tienen entradas o devoluciones pendientes de autorizar: ${ sLista }${ aPendientes.length > 10 ? '…' : '' }. Autorícelas o cancélelas.`,
+                        data: { iInconsistentes: 0, aPendientes: aPendientes.map((p) => ({ ...p, cPendiente: fn_r2(p.cPendiente) })) }
+                    });
+                }
+            }
+        }
+
+        await dbConnection.query(
+            `UPDATE physical_inventory SET idStatus = :idStatus WHERE idPhysicalInventory = :idPhysicalInventory`,
+            { replacements: { ...oRep, idStatus: iNuevo }, transaction }
+        );
+
+        await dbConnection.query(
+            `DELETE FROM sync_up WHERE tabla = 'PhysicalInventory' AND idRelation = :idPhysicalInventory`,
+            { replacements: oRep, transaction }
+        );
+
+        if (iNuevo === 4) {
+
+            await dbConnection.query(
+                `UPDATE physical_inventory_detail AS PID
+                 INNER JOIN products AS P ON PID.idProduct = P.idProduct
+                 SET PID.cost = ROUND( P.cost, 2 ), PID.price = ROUND( P.price, 2 )
+                 WHERE PID.idPhysicalInventory = :idPhysicalInventory`,
+                { replacements: oRep, transaction }
+            );
+
+            await dbConnection.query(
+                `DELETE SU
+                 FROM sync_up AS SU
+                 INNER JOIN physical_inventory_detail AS PID ON SU.idRelation = PID.idPhysicalInventoryDetail
+                 WHERE SU.tabla = 'PhysicalInventoryDetail'
+                   AND PID.idPhysicalInventory = :idPhysicalInventory`,
+                { replacements: oRep, transaction }
+            );
+
+            // Inventario "real": mismo ajuste de siempre con la diferencia
+            // final de cada renglón.
+            if (Number(oInv.bBlock) === 1) {
+
+                await dbConnection.query(
+                    `INSERT INTO inventarylog
+                        ( createDate, idUser, idProduct, cantidad, description, active, firmaVer, firmaMost
+                        , noEntrada, firmaVerNoUser, firmaMostNoUser, idUserAutorizante )
+                     SELECT :oGetDateNow, :idUser, P.idProduct, PID.cDiff * -1
+                        , CONCAT( 'Se afecta por cuadre de inventario físico #', :idPhysicalInventory )
+                        , 1, 1, 1, '', 0, 0, :auth_idUser
+                     FROM physical_inventory_detail AS PID
+                     INNER JOIN products AS P ON PID.idProduct = P.idProduct
+                     WHERE PID.active = 1 AND P.active = 1
+                       AND PID.idPhysicalInventory = :idPhysicalInventory
+                       AND PID.cDiff != 0`,
+                    { replacements: { ...oRep, oGetDateNow, idUser: Number(idUserLogON) || 0, auth_idUser: Number(auth_idUser) || 0 }, transaction }
+                );
+            }
+        }
+
+        await transaction.commit();
 
         res.json({
-            status: OSQL[0].out_id.length > 0 ? 0 : 1,
-            message: OSQL[0].message
+            status: 0,
+            message: 'Estatus actualizado con éxito.'
         });
 
     }catch(error){
+
+        if (transaction && !transaction.finished) { await transaction.rollback(); }
 
         res.json({
             status: 2,
@@ -1243,30 +1962,100 @@ const getPhysicalInventoryHeader = async(req, res = response) => {
         idPhysicalInventory
     } = req.body;
 
-    //console.log(req.body)
-
     try{
 
-        var OSQL = await dbConnection.query(`call getPhysicalInventoryHeader( '${ idPhysicalInventory }' )`)
+        const oRep = { idPhysicalInventory: String(idPhysicalInventory || '') };
 
-        if(OSQL.length == 0){
+        const [ oHeader ] = await dbConnection.query(
+            `SELECT
+                PII.idPhysicalInventory
+                , PII.createDate
+                , DATE_FORMAT( PII.createDate, '%d-%m-%Y' ) AS createDateDate
+                , DATE_FORMAT( PII.createDate, '%h:%i:%s %p' ) AS createDateHours
+                , PII.idSucursal
+                , PII.idStatus
+                , PIS.name AS statusName
+                , PII.idUser
+                , U.name AS userName
+                , PII.bOK
+                , CASE WHEN IFNULL( S.iNoOK, 0 ) = 0 THEN 1 ELSE 0 END AS bOKNow
+                , PII.active
+                , ROUND( IFNULL( S.faltantePz, 0 ), 2 ) AS faltantePz
+                , ROUND( IFNULL( S.faltanteCostMXN, 0 ), 2 ) AS faltanteCostMXN
+                , ROUND( IFNULL( S.faltantePriceMXN, 0 ), 2 ) AS faltantePriceMXN
+                , ROUND( IFNULL( S.sobrantePz, 0 ), 2 ) AS sobrantePz
+                , ROUND( IFNULL( S.sobranteCostMXN, 0 ), 2 ) AS sobranteCostMXN
+                , ROUND( IFNULL( S.sobrantePriceMXN, 0 ), 2 ) AS sobrantePriceMXN
+                , PII.bBlock
+             FROM physical_inventory AS PII
+             INNER JOIN physical_inventory_status AS PIS ON PII.idStatus = PIS.idStatus
+             INNER JOIN users AS U ON PII.idUser = U.idUser
+             LEFT JOIN (
+                SELECT PID.idPhysicalInventory
+                    , SUM( CASE WHEN PID.bOK = 0 THEN 1 ELSE 0 END ) AS iNoOK
+                    , SUM( CASE WHEN PID.cDiff > 0 THEN PID.cDiff ELSE 0 END ) AS faltantePz
+                    , SUM( CASE WHEN PID.cDiff > 0 THEN PID.cost * PID.cDiff ELSE 0 END ) AS faltanteCostMXN
+                    , SUM( CASE WHEN PID.cDiff > 0 THEN PID.price * PID.cDiff ELSE 0 END ) AS faltantePriceMXN
+                    , SUM( CASE WHEN PID.cDiff < 0 THEN PID.cDiff ELSE 0 END ) AS sobrantePz
+                    , SUM( CASE WHEN PID.cDiff < 0 THEN PID.cost * PID.cDiff ELSE 0 END ) AS sobranteCostMXN
+                    , SUM( CASE WHEN PID.cDiff < 0 THEN PID.price * PID.cDiff ELSE 0 END ) AS sobrantePriceMXN
+                FROM physical_inventory_detail AS PID
+                WHERE PID.idPhysicalInventory = :idPhysicalInventory
+                GROUP BY PID.idPhysicalInventory
+             ) AS S ON S.idPhysicalInventory = PII.idPhysicalInventory
+             WHERE PII.idPhysicalInventory = :idPhysicalInventory`,
+            { replacements: oRep, type: dbConnection.QueryTypes.SELECT }
+        );
 
-            res.json({
+        if (!oHeader) {
+
+            return res.json({
                 status: 1,
                 message: "No se encontró información.",
                 data: null
             });
 
         }
-        else{
 
-            res.json({
-                status: 0,
-                message: "Ejecutado correctamente.",
-                data: OSQL[0]
-            });
+        // Contadores de 063 (solo inventarios abiertos).
+        oHeader.iInconsistentes = 0;
+        oHeader.iConMovimientos = 0;
+        oHeader.iPendientesAutorizar = 0;
 
+        if (Number(oHeader.idStatus) !== 4 && Number(oHeader.active) === 1) {
+
+            const [ oC ] = await dbConnection.query(
+                `SELECT
+                    SUM( CASE WHEN ${ fn_sqlInconsistente() } THEN 1 ELSE 0 END ) AS iInconsistentes
+                    , SUM( CASE WHEN PID.active = 1 AND ${ SQL_CON_MOVIMIENTOS } THEN 1 ELSE 0 END ) AS iConMovimientos
+                 FROM physical_inventory_detail AS PID
+                 INNER JOIN products AS P ON P.idProduct = PID.idProduct
+                 LEFT JOIN ${ SQL_EXISTENCIA_INVENTARIO } AS EX ON EX.idProduct = PID.idProduct
+                 WHERE PID.idPhysicalInventory = :idPhysicalInventory AND P.active = 1`,
+                { replacements: oRep, type: dbConnection.QueryTypes.SELECT }
+            );
+
+            // Marcados al escanear cuyo pendiente sigue sin autorizar.
+            const [ oP ] = await dbConnection.query(
+                `SELECT COUNT(*) AS n
+                 FROM physical_inventory_detail AS PID
+                 INNER JOIN products AS P ON P.idProduct = PID.idProduct
+                 WHERE PID.idPhysicalInventory = :idPhysicalInventory
+                   AND PID.active = 1 AND P.active = 1 AND PID.bPendienteAutorizar = 1
+                   AND EXISTS ( SELECT 1 FROM inventarylog AS IL WHERE IL.idProduct = PID.idProduct AND ${ SQL_IL_PENDIENTE } )`,
+                { replacements: oRep, type: dbConnection.QueryTypes.SELECT }
+            );
+
+            oHeader.iInconsistentes = Number(oC.iInconsistentes) || 0;
+            oHeader.iConMovimientos = Number(oC.iConMovimientos) || 0;
+            oHeader.iPendientesAutorizar = Number(oP.n) || 0;
         }
+
+        res.json({
+            status: 0,
+            message: "Ejecutado correctamente.",
+            data: oHeader
+        });
 
     }catch(error){
 
@@ -1281,34 +2070,68 @@ const getPhysicalInventoryHeader = async(req, res = response) => {
 };
 
 const updateMostradorPhysicalInventoryDetail = async(req, res) => {
-   
+
     const {
         idPhysicalInventory,
         idPhysicalInventoryDetail,
         cantidad,
 
+        auth_idUser = 0,
+
         idUserLogON,
         idSucursalLogON
     } = req.body;
 
-    //console.log(req.body)
+    const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+    const iCantidad = parseInt(cantidad, 10);
+
+    let transaction;
 
     try{
 
-        var OSQL = await dbConnection.query(`call updateMostradorPhysicalInventoryDetail(
-        '${ idPhysicalInventory }'
-        , ${ idPhysicalInventoryDetail }
-        , ${ cantidad }
+        if (![ 1, -1 ].includes(iCantidad)) {
+            return res.json({ status: 1, message: 'La cantidad debe ser 1 o -1.' });
+        }
 
-        , ${ idUserLogON }
-        )`)
+        if (!(Number(auth_idUser) > 0) || !(await fn_tieneAccion( auth_idUser, ACCION_MODIF_MOSTRADOR ))) {
+            return res.json({ status: 1, message: 'No tiene autorización para modificar el mostrador.' });
+        }
+
+        transaction = await dbConnection.transaction();
+
+        const oInv = await _fn_leerInventario( idPhysicalInventory, transaction, true );
+
+        if (!oInv || Number(oInv.idStatus) === 4) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: !oInv ? 'No se encontró el inventario físico.' : 'El inventario físico ya está Terminado.' });
+        }
+
+        const [ oRenglon ] = await dbConnection.query(
+            `SELECT PID.idPhysicalInventoryDetail, PID.idPhysicalInventory, PID.idProduct, PID.cCantidad, PID.cMostrador
+             FROM physical_inventory_detail AS PID
+             WHERE PID.idPhysicalInventoryDetail = :idPhysicalInventoryDetail
+               AND PID.idPhysicalInventory = :idPhysicalInventory
+             FOR UPDATE`,
+            { replacements: { idPhysicalInventoryDetail: Number(idPhysicalInventoryDetail) || 0, idPhysicalInventory: oInv.idPhysicalInventory }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
+        if (!oRenglon) {
+            await transaction.rollback();
+            return res.json({ status: 1, message: 'El renglón no pertenece a este inventario físico.' });
+        }
+
+        await _fn_contarRenglon( oRenglon, iCantidad, oGetDateNow, transaction );
+
+        await transaction.commit();
 
         res.json({
-            status: OSQL[0].out_id,
-            message: OSQL[0].message
+            status: 0,
+            message: 'Mostrador modificado con éxito.'
         });
 
     }catch(error){
+
+        if (transaction && !transaction.finished) { await transaction.rollback(); }
 
         res.json({
             status: 2,
@@ -2553,6 +3376,11 @@ module.exports = {
     , getPhysicalInventoryHeaderBySucursal
     , getAuditPhysicalInventory
     , deletePhysicalInventory
+    , getMovimientosPhysicalInventoryDetail
+    , addProductPhysicalInventory
+    , emparejarPhysicalInventoryDetail
+    , conservarFotoPhysicalInventoryDetail
+    , recontarPhysicalInventoryDetail
     , getCatListWithPage
     , insertUpdateCat
     , getRepComprasProveedorListWithPage

@@ -211,7 +211,7 @@ export class ProductsService {
 
   }
 
-  CGetPhysicalInventoryDetailListWithPage( pagination: Pagination, idPhysicalInventory: any, iOption: number ): Observable<ResponseGet> {
+  CGetPhysicalInventoryDetailListWithPage( pagination: Pagination, idPhysicalInventory: any, iOption: number, bSoloConMovimientos: boolean = false ): Observable<ResponseGet> {
 
     let start = pagination.pageIndex * pagination.pageSize;
     let limiter = pagination.pageSize;
@@ -219,6 +219,7 @@ export class ProductsService {
     const data = {
       iOption: iOption
       ,idPhysicalInventory: idPhysicalInventory
+      ,bSoloConMovimientos: bSoloConMovimientos
 
       ,search: pagination.search
       ,start: start
@@ -252,6 +253,26 @@ export class ProductsService {
     data.idUserLogON = this.authServ.getIdUserSession();
     data.idSucursalLogON = this.idSucursal;
     return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/updateMostradorPhysicalInventoryDetail`, data );
+  }
+
+  // analisis/063: movimientos durante el conteo.
+  CGetMovimientosPhysicalInventoryDetail( idPhysicalInventory: any, idProduct: number ): Observable<ResponseGet> {
+    const data = { idPhysicalInventory, idProduct };
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getMovimientosPhysicalInventoryDetail`, data );
+  }
+
+  CAddProductPhysicalInventory( data : any ): Observable<ResponseDB_CRUD> {
+    data.idUserLogON = this.authServ.getIdUserSession();
+    data.idSucursalLogON = this.idSucursal;
+    return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/addProductPhysicalInventory`, data );
+  }
+
+  // sAccion: 'emparejar' | 'conservarFoto' | 'recontar'.
+  // data: { idPhysicalInventory, idPhysicalInventoryDetail: number[], bTodos, auth_idUser }
+  CDecisionPhysicalInventoryDetail( sAccion: 'emparejar' | 'conservarFoto' | 'recontar', data : any ): Observable<ResponseDB_CRUD> {
+    data.idUserLogON = this.authServ.getIdUserSession();
+    data.idSucursalLogON = this.idSucursal;
+    return this.http.post<ResponseDB_CRUD>( `${ this.baseURL }/${ this._api }/${ sAccion }PhysicalInventoryDetail`, data );
   }
 
   CGetPhysicalInventoryHeaderBySucursal( data: any ): Observable<ResponseGet> {
