@@ -360,22 +360,28 @@ export class NominaListComponent implements OnInit, OnDestroy {
   // ---- Acciones sobre UN empleado (analisis/013) ----
 
   // Aprobar UN recibo (analisis/054): primero el aviso (días
-  // incompletos incluidos), luego la autorización súper especial
-  // nomina_Aprobar. Una autorización por recibo; no se guarda.
+  // incompletos incluidos). Si el conectado tiene nomina_Aprobar aprueba
+  // directo, sin código; si no, se pide la autorización de alguien que
+  // sí lo tenga. Una autorización por recibo; no se guarda.
   fn_aprobarRecibo( item: any, recibo: any ) {
 
     const iIncompletas = Number(recibo.iIncompletas) || 0;
     const sNeto = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(fn_redondear(recibo.neto));
+    const bApruebaDirecto = this.authServ.hasPermissionAction('nomina_Aprobar');
 
     this.servicesGServ.showDialog('¿Aprobar recibo?'
       , `Se aprobará el recibo de "${ recibo.nombreEmpleado }" (neto ${ sNeto }).`
         + (iIncompletas > 0 ? ` Tiene ${ iIncompletas } día(s) incompleto(s) en el periodo: no suman horas.` : '')
-        + ' Ya aprobado no se puede editar. Se pedirá la autorización de quien aprueba.'
+        + ' Ya aprobado no se puede editar.'
+        + (bApruebaDirecto ? '' : ' Se pedirá la autorización de quien aprueba.')
       , '¿Desea continuar?'
       , 'Si', 'No')
     .afterClosed().subscribe({
       next: (resp) => {
-        if (resp) {
+        if (resp && bApruebaDirecto) {
+          // 0 = sin autorizante: el Back toma al conectado y valida su permiso.
+          this.fn_aprobarReciboConAutorizacion(item, recibo, 0);
+        } else if (resp) {
           this.servicesGServ.showModalWithParams(ActionAuthorizationComponent, {
             actionName: 'nomina_Aprobar'
             , bShowAlert: false

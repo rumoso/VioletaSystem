@@ -87,9 +87,13 @@
 
         <span class="topbar-spacer"></span>
 
-        <div class="topbar-user manitaSobre" (click)="showChangePwdModal()" matTooltip="Mi cuenta">
+        <!-- Solo la inicial; el nombre sale como pastilla al pasar el mouse
+             o al enfocar con teclado. No empuja lo demás del encabezado. -->
+        <div class="topbar-user manitaSobre" tabindex="0" role="button"
+             [attr.aria-label]="'Mi cuenta: ' + sNombreUsuario"
+             (click)="showChangePwdModal()" (keydown.enter)="showChangePwdModal()">
+            <span class="topbar-user-name">{{ sNombreUsuario }}</span>
             <div class="topbar-avatar">{{ userLogin?.name?.charAt(0)?.toUpperCase() }}</div>
-            <span class="topbar-user-name hide-on-small">{{ userLogin?.name }}</span>
         </div>
 
         <button mat-icon-button class="topbar-timecard-btn" (click)="fn_abrirTimecard()" matTooltip="TimeCard — registrar entrada/salida">

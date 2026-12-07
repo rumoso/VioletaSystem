@@ -44,6 +44,14 @@ export class MainComponent implements OnInit, OnDestroy {
       .subscribe( ( e ) => this.fn_registrarVisita( ( e as NavigationEnd ).urlAfterRedirects ) );
   }
 
+  // Nombre para el encabezado: sin el " - ROL" que algunos usuarios traen
+  // capturado al final del nombre (ej. "RUBEN MORENO SOTO - ADMIN").
+  get sNombreUsuario(): string {
+    const sNombre = ( this.userLogin?.name || '' ).trim();
+    const iCorte = sNombre.lastIndexOf(' - ');
+    return iCorte > 0 ? sNombre.substring(0, iCorte).trim() : sNombre;
+  }
+
   get userLogin() {
     return this.authService.userLogin;
   }

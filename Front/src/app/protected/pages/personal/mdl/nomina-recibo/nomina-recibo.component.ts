@@ -258,10 +258,18 @@ export class NominaReciboComponent implements OnInit {
   get conceptosParaCombo(): any[] {
     const yaEnRecibo = new Set(this.detalle.filter(d => !this.conceptoEditando || d.id !== this.conceptoEditando.id).map(d => d.conceptoDesc));
     let lista = this.conceptosDisponibles.filter(c => !yaEnRecibo.has(c.name));
-    if (this.conceptoEditando) {
+    // El concepto en edición solo se agrega si no viene ya en el catálogo
+    // (ej. los automáticos como "Horas no trabajadas").
+    if (this.conceptoEditando && !lista.some(c => c.name === this.conceptoEditando.conceptoDesc)) {
       lista = [{ id: this.conceptoEditando.idNominaConcepto, name: this.conceptoEditando.conceptoDesc, tipo: this.conceptoEditando.tipo }, ...lista];
     }
     return lista;
+  }
+
+  // El combo arma su lista en cada pintado (objetos nuevos): se compara
+  // por nombre para que el concepto en edición quede seleccionado.
+  fn_mismoConcepto( a: any, b: any ): boolean {
+    return a === b || (!!a && !!b && a.name === b.name);
   }
 
   private fn_cargar() {
@@ -317,7 +325,7 @@ export class NominaReciboComponent implements OnInit {
   fn_editarConcepto( item: any ) {
     this.banner = null;
     this.conceptoEditando = item;
-    this.nuevoConceptoControl.setValue(this.conceptosParaCombo.find(c => c.name === item.conceptoDesc) || null);
+    this.nuevoConceptoControl.setValue({ id: item.idNominaConcepto, name: item.conceptoDesc, tipo: item.tipo });
     this.nuevoMontoControl.setValue(item.monto);
     this.fn_focusMonto();
   }
@@ -394,23 +402,29 @@ export class NominaReciboComponent implements OnInit {
   }
 
   // ---- Aprobar / pagar / cancelar ESTE recibo (analisis/013 y 054) ----
-  // Aprobar pide primero el aviso (con días incompletos) y luego la
-  // autorización súper especial nomina_Aprobar: una por recibo, sin
+  // Aprobar pide primero el aviso (con días incompletos). Si el conectado
+  // tiene nomina_Aprobar aprueba directo, sin código; si no, se pide la
+  // autorización de alguien que sí lo tenga: una por recibo, sin
   // guardarla. Eliminar sigue siendo de la corrida.
 
   fn_aprobar() {
 
     const sNeto = this.fn_moneda(this.recibo.neto);
+    const bApruebaDirecto = this.fn_hasPermission('nomina_Aprobar');
 
     this.servicesGServ.showDialog('¿Aprobar recibo?'
       , `Se aprobará el recibo de "${ this.recibo.nombreEmpleado }" (neto ${ sNeto }).`
         + (this.iIncompletas > 0 ? ` Tiene ${ this.iIncompletas } día(s) incompleto(s) en el periodo: no suman horas.` : '')
-        + ' Ya aprobado no se puede editar. Se pedirá la autorización de quien aprueba.'
+        + ' Ya aprobado no se puede editar.'
+        + (bApruebaDirecto ? '' : ' Se pedirá la autorización de quien aprueba.')
       , '¿Desea continuar?'
       , 'Si', 'No')
     .afterClosed().subscribe({
       next: (resp) => {
-        if (resp) {
+        if (resp && bApruebaDirecto) {
+          // 0 = sin autorizante: el Back toma al conectado y valida su permiso.
+          this.fn_aprobarConAutorizacion(0);
+        } else if (resp) {
           this.servicesGServ.showModalWithParams(ActionAuthorizationComponent, {
             actionName: 'nomina_Aprobar'
             , bShowAlert: false

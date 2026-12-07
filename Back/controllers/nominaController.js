@@ -1355,8 +1355,10 @@ const _fn_cancelarUnRecibo = async(idNominaRecibo, motivo, idUserLogON, transact
 };
 
 // Aprueba un solo recibo (analisis/054) con la autorización súper
-// especial `nomina_Aprobar` (código o rostro): cada recibo pide la suya.
-// Quien aprueba es quien autorizó (auth_idUser), no el conectado.
+// especial `nomina_Aprobar`. Si el conectado tiene el permiso aprueba
+// directo, sin código (el Front no manda auth_idUser); si no lo tiene,
+// alguien que sí lo tenga autoriza con código o rostro (auth_idUser).
+// Quien aprueba queda registrado: el que autorizó o, sin él, el conectado.
 const aprobarRecibo = async(req, res = response) => {
 
     const {
@@ -1370,13 +1372,15 @@ const aprobarRecibo = async(req, res = response) => {
 
     try{
 
-        if (!(Number(auth_idUser) > 0) || !(await fn_tieneAccion(Number(auth_idUser), 'nomina_Aprobar'))) {
-            return res.json({ status: 1, message: "Quien autorizó no tiene permiso para aprobar recibos de nómina." });
+        const idAprueba = Number(auth_idUser) > 0 ? Number(auth_idUser) : Number(idUserLogON);
+
+        if (!(idAprueba > 0) || !(await fn_tieneAccion(idAprueba, 'nomina_Aprobar'))) {
+            return res.json({ status: 1, message: "No tiene permiso para aprobar recibos de nómina." });
         }
 
         transaction = await dbConnection.transaction();
 
-        const resultado = await _fn_aprobarUnRecibo(idNominaRecibo, Number(auth_idUser), idUserLogON, transaction);
+        const resultado = await _fn_aprobarUnRecibo(idNominaRecibo, idAprueba, idUserLogON, transaction);
 
         if (!resultado.ok) {
             await transaction.rollback();

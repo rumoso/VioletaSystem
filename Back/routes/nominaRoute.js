@@ -84,11 +84,12 @@ router.post('/excluirRecibo',[
 
 ], excluirRecibo );
 
-// Aprobar un recibo (analisis/054): autorización súper especial
-// nomina_Aprobar, una por recibo.
+// Aprobar un recibo (analisis/054): permiso nomina_Aprobar. Sin
+// auth_idUser (0) aprueba el conectado si tiene el permiso; con él,
+// aprueba quien autorizó. El controller valida el permiso.
 router.post('/aprobarRecibo',[
     check('idNominaRecibo','El recibo es obligatorio').not().isEmpty(),
-    check('auth_idUser','La autorización especial es obligatoria').isInt({ gt: 0 }),
+    check('auth_idUser','La autorización no es válida').optional().isInt({ min: 0 }),
     validarCampos
 
 ], aprobarRecibo );

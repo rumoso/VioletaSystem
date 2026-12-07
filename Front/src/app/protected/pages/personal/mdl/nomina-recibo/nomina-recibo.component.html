@@ -60,7 +60,7 @@
                 <label class="pcm-slim-label">
                     {{ conceptoEditando ? 'Editando: ' + conceptoEditando.conceptoDesc : 'Concepto' }}
                 </label>
-                <select class="pcm-slim-input" [formControl]="nuevoConceptoControl" (change)="fn_focusMonto()">
+                <select class="pcm-slim-input" [formControl]="nuevoConceptoControl" [compareWith]="fn_mismoConcepto" (change)="fn_focusMonto()">
                     <option [ngValue]="null">— Selecciona —</option>
                     <option *ngFor="let c of conceptosParaCombo" [ngValue]="c">
                         {{ c.name }} ({{ c.tipo === 'PERCEPCION' ? 'Percepción' : 'Deducción' }})
