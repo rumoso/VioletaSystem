@@ -959,6 +959,8 @@ const regresarProductoDeConsignacion = async(req, res) => {
                 , 0
                 , 0
                 , 0
+                , 0
+                , 0
 
                 , ${ idUserLogON }
                 )`,{ transaction: tran })
@@ -2073,6 +2075,8 @@ const disableSaleDetail = async(req, res) => {
                 , 1
                 , 1
                 , ''
+                , 0
+                , 0
                 , 0
                 , 0
                 , 0
