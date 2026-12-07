@@ -8,6 +8,9 @@ const { fn_imgPersona } = require('../helpers/facePersona');
 const { ID_ROL_EMPLEADO } = require('../helpers/constantes');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
 const { fn_tieneAccion } = require('../helpers/permisos');
+const {
+    fn_comidaDeEmpleado, fn_minutosEsperadosDia, fn_minutosComidaARestar, fn_minutosAHoras
+} = require('../helpers/jornadaLaboral');
 
 // TimeCard: control de horas trabajadas (analisis/011-timecard.md).
 // Cinco capas, cada una se corrige distinto:
@@ -62,18 +65,6 @@ const _fn_tiposValidos = (ultimoTipo) => {
 
 const _fn_diaSemanaISO = (fecha) => moment(fecha, 'YYYY-MM-DD').isoWeekday(); // 1=lunes ... 7=domingo
 
-// Horas entre dos TIME de MySQL ('HH:mm:ss'). Si la salida es antes
-// que la entrada se asume que cruza medianoche (caso excepcional,
-// ver analisis/011).
-const _fn_horasEntreHoras = (horaEntrada, horaSalida) => {
-    const inicio = moment(horaEntrada, 'HH:mm:ss');
-    let fin = moment(horaSalida, 'HH:mm:ss');
-    if (fin.isBefore(inicio)) {
-        fin = fin.clone().add(1, 'day');
-    }
-    return fin.diff(inicio, 'minutes') / 60;
-};
-
 // --------------------------------------------------------------
 // Horario esperado de un empleado en una fecha. El horario propio
 // (si tiene AUNQUE SEA un renglón) gana COMPLETO sobre el de su
@@ -113,6 +104,20 @@ const fn_getHorarioEsperado = async(idEmpleado, fecha, transaction) => {
     return horarioSucursal || null;
 };
 
+// Datos de comida del empleado (analisis/065): minutos al día y si
+// cuenta dentro de la jornada. Las reglas viven en helpers/jornadaLaboral.
+const fn_getComidaEmpleado = async(idEmpleado, transaction) => {
+    const [row] = await dbConnection.query(
+        `SELECT minutosComida, bComidaEnJornada FROM empleados WHERE idEmpleado = :idEmpleado LIMIT 1`,
+        { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+    return fn_comidaDeEmpleado(row);
+};
+
+// Horas esperadas de un día de horario, ya con la comida del empleado.
+const _fn_horasEsperadasDia = (horario, oComida) =>
+    fn_minutosAHoras(fn_minutosEsperadosDia(horario.horaEntrada, horario.horaSalida, oComida));
+
 // --------------------------------------------------------------
 // Recalcula timecard_jornadas para un empleado+día a partir de sus
 // marcajes NO anulados. No toca la jornada si ya quedó congelada
@@ -147,12 +152,23 @@ const fn_recalcularJornada = async(idEmpleado, fecha, idUserLogON, transaction) 
 
     const entrada = porTipo['ENTRADA_JORNADA'];
     const salida = porTipo['SALIDA_JORNADA'];
-    const salidaComida = porTipo['SALIDA_COMIDA'];
-    const entradaComida = porTipo['ENTRADA_COMIDA'];
     const salidaPermiso = porTipo['SALIDA_PERMISO'];
     const entradaPermiso = porTipo['ENTRADA_PERMISO'];
 
-    const bComidaIncompleta = (!!salidaComida) !== (!!entradaComida);
+    // Un día puede tener más de una comida: se emparejan en orden y se
+    // suman todas (analisis/065).
+    const aSalidasComida = marcajes.filter(m => m.tipo === 'SALIDA_COMIDA');
+    const aEntradasComida = marcajes.filter(m => m.tipo === 'ENTRADA_COMIDA');
+    const bMarcoComida = aSalidasComida.length > 0;
+    let minutosComidaMarcada = 0;
+    for (let i = 0; i < Math.min(aSalidasComida.length, aEntradasComida.length); i++) {
+        minutosComidaMarcada += Math.max(0, moment(aEntradasComida[i].fechaHora).diff(moment(aSalidasComida[i].fechaHora), 'minutes'));
+    }
+
+    const oComida = await fn_getComidaEmpleado(idEmpleado, transaction);
+    let bComidaNoMarcada = false;
+
+    const bComidaIncompleta = aSalidasComida.length !== aEntradasComida.length;
     const bPermisoIncompleta = (!!salidaPermiso) !== (!!entradaPermiso);
     const bJornadaAbierta = !!entrada && !salida;
 
@@ -163,12 +179,16 @@ const fn_recalcularJornada = async(idEmpleado, fecha, idUserLogON, transaction) 
 
         let minutosJornada = moment(salida).diff(moment(entrada), 'minutes');
 
-        if (salidaComida && entradaComida) {
-            minutosJornada -= moment(entradaComida).diff(moment(salidaComida), 'minutes');
-        }
         if (salidaPermiso && entradaPermiso) {
             minutosJornada -= moment(entradaPermiso).diff(moment(salidaPermiso), 'minutes');
         }
+
+        // La comida se resta según el tipo del empleado: fuera de la
+        // jornada, lo marcado (o su tiempo asignado si no la marcó);
+        // dentro de la jornada, solo el excedente.
+        const oRestar = fn_minutosComidaARestar(minutosJornada, minutosComidaMarcada, bMarcoComida, oComida);
+        minutosJornada -= oRestar.minutos;
+        bComidaNoMarcada = oRestar.bComidaNoMarcada;
 
         horasTrabajadas = Math.max(0, minutosJornada / 60);
 
@@ -184,7 +204,7 @@ const fn_recalcularJornada = async(idEmpleado, fecha, idUserLogON, transaction) 
     let minutosRetardo = 0;
 
     if (horario) {
-        horasEsperadas = _fn_horasEntreHoras(horario.horaEntrada, horario.horaSalida);
+        horasEsperadas = _fn_horasEsperadasDia(horario, oComida);
 
         if (!entrada) {
             bFalta = true;
@@ -212,13 +232,14 @@ const fn_recalcularJornada = async(idEmpleado, fecha, idUserLogON, transaction) 
             `UPDATE timecard_jornadas
              SET horasTrabajadas = :horasTrabajadas, horasEsperadas = :horasEsperadas,
                  bIncompleta = :bIncompleta, bFalta = :bFalta, bRetardo = :bRetardo,
-                 minutosRetardo = :minutosRetardo, updateDate = :updateDate
+                 minutosRetardo = :minutosRetardo, bComidaNoMarcada = :bComidaNoMarcada, updateDate = :updateDate
              WHERE idJornada = :idJornada`,
             {
                 replacements: {
                     horasTrabajadas, horasEsperadas,
                     bIncompleta: bIncompleta ? 1 : 0, bFalta: bFalta ? 1 : 0,
                     bRetardo: bRetardo ? 1 : 0, minutosRetardo,
+                    bComidaNoMarcada: bComidaNoMarcada ? 1 : 0,
                     updateDate: oGetDateNow, idJornada: existente.idJornada
                 },
                 type: dbConnection.QueryTypes.UPDATE, transaction
@@ -233,18 +254,20 @@ const fn_recalcularJornada = async(idEmpleado, fecha, idUserLogON, transaction) 
         // vez de simplemente actualizar.
         await dbConnection.query(
             `INSERT INTO timecard_jornadas
-                (idEmpleado, fecha, horasTrabajadas, horasEsperadas, bIncompleta, bFalta, bRetardo, minutosRetardo, estatus, createDate, idCreateUser)
+                (idEmpleado, fecha, horasTrabajadas, horasEsperadas, bIncompleta, bFalta, bRetardo, minutosRetardo, bComidaNoMarcada, estatus, createDate, idCreateUser)
              VALUES
-                (:idEmpleado, :fecha, :horasTrabajadas, :horasEsperadas, :bIncompleta, :bFalta, :bRetardo, :minutosRetardo, 'PENDIENTE', :createDate, :idCreateUser)
+                (:idEmpleado, :fecha, :horasTrabajadas, :horasEsperadas, :bIncompleta, :bFalta, :bRetardo, :minutosRetardo, :bComidaNoMarcada, 'PENDIENTE', :createDate, :idCreateUser)
              ON DUPLICATE KEY UPDATE
                 horasTrabajadas = VALUES(horasTrabajadas), horasEsperadas = VALUES(horasEsperadas),
                 bIncompleta = VALUES(bIncompleta), bFalta = VALUES(bFalta), bRetardo = VALUES(bRetardo),
-                minutosRetardo = VALUES(minutosRetardo), updateDate = VALUES(createDate)`,
+                minutosRetardo = VALUES(minutosRetardo), bComidaNoMarcada = VALUES(bComidaNoMarcada),
+                updateDate = VALUES(createDate)`,
             {
                 replacements: {
                     idEmpleado, fecha, horasTrabajadas, horasEsperadas,
                     bIncompleta: bIncompleta ? 1 : 0, bFalta: bFalta ? 1 : 0,
                     bRetardo: bRetardo ? 1 : 0, minutosRetardo,
+                    bComidaNoMarcada: bComidaNoMarcada ? 1 : 0,
                     createDate: oGetDateNow, idCreateUser: idUserLogON
                 },
                 type: dbConnection.QueryTypes.INSERT, transaction
@@ -281,6 +304,9 @@ const fn_getResumenPeriodo = async(idEmpleado, fechaInicio, fechaFin, transactio
     let iRetardos = 0;
     let iFaltas = 0;
     let iIncompletas = 0;
+    let iComidasNoMarcadas = 0;
+
+    const oComida = await fn_getComidaEmpleado(idEmpleado, transaction);
 
     const cursor = moment(fechaInicio, 'YYYY-MM-DD');
     const fin = moment(fechaFin, 'YYYY-MM-DD');
@@ -297,6 +323,7 @@ const fn_getResumenPeriodo = async(idEmpleado, fechaInicio, fechaFin, transactio
             if (jornada.bRetardo) iRetardos++;
             if (jornada.bFalta) iFaltas++;
             if (jornada.bIncompleta) iIncompletas++;
+            if (jornada.bComidaNoMarcada) iComidasNoMarcadas++;
 
             dias.push({
                 fecha: fechaStr,
@@ -306,6 +333,7 @@ const fn_getResumenPeriodo = async(idEmpleado, fechaInicio, fechaFin, transactio
                 bFalta: !!jornada.bFalta,
                 bRetardo: !!jornada.bRetardo,
                 minutosRetardo: jornada.minutosRetardo,
+                bComidaNoMarcada: !!jornada.bComidaNoMarcada,
                 estatus: jornada.estatus,
                 idNomina: jornada.idNomina,
                 bSinMarcar: false
@@ -316,7 +344,7 @@ const fn_getResumenPeriodo = async(idEmpleado, fechaInicio, fechaFin, transactio
             const horario = await fn_getHorarioEsperado(idEmpleado, fechaStr, transaction);
 
             if (horario) {
-                const horasDia = Math.round(_fn_horasEntreHoras(horario.horaEntrada, horario.horaSalida) * 100) / 100;
+                const horasDia = _fn_horasEsperadasDia(horario, oComida);
                 horasEsperadas += horasDia;
                 iFaltas++;
                 dias.push({
@@ -343,7 +371,8 @@ const fn_getResumenPeriodo = async(idEmpleado, fechaInicio, fechaFin, transactio
             horasEsperadas: Math.round(horasEsperadas * 100) / 100,
             iRetardos,
             iFaltas,
-            iIncompletas
+            iIncompletas,
+            iComidasNoMarcadas
         }
     };
 };
@@ -449,10 +478,12 @@ const fn_getHorasSemanaHorario = async(idEmpleado, transaction) => {
     }
 
     // Cada día se redondea igual que en fn_getResumenPeriodo, para que
-    // una semana completa sin faltas dé exactamente estas horas.
+    // una semana completa sin faltas dé exactamente estas horas. Ya con
+    // la comida del empleado aplicada (analisis/065).
+    const oComida = await fn_getComidaEmpleado(idEmpleado, transaction);
     let horas = 0;
     for (const d of dias) {
-        horas += Math.round(_fn_horasEntreHoras(d.horaEntrada, d.horaSalida) * 100) / 100;
+        horas += _fn_horasEsperadasDia(d, oComida);
     }
 
     return Math.round(horas * 100) / 100;
@@ -584,6 +615,7 @@ const fn_getResumenSemanal = async(fechaInicio, fechaFin, idEmpleado, transactio
             iRetardos: resumen.totales.iRetardos,
             iFaltas: resumen.totales.iFaltas,
             iIncompletas: resumen.totales.iIncompletas,
+            iComidasNoMarcadas: resumen.totales.iComidasNoMarcadas,
             bSinHorario,
             ...estadoPago
         });
@@ -1169,7 +1201,7 @@ const getReporteAsistencia = async(req, res = response) => {
 
         // Mismo universo que la pantalla de Asistencia (fn_getResumenSemanal).
         const empleados = await dbConnection.query(
-            `SELECT E.idEmpleado, E.idSucursal, U.name AS nombre,
+            `SELECT E.idEmpleado, E.idSucursal, U.name AS nombre, E.minutosComida, E.bComidaEnJornada,
                     DATE_FORMAT(E.fechaIngreso, '%Y-%m-%d') AS fechaIngreso,
                     DATE_FORMAT(E.fechaBaja, '%Y-%m-%d') AS fechaBaja
              FROM empleados AS E
@@ -1193,7 +1225,7 @@ const getReporteAsistencia = async(req, res = response) => {
         const [ jornadas, marcajes, comentarios, horariosEmp, horariosSuc ] = await Promise.all([
             dbConnection.query(
                 `SELECT idEmpleado, DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha, horasTrabajadas, horasEsperadas,
-                        bIncompleta, bFalta, bRetardo, minutosRetardo, estatus
+                        bIncompleta, bFalta, bRetardo, minutosRetardo, bComidaNoMarcada, estatus
                  FROM timecard_jornadas WHERE idEmpleado IN (:aIds) AND fecha BETWEEN :sIni AND :sFin`,
                 { replacements: replIds, type: dbConnection.QueryTypes.SELECT }),
             dbConnection.query(
@@ -1242,7 +1274,8 @@ const getReporteAsistencia = async(req, res = response) => {
 
         for (const emp of empleados) {
 
-            const t = { idEmpleado: emp.idEmpleado, nombre: emp.nombre, horasTrabajadas: 0, horasEsperadas: 0, iRetardos: 0, iFaltas: 0, iIncompletas: 0, iComentarios: 0 };
+            const t = { idEmpleado: emp.idEmpleado, nombre: emp.nombre, horasTrabajadas: 0, horasEsperadas: 0, iRetardos: 0, iFaltas: 0, iIncompletas: 0, iComidasNoMarcadas: 0, iComentarios: 0 };
+            const oComida = fn_comidaDeEmpleado(emp);
 
             // Solo días ya cerrados (hasta ayer, igual que la pantalla de
             // Asistencia) y dentro de la vigencia del empleado: hoy, el
@@ -1264,7 +1297,7 @@ const getReporteAsistencia = async(req, res = response) => {
                 const aM = mMarcajes[k(emp.idEmpleado, fecha)] || [];
                 const aC = mComent[k(emp.idEmpleado, fecha)] || [];
 
-                let horasTrabajadas = 0, horasEsperadas = 0, bRetardo = false, minutosRetardo = 0, bFalta = false, bIncompleta = false, bDescanso = false;
+                let horasTrabajadas = 0, horasEsperadas = 0, bRetardo = false, minutosRetardo = 0, bFalta = false, bIncompleta = false, bDescanso = false, bComidaNoMarcada = false;
 
                 if (jornada) {
                     horasTrabajadas = parseFloat(jornada.horasTrabajadas) || 0;
@@ -1273,10 +1306,11 @@ const getReporteAsistencia = async(req, res = response) => {
                     minutosRetardo = Number(jornada.minutosRetardo) || 0;
                     bFalta = !!jornada.bFalta;
                     bIncompleta = !!jornada.bIncompleta;
+                    bComidaNoMarcada = !!jornada.bComidaNoMarcada;
                 } else {
                     const horario = fn_horario(emp, diaSemana);
                     if (horario) {
-                        horasEsperadas = r2(_fn_horasEntreHoras(horario.horaEntrada, horario.horaSalida));
+                        horasEsperadas = _fn_horasEsperadasDia(horario, oComida);
                         bFalta = true;
                     } else {
                         bDescanso = true;
@@ -1292,6 +1326,7 @@ const getReporteAsistencia = async(req, res = response) => {
                 if (bFalta) aCond.push('Falta');
                 if (bIncompleta) aCond.push('Incompleto');
                 if (bRetardo) aCond.push(`Retardo ${ minutosRetardo } min`);
+                if (bComidaNoMarcada) aCond.push('Comida no marcada');
                 if (bDescanso) aCond.push('Descanso');
 
                 t.horasTrabajadas += horasTrabajadas;
@@ -1299,6 +1334,7 @@ const getReporteAsistencia = async(req, res = response) => {
                 if (bRetardo) t.iRetardos++;
                 if (bFalta) t.iFaltas++;
                 if (bIncompleta) t.iIncompletas++;
+                if (bComidaNoMarcada) t.iComidasNoMarcadas++;
                 t.iComentarios += aC.length;
 
                 dias.push({
@@ -1314,7 +1350,7 @@ const getReporteAsistencia = async(req, res = response) => {
                     horasTrabajadas: r2(horasTrabajadas),
                     horasEsperadas: r2(horasEsperadas),
                     diferencia: r2(horasTrabajadas - horasEsperadas),
-                    bRetardo, minutosRetardo, bFalta, bIncompleta, bDescanso,
+                    bRetardo, minutosRetardo, bFalta, bIncompleta, bDescanso, bComidaNoMarcada,
                     condicion: aCond.join(', '),
                     bManual: aM.some(m => m.origen === 'MANUAL'),
                     bPagado: !!jornada && jornada.estatus === 'INCLUIDA_EN_NOMINA',
@@ -1373,6 +1409,8 @@ const getHorarioSucursal = async(req, res = response) => {
 // Valida la semana que se va a guardar (analisis/021): cada día de 1
 // (lunes) a 7 (domingo) una sola vez, horas HH:MM y salida posterior a la
 // entrada. Regresa el mensaje de error o null.
+const _DIAS_NOMBRE = [ '', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo' ];
+
 const _fn_validarDiasHorario = (dias) => {
 
     if (!Array.isArray(dias)) {
@@ -1400,7 +1438,7 @@ const _fn_validarDiasHorario = (dias) => {
 
         // Comparación como texto: HH:MM(:SS) con ceros a la izquierda ordena bien.
         if (sSalida.substring(0, 5) <= sEntrada.substring(0, 5)) {
-            return 'En cada día, la hora de salida debe ser posterior a la de entrada.';
+            return `El ${ _DIAS_NOMBRE[nDia] } tiene la salida antes o igual que la entrada: la hora de salida debe ser posterior.`;
         }
     }
 
@@ -1470,7 +1508,18 @@ const getHorarioEmpleado = async(req, res = response) => {
             { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT }
         );
 
-        res.json({ status: 0, message: "Ejecutado correctamente.", data: dias });
+        // El horario de su sucursal, que es el que le aplica mientras no
+        // tenga uno propio: la pantalla muestra su total heredado (065).
+        const sucursal = await dbConnection.query(
+            `SELECT SH.diaSemana, SH.horaEntrada, SH.horaSalida
+             FROM empleados AS E
+             INNER JOIN sucursal_horarios AS SH ON SH.idSucursal = E.idSucursal
+             WHERE E.idEmpleado = :idEmpleado
+             ORDER BY SH.diaSemana ASC`,
+            { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT }
+        );
+
+        res.json({ status: 0, message: "Ejecutado correctamente.", data: dias, sucursal });
 
     } catch (error) {
 
@@ -1487,6 +1536,13 @@ const guardarHorarioEmpleado = async(req, res = response) => {
 
         , idUserLogON
     } = req.body;
+
+    // Misma validación que el horario de sucursal (analisis/065): un día
+    // con salida anterior o igual a la entrada no es un horario válido.
+    const sErrorHorario = _fn_validarDiasHorario(dias);
+    if (sErrorHorario) {
+        return res.json({ status: 1, message: sErrorHorario });
+    }
 
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
     const transaction = await dbConnection.transaction();
@@ -1542,5 +1598,6 @@ module.exports = {
     , fn_getComentariosAsistencia
 
     // Para Back/demo-asistencia.js (datos de demostración, solo desarrollo)
+    // y para recalcular los días pendientes al cambiar la comida (065)
     , fn_recalcularJornada
 }

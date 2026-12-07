@@ -204,3 +204,5 @@ SELECT 'alter_inventario_fisico_063' AS script;
 SOURCE alter_inventario_fisico_063.sql;
 SELECT 'insert_actions_ventas_cerrada_064' AS script;
 SOURCE insert_actions_ventas_cerrada_064.sql;
+SELECT 'alter_empleados_comida_065' AS script;
+SOURCE alter_empleados_comida_065.sql;

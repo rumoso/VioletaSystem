@@ -18,6 +18,7 @@
 .ras-cond--falta      { background: #ffebee; color: #c62828; }
 .ras-cond--incompleto { background: #ede7f6; color: #4527a0; }
 .ras-cond--retardo    { background: #fff3e0; color: #ef6c00; }
+.ras-cond--comida     { background: #e1f5fe; color: #01579b; }
 .ras-cond--descanso   { background: #eceff1; color: #607d8b; }
 
 .ras-manual,

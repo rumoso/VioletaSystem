@@ -139,6 +139,8 @@ export interface ResumenSemanalItem {
   iRetardos: number;
   iFaltas: number;
   iIncompletas: number;
+  // Días en que se le descontó la comida asignada sin marcaje (analisis/065).
+  iComidasNoMarcadas?: number;
   bSinHorario: boolean;
   bPagada: boolean;
   idNomina: number | null;
@@ -242,7 +244,7 @@ export interface ChipEstatus { texto: string; clase: string; }
 
 // El chip de incompletos va primero (dato mal capturado, no conducta
 // del empleado); si no hay nada que reportar, un único chip "Completa".
-export function fn_chipsEstatus( item: { iIncompletas: number, iFaltas: number, iRetardos: number, bSinHorario: boolean } ): ChipEstatus[] {
+export function fn_chipsEstatus( item: { iIncompletas: number, iFaltas: number, iRetardos: number, bSinHorario: boolean, iComidasNoMarcadas?: number } ): ChipEstatus[] {
 
   const chips: ChipEstatus[] = [];
 
@@ -254,6 +256,10 @@ export function fn_chipsEstatus( item: { iIncompletas: number, iFaltas: number, 
   }
   if (item.iRetardos > 0) {
     chips.push({ texto: `${ item.iRetardos } retardo${ item.iRetardos === 1 ? '' : 's' }`, clase: 'retardo' });
+  }
+  const iComidas = Number(item.iComidasNoMarcadas) || 0;
+  if (iComidas > 0) {
+    chips.push({ texto: `${ iComidas } comida${ iComidas === 1 ? '' : 's' } sin marcar`, clase: 'comida' });
   }
   if (item.bSinHorario) {
     chips.push({ texto: 'Sin horario', clase: 'sinhorario' });

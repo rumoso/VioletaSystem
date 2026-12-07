@@ -108,7 +108,7 @@ export class RepAsistenciaComponent implements OnInit, OnDestroy {
     if (!this.bSoloNovedades) {
       return this.dias;
     }
-    return this.dias.filter(d => d.bRetardo || d.bFalta || d.bIncompleta || (d.comentarios && d.comentarios.length > 0));
+    return this.dias.filter(d => d.bRetardo || d.bFalta || d.bIncompleta || d.bComidaNoMarcada || (d.comentarios && d.comentarios.length > 0));
   }
 
   fn_buscar() {
@@ -176,6 +176,7 @@ export class RepAsistenciaComponent implements OnInit, OnDestroy {
     if (d.bFalta) return 'ras-cond--falta';
     if (d.bIncompleta) return 'ras-cond--incompleto';
     if (d.bRetardo) return 'ras-cond--retardo';
+    if (d.bComidaNoMarcada) return 'ras-cond--comida';
     if (d.bDescanso) return 'ras-cond--descanso';
     return 'ras-cond--ok';
   }
@@ -221,6 +222,7 @@ export class RepAsistenciaComponent implements OnInit, OnDestroy {
       'Retardos': t.iRetardos,
       'Faltas': t.iFaltas,
       'Incompletos': t.iIncompletas,
+      'Comidas sin marcar': t.iComidasNoMarcadas || 0,
       'Comentarios de RH': t.iComentarios
     })), `ReporteAsistenciaTotales_${ this.sDesde }_${ this.sHasta }_${ sFecha }.xlsx`);
   }

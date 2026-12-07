@@ -35,9 +35,29 @@
                 <input class="pcm-slim-input" type="time" [(ngModel)]="dia.horaEntrada">
                 <span>a</span>
                 <input class="pcm-slim-input" type="time" [(ngModel)]="dia.horaSalida">
+                <span class="hs-dia-total">{{ fn_horasDia(dia) }}</span>
             </div>
             <div class="hs-dia-descanso" *ngIf="!dia.bTrabaja">Descanso</div>
         </div>
+
+        <ng-container *ngIf="idSucursalSeleccionada && resumenHorario.iDias > 0">
+
+            <div class="hs-total">
+                <span>Total semanal</span>
+                <strong>{{ resumenHorario.sTotal }}</strong>
+            </div>
+            <p class="pcm-slim-hint">Sin descontar comida: la comida se define por empleado.</p>
+
+            <div class="hs-aviso" *ngFor="let aviso of resumenHorario.avisos"
+                [class.hs-aviso--error]="aviso.tipo === 'error'">
+                <mat-icon>{{ aviso.tipo === 'error' ? 'error' : 'warning_amber' }}</mat-icon>
+                <span>{{ aviso.texto }}</span>
+            </div>
+            <p class="pcm-slim-hint" *ngIf="resumenHorario.avisos.length > 0 && !resumenHorario.bInvalido">
+                Los avisos de ley son informativos: el horario se puede guardar.
+            </p>
+
+        </ng-container>
 
     </mat-dialog-content>
 

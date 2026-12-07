@@ -83,6 +83,7 @@
             <th class="vl-center">Retardos</th>
             <th class="vl-center">Faltas</th>
             <th class="vl-center">Incompletos</th>
+            <th class="vl-center">Comidas sin marcar</th>
             <th class="vl-center">Comentarios</th>
           </tr>
         </thead>
@@ -95,6 +96,7 @@
             <td class="vl-center" [class.vl-danger]="t.iRetardos > 0">{{ t.iRetardos }}</td>
             <td class="vl-center" [class.vl-danger]="t.iFaltas > 0">{{ t.iFaltas }}</td>
             <td class="vl-center">{{ t.iIncompletas }}</td>
+            <td class="vl-center">{{ t.iComidasNoMarcadas || 0 }}</td>
             <td class="vl-center">{{ t.iComentarios }}</td>
           </tr>
         </tbody>

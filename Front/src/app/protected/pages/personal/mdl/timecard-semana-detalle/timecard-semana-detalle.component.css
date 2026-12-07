@@ -55,6 +55,7 @@
 .tcl-chip--incompleto { background: #ede7f6; color: #4527a0; border: 1px solid #b39ddb; }
 .tcl-chip--falta      { background: #ffebee; color: #c62828; }
 .tcl-chip--retardo    { background: #fff3e0; color: #ef6c00; }
+.tcl-chip--comida     { background: #e1f5fe; color: #01579b; }
 .tcl-chip--sinhorario,
 .tcl-chip--descanso   { background: #eceff1; color: #607d8b; }
 

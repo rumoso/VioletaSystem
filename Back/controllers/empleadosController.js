@@ -5,6 +5,8 @@ const { dbConnection } = require('../database/config');
 const { ID_ROL_EMPLEADO, TIPO_ROL } = require('../helpers/constantes');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
 const { fn_responderCombo } = require('../helpers/busquedaCombo');
+const { fn_comidaDeEmpleado } = require('../helpers/jornadaLaboral');
+const { fn_recalcularJornada } = require('./timecardController');
 
 // Datos de empleado como COMPLEMENTO del usuario
 // (analisis/018-empleados-y-puestos.md). La persona es `users`; la tabla
@@ -103,7 +105,8 @@ const getEmpleadoByIdUser = async(req, res = response) => {
             `SELECT
                 E.idEmpleado AS id, E.idUser, E.fechaIngreso, E.fechaBaja,
                 E.idSucursal, E.telefono, E.contactoEmergencia,
-                E.rfc, E.curp, E.nss, E.periodicidadComisiones, E.horasSemana
+                E.rfc, E.curp, E.nss, E.periodicidadComisiones, E.horasSemana,
+                E.minutosComida, E.bComidaEnJornada
              FROM empleados AS E
              WHERE E.idUser = :idUser
              LIMIT 1`,
@@ -144,11 +147,16 @@ const insertUpdateEmpleado = async(req, res = response) => {
         , nss = null
         , periodicidadComisiones = 'SEMANA'
         , horasSemana = 48
+        // Comida (analisis/065). Si no vienen, se conserva lo guardado.
+        , minutosComida
+        , bComidaEnJornada
 
         , idUserLogON
     } = req.body;
 
     const oGetDateNow = moment().format('YYYY-MM-DD HH:mm:ss');
+
+    let transaction = null;
 
     try{
 
@@ -160,27 +168,61 @@ const insertUpdateEmpleado = async(req, res = response) => {
         }
 
         const existe = await dbConnection.query(
-            `SELECT idEmpleado FROM empleados WHERE idUser = :idUser LIMIT 1`,
+            `SELECT idEmpleado, minutosComida, bComidaEnJornada FROM empleados WHERE idUser = :idUser LIMIT 1`,
             { replacements: { idUser }, type: dbConnection.QueryTypes.SELECT }
         );
+
+        // Lo que no viene en la petición se queda como está (o en 0 / fuera
+        // de la jornada en un alta): es el cálculo de siempre.
+        const oComidaAntes = fn_comidaDeEmpleado(existe[0]);
+        const oComida = fn_comidaDeEmpleado({
+            minutosComida: minutosComida === undefined || minutosComida === null || minutosComida === '' ? oComidaAntes.minutos : minutosComida,
+            bComidaEnJornada: bComidaEnJornada === undefined || bComidaEnJornada === null ? ( oComidaAntes.bEnJornada ? 1 : 0 ) : ( bComidaEnJornada ? 1 : 0 )
+        });
 
         const oDatos = {
             idUser, fechaIngreso, idSucursal: Number(idSucursal) > 0 ? idSucursal : null
             , telefono, contactoEmergencia, rfc, curp, nss, periodicidadComisiones
             , horasSemana: Math.round( ( Number(horasSemana) || 0 ) * 100 ) / 100
+            , minutosComida: oComida.minutos
+            , bComidaEnJornada: oComida.bEnJornada ? 1 : 0
         };
 
         if (existe.length > 0) {
+
+            const bCambioComida = oComida.minutos !== oComidaAntes.minutos || oComida.bEnJornada !== oComidaAntes.bEnJornada;
+
+            transaction = await dbConnection.transaction();
 
             await dbConnection.query(
                 `UPDATE empleados
                  SET fechaIngreso = :fechaIngreso, idSucursal = :idSucursal, telefono = :telefono,
                      contactoEmergencia = :contactoEmergencia, rfc = :rfc, curp = :curp, nss = :nss,
                      periodicidadComisiones = :periodicidadComisiones, horasSemana = :horasSemana,
+                     minutosComida = :minutosComida, bComidaEnJornada = :bComidaEnJornada,
                      updateDate = :updateDate
                  WHERE idUser = :idUser`,
-                { replacements: { ...oDatos, updateDate: oGetDateNow }, type: dbConnection.QueryTypes.UPDATE }
+                { replacements: { ...oDatos, updateDate: oGetDateNow }, type: dbConnection.QueryTypes.UPDATE, transaction }
             );
+
+            // Al cambiar la comida se recalculan solo sus días pendientes
+            // de pago; los ya incluidos en una nómina quedan congelados
+            // (fn_recalcularJornada no los toca). Los recibos en borrador
+            // lo toman en su siguiente lectura.
+            if (bCambioComida) {
+                const aPendientes = await dbConnection.query(
+                    `SELECT DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha FROM timecard_jornadas
+                     WHERE idEmpleado = :idEmpleado AND estatus = 'PENDIENTE'
+                     ORDER BY fecha ASC`,
+                    { replacements: { idEmpleado: existe[0].idEmpleado }, type: dbConnection.QueryTypes.SELECT, transaction }
+                );
+                for (const j of aPendientes) {
+                    await fn_recalcularJornada(existe[0].idEmpleado, j.fecha, idUserLogON, transaction);
+                }
+            }
+
+            await transaction.commit();
+            transaction = null;
 
             return res.json({
                 status: 0,
@@ -192,9 +234,9 @@ const insertUpdateEmpleado = async(req, res = response) => {
 
         await dbConnection.query(
             `INSERT INTO empleados
-                (idUser, fechaIngreso, idSucursal, telefono, contactoEmergencia, rfc, curp, nss, periodicidadComisiones, horasSemana, createDate, idCreateUser)
+                (idUser, fechaIngreso, idSucursal, telefono, contactoEmergencia, rfc, curp, nss, periodicidadComisiones, horasSemana, minutosComida, bComidaEnJornada, createDate, idCreateUser)
              VALUES
-                (:idUser, :fechaIngreso, :idSucursal, :telefono, :contactoEmergencia, :rfc, :curp, :nss, :periodicidadComisiones, :horasSemana, :createDate, :idCreateUser)`,
+                (:idUser, :fechaIngreso, :idSucursal, :telefono, :contactoEmergencia, :rfc, :curp, :nss, :periodicidadComisiones, :horasSemana, :minutosComida, :bComidaEnJornada, :createDate, :idCreateUser)`,
             { replacements: { ...oDatos, createDate: oGetDateNow, idCreateUser: idUserLogON }, type: dbConnection.QueryTypes.INSERT }
         );
 
@@ -210,6 +252,10 @@ const insertUpdateEmpleado = async(req, res = response) => {
         });
 
     }catch(error){
+
+        if (transaction) {
+            await transaction.rollback();
+        }
 
         res.json({
             status: 2,

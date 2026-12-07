@@ -61,6 +61,8 @@
 
                     <span>
                         <span class="tcl-chip" *ngIf="fn_diaChip(dia) as chip" [ngClass]="'tcl-chip--' + chip.clase">{{ chip.texto }}</span>
+                        <span class="tcl-chip tcl-chip--comida" *ngIf="dia.bComidaNoMarcada && !fn_diaEsFuturo(dia)"
+                            matTooltip="No marcó comida: se le descontó su tiempo de comida asignado">Comida no marcada</span>
                         <span class="tcl-chip tcl-chip--sinhorario" *ngIf="fn_diaEsFuturo(dia)">Aún no llega</span>
                     </span>
 

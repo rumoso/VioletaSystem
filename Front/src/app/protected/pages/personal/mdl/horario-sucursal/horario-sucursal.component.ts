@@ -5,6 +5,8 @@ import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { SucursalesService } from 'src/app/protected/services/sucursales.service';
 import { TimecardService } from 'src/app/protected/services/timecard.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
+import { ResumenHorario, fn_resumenHorario } from 'src/app/protected/utils/jornada-laboral.util';
+import { fn_minutosDesc } from 'src/app/protected/utils/numero.util';
 
 // Horario esperado por sucursal (analisis/011, T15): un renglón por día
 // de la semana. Un día sin checar "trabaja" es descanso — no se guarda
@@ -60,6 +62,24 @@ export class HorarioSucursalComponent implements OnInit {
 
   }
 
+  // Suma del horario y avisos de ley (analisis/065). Aquí no hay comida:
+  // se define por empleado. Se recalcula solo cuando cambia el horario.
+  private resumenLlave: string = '';
+  private resumenCache: ResumenHorario = fn_resumenHorario([], null);
+
+  get resumenHorario(): ResumenHorario {
+    const llave = JSON.stringify(this.dias.map(d => [d.diaSemana, d.bTrabaja, d.horaEntrada, d.horaSalida]));
+    if (llave !== this.resumenLlave) {
+      this.resumenLlave = llave;
+      this.resumenCache = fn_resumenHorario(this.dias, null);
+    }
+    return this.resumenCache;
+  }
+
+  fn_horasDia(dia: any): string {
+    return fn_minutosDesc(this.resumenHorario.minutosPorDia[dia.diaSemana] || 0);
+  }
+
   fn_cambiarSucursal() {
     this.fn_cargarHorario();
   }
@@ -108,6 +128,11 @@ export class HorarioSucursalComponent implements OnInit {
   fn_guardar() {
 
     if (!this.idSucursalSeleccionada) {
+      return;
+    }
+
+    if (this.resumenHorario.bInvalido) {
+      this.banner = { tipo: 'error', mensaje: this.resumenHorario.avisos.find(a => a.tipo === 'error')?.texto || 'Revisa el horario.' };
       return;
     }
 

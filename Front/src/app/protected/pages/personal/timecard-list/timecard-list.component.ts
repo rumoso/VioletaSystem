@@ -118,7 +118,7 @@ export class TimecardListComponent implements OnInit, OnDestroy {
     if (!this.bSoloNovedades) {
       return this.resumen;
     }
-    return this.resumen.filter(item => item.iFaltas > 0 || item.iRetardos > 0 || item.iIncompletas > 0 || item.bSinHorario);
+    return this.resumen.filter(item => item.iFaltas > 0 || item.iRetardos > 0 || item.iIncompletas > 0 || ( item.iComidasNoMarcadas || 0 ) > 0 || item.bSinHorario);
   }
 
   get rangoSemanaDesc(): string {

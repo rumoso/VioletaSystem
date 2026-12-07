@@ -9,6 +9,11 @@ import { NominaConceptosService } from 'src/app/protected/services/nomina-concep
 import { SucursalesService } from 'src/app/protected/services/sucursales.service';
 import { TimecardService } from 'src/app/protected/services/timecard.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
+import {
+  ComidaEmpleado, MAX_MINUTOS_COMIDA, ResumenHorario,
+  fn_comidaNormalizada, fn_resumenHorario
+} from 'src/app/protected/utils/jornada-laboral.util';
+import { fn_minutosDesc } from 'src/app/protected/utils/numero.util';
 import { NominaHistorialEmpleadoComponent } from '../nomina-historial-empleado/nomina-historial-empleado.component';
 
 const DIAS_SEMANA = [
@@ -72,7 +77,10 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
     curp: ['', [Validators.maxLength(18)]],
     nss: ['', [Validators.maxLength(11)]],
     periodicidadComisiones: ['SEMANA', [Validators.required]],
-    horasSemana: [48, [Validators.required, Validators.min(1)]]
+    horasSemana: [48, [Validators.required, Validators.min(1)]],
+    // Comida (analisis/065): minutos al día y si es tiempo pagado.
+    minutosComida: [0, [Validators.min(0), Validators.max(MAX_MINUTOS_COMIDA)]],
+    bComidaEnJornada: [false]
   });
 
   sucursales: any[] = [];
@@ -94,6 +102,11 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
   horarioDias: any[] = DIAS_SEMANA.map(d => ({ ...d, bTrabaja: false, horaEntrada: '09:00', horaSalida: '18:00' }));
   // Huella del horario guardado, para saber si hay cambios pendientes.
   private horarioGuardado: string = this.fn_huellaHorario();
+
+  // Horario de su sucursal: es el que le aplica mientras no tenga uno
+  // propio, y de ahí sale su total heredado (analisis/065).
+  horarioSucursal: any[] = [];
+  readonly maxMinutosComida = MAX_MINUTOS_COMIDA;
 
   @ViewChild('montoInput') montoInputRef!: ElementRef<HTMLInputElement>;
   @ViewChild('telefonoInput') telefonoInputRef!: ElementRef<HTMLInputElement>;
@@ -199,7 +212,9 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
               curp: resp.data.curp || '',
               nss: resp.data.nss || '',
               periodicidadComisiones: resp.data.periodicidadComisiones,
-              horasSemana: resp.data.horasSemana
+              horasSemana: resp.data.horasSemana,
+              minutosComida: Number(resp.data.minutosComida) || 0,
+              bComidaEnJornada: Number(resp.data.bComidaEnJornada) === 1
             });
             this.fechaBajaDesc = resp.data.fechaBaja || '';
             // Antes de proponer sucursal: la propuesta cuenta como pendiente.
@@ -281,7 +296,17 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
 
     if (this.myForm.invalid) {
       this.myForm.markAllAsTouched();
-      const mensaje = 'Revisa los datos laborales del empleado.';
+      const mensaje = this.myForm.get('minutosComida')?.invalid
+        ? `El tiempo de comida debe estar entre 0 y ${ MAX_MINUTOS_COMIDA } minutos.`
+        : 'Revisa los datos laborales del empleado.';
+      this.banner = { tipo: 'error', mensaje };
+      return { ok: false, mensaje, bGuardo: false };
+    }
+
+    // Un día con la salida antes o igual que la entrada no es un horario
+    // válido: es lo único del horario que impide guardar.
+    if (this.id > 0 && this.resumenHorario.bInvalido) {
+      const mensaje = this.resumenHorario.avisos.find(a => a.tipo === 'error')?.texto || 'Revisa el horario.';
       this.banner = { tipo: 'error', mensaje };
       return { ok: false, mensaje, bGuardo: false };
     }
@@ -300,7 +325,12 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
       // 1. Datos laborales
       if (this.bDatosPendientes) {
         const resp: any = await firstValueFrom(
-          this.empleadosServ.CInsertUpdate({ idUser: this.idUser, ...this.myForm.getRawValue() }));
+          this.empleadosServ.CInsertUpdate({
+            idUser: this.idUser,
+            ...this.myForm.getRawValue(),
+            minutosComida: this.oComida.minutos,
+            bComidaEnJornada: this.oComida.bEnJornada ? 1 : 0
+          }));
         if (resp.status !== 0) {
           return fallo(resp.message);
         }
@@ -492,6 +522,60 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
     }
   }
 
+  // ---- Comida y suma del horario (analisis/065) ----
+
+  get oComida(): ComidaEmpleado {
+    const v = this.myForm.getRawValue();
+    return fn_comidaNormalizada(v.minutosComida, v.bComidaEnJornada);
+  }
+
+  fn_cambiarComidaEnJornada(bEnJornada: boolean) {
+    if (this.bSoloLectura) {
+      return;
+    }
+    const control = this.myForm.get('bComidaEnJornada');
+    control?.setValue(bEnJornada);
+    control?.markAsDirty();
+  }
+
+  // Sin ningún día propio marcado le aplica el horario de su sucursal.
+  get bHorarioHeredado(): boolean {
+    return !this.horarioDias.some(d => d.bTrabaja);
+  }
+
+  // Se recalcula solo cuando cambia el horario o la comida, no en cada
+  // ciclo de detección de cambios.
+  private resumenLlave: string = '';
+  private resumenCache: ResumenHorario = fn_resumenHorario([], null);
+
+  get resumenHorario(): ResumenHorario {
+    const oComida = this.oComida;
+    const dias = this.bHorarioHeredado ? this.horarioSucursal : this.horarioDias;
+    const llave = JSON.stringify([ oComida, dias.map(d => [d.diaSemana, d.bTrabaja, d.horaEntrada, d.horaSalida]) ]);
+    if (llave !== this.resumenLlave) {
+      this.resumenLlave = llave;
+      this.resumenCache = fn_resumenHorario(dias, oComida);
+    }
+    return this.resumenCache;
+  }
+
+  fn_horasDia(dia: any): string {
+    return fn_minutosDesc(this.resumenHorario.minutosPorDia[dia.diaSemana] || 0);
+  }
+
+  get sComidaDesc(): string {
+    const oComida = this.oComida;
+    if (oComida.minutos === 0) {
+      return oComida.bEnJornada
+        ? 'Sin tiempo de comida: si marca comida, se le descuenta completa.'
+        : 'Sin tiempo de comida asignado: si marca comida, se le descuenta lo que marcó.';
+    }
+    const tiempo = fn_minutosDesc(oComida.minutos);
+    return oComida.bEnJornada
+      ? `Sus ${ tiempo } de comida son tiempo pagado: no reducen su jornada y solo se le descuenta lo que se pase.`
+      : `Sus ${ tiempo } de comida no son tiempo pagado: se restan de cada día que trabaja, la marque o no.`;
+  }
+
   // ---- Horario propio ----
 
   fn_cargarHorarioPropio() {
@@ -514,6 +598,18 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
             };
           });
           this.horarioGuardado = this.fn_huellaHorario();
+
+          const porDiaSuc: { [key: number]: any } = {};
+          ( resp.status === 0 ? ( (resp as any).sucursal || [] ) : [] )
+            .forEach((f: any) => { porDiaSuc[f.diaSemana] = f; });
+          this.horarioSucursal = DIAS_SEMANA
+            .filter(d => !!porDiaSuc[d.diaSemana])
+            .map(d => ({
+              ...d,
+              bTrabaja: true,
+              horaEntrada: porDiaSuc[d.diaSemana].horaEntrada.substring(0, 5),
+              horaSalida: porDiaSuc[d.diaSemana].horaSalida.substring(0, 5)
+            }));
 
         }
       });

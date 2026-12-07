@@ -199,6 +199,35 @@
                 Para checar asistencia necesita su Face ID (botón al pie del modal).
             </p>
 
+            <!-- Comida (analisis/065) -->
+            <div class="ed-comida" [formGroup]="myForm">
+                <div class="pcm-slim-field ed-comida-min">
+                    <label class="pcm-slim-label">Tiempo de comida (min)</label>
+                    <input class="pcm-slim-input" type="number" min="0" [max]="maxMinutosComida" step="5"
+                        formControlName="minutosComida">
+                </div>
+                <div class="pcm-slim-field ed-comida-tipo">
+                    <label class="pcm-slim-label">La comida cuenta</label>
+                    <div class="vio-opciones">
+                        <button type="button" class="vio-opcion"
+                            [class.vio-opcion--on]="!oComida.bEnJornada"
+                            [disabled]="bSoloLectura"
+                            (click)="fn_cambiarComidaEnJornada(false)">
+                            <mat-icon>{{ !oComida.bEnJornada ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                            Fuera de la jornada
+                        </button>
+                        <button type="button" class="vio-opcion"
+                            [class.vio-opcion--on]="oComida.bEnJornada"
+                            [disabled]="bSoloLectura"
+                            (click)="fn_cambiarComidaEnJornada(true)">
+                            <mat-icon>{{ oComida.bEnJornada ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                            Dentro de la jornada
+                        </button>
+                    </div>
+                </div>
+                <span class="pcm-slim-hint ed-comida-hint">{{ sComidaDesc }}</span>
+            </div>
+
             <div class="hs-dia" *ngFor="let dia of horarioDias">
                 <button type="button" class="vio-opcion hs-dia-checkbox"
                     [class.vio-opcion--on]="dia.bTrabaja"
@@ -211,11 +240,33 @@
                     <input class="pcm-slim-input" type="time" [(ngModel)]="dia.horaEntrada" [disabled]="bSoloLectura">
                     <span>a</span>
                     <input class="pcm-slim-input" type="time" [(ngModel)]="dia.horaSalida" [disabled]="bSoloLectura">
+                    <span class="hs-dia-total">{{ fn_horasDia(dia) }}</span>
                 </div>
                 <div class="hs-dia-descanso" *ngIf="!dia.bTrabaja">
                     Toma el de su sucursal / descanso
                 </div>
             </div>
+
+            <!-- Suma del horario y avisos de ley (analisis/065) -->
+            <div class="hs-total" *ngIf="resumenHorario.iDias > 0">
+                <span class="hs-total-label">
+                    Total semanal
+                    <span class="hs-total-nota" *ngIf="bHorarioHeredado">(horario de su sucursal)</span>
+                </span>
+                <strong>{{ resumenHorario.sTotal }}</strong>
+            </div>
+            <div class="hs-total hs-total--vacio" *ngIf="resumenHorario.iDias === 0">
+                Sin horario propio ni de sucursal: no hay horas esperadas.
+            </div>
+
+            <div class="hs-aviso" *ngFor="let aviso of resumenHorario.avisos"
+                [class.hs-aviso--error]="aviso.tipo === 'error'">
+                <mat-icon>{{ aviso.tipo === 'error' ? 'error' : 'warning_amber' }}</mat-icon>
+                <span>{{ aviso.texto }}</span>
+            </div>
+            <p class="pcm-slim-hint" *ngIf="resumenHorario.avisos.length > 0 && !resumenHorario.bInvalido">
+                Los avisos de ley son informativos: el horario se puede guardar.
+            </p>
 
         </div>
 

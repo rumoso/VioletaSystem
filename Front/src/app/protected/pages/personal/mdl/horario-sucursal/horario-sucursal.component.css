@@ -33,3 +33,49 @@
   color: #9e9e9e;
   font-style: italic;
 }
+
+/* Suma del horario y avisos de ley (analisis/065) */
+.hs-dia-total {
+  min-width: 86px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 600;
+  color: #455a64;
+}
+
+.hs-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0 4px;
+  font-size: 13px;
+}
+
+.hs-total strong {
+  font-size: 14px;
+}
+
+.hs-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fff8e1;
+  color: #8d6e00;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.hs-aviso mat-icon {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.hs-aviso--error {
+  background: #ffebee;
+  color: #b71c1c;
+}
