@@ -321,7 +321,7 @@ exportDataToExcel( bCostos: boolean ): void {
     .subscribe({
       next: (resp: ResponseGet) => {
         console.log(resp)
-        this.catlist = resp.data.rows;
+        this.catlist = resp.data.rows || [];
         this.pagination.length = resp.data.count;
         this.iEntradasFiltro = Number( resp.data.iEntradas ) || 0;
         this.bShowSpinner = false;
