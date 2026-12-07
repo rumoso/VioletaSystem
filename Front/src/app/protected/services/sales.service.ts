@@ -439,6 +439,13 @@ export class SalesService {
 
   }
 
+  // Resumen de lo que pasaría al quitar un renglón (analisis/064): total,
+  // pagado, saldo a favor y el permiso que se va a pedir. No modifica nada.
+  CGetResumenQuitarRenglon( idSaleDetail: number ): Observable<ResponseGet> {
+
+    return this.http.post<ResponseGet>( `${ this.baseURL }/${ this._api }/getResumenQuitarRenglon`, { idSaleDetail } );
+  }
+
   CDisableSaleDetail( data : any ): Observable<ResponseDB_CRUD> {
 
     data.idUserLogON = this.authServ.getIdUserSession();

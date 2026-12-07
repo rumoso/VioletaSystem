@@ -36,6 +36,7 @@ const {
   , getEgresosListWithPage
 
   , disableSaleDetail
+  , getResumenQuitarRenglon
 
   , editSobreTaller
 
@@ -274,6 +275,14 @@ router.post('/disabledPayment', [
 ], disabledPayment);
 
 router.post('/getEgresosListWithPage', getEgresosListWithPage);
+
+router.post('/getResumenQuitarRenglon', [
+
+  check('idSaleDetail','El ID es obligatorio').not().isEmpty(),
+  check('idSaleDetail','El ID debe ser numérico').isNumeric(),
+
+  validarCampos
+], getResumenQuitarRenglon);
 
 router.post('/disableSaleDetail', [
 

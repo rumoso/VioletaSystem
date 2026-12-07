@@ -268,80 +268,140 @@ export class NsaleComponent {
 //////////////////////////////////////////////////////////////////////////////////////////////////
 
   bShowAction: boolean = false;
+  // Quitar un producto de una venta ya guardada (analisis/064).
+  // El servidor dice si la venta está cerrada (pagada completa), qué
+  // permiso se pide y cuánto quedaría a favor del cliente; aquí no se
+  // hacen restas.
   fn_disableSaleDetail( item: any ){
 
-    if(!this.bShowAction){
+    if( this.bShowAction ){
+      return;
+    }
 
-      this.bShowAction = true;
+    this.bShowAction = true;
 
-      this.servicesGServ.showDialog('¿Estás seguro?'
-      , 'Está apunto de eliminar el producto: ' + item.productDesc + ' de la venta #' + this.idSale
-      , '¿Desea continuar?'
-      , 'Si', 'No', '500px' )
-      .afterClosed().subscribe({
-        next: ( resp ) =>{
+    this.saleServ.CGetResumenQuitarRenglon( item.idSaleDetail )
+    .subscribe({
+      next: ( resp: any ) => {
 
-          if(resp){
+        if( resp.status !== 0 || !resp.data ){
+          this.bShowAction = false;
+          this.servicesGServ.showAlertIA( resp );
+          return;
+        }
 
-            var paramsMDL: any = {
-              actionName: 'ventas_CancelarSaleDetail'
-              , bShowAlert: false
-            }
+        this.fn_confirmarQuitarRenglon( item, resp.data );
 
-            this.servicesGServ.showModalWithParams( ActionAuthorizationComponent, paramsMDL, '400px')
-            .afterClosed().subscribe({
-              next: ( resp ) =>{
+      },
+      error: ( ex ) => {
+        this.bShowAction = false;
+        this.servicesGServ.showSnakbar( ex.error?.message || 'No se pudo consultar la venta' );
+      }
+    });
 
-                if( resp ){
+  }
 
-                  this.bShowAction = false;
+  private fn_moneda( n: number ): string {
+    return new Intl.NumberFormat( 'es-MX', { style: 'currency', currency: 'MXN' } ).format( n );
+  }
 
-                  this.bShowSpinner = true;
+  private fn_confirmarQuitarRenglon( item: any, oResumen: any ){
 
-                  var oParams: any = {
-                    idSaleDetail: item.idSaleDetail
-                  }
+    this.servicesGServ.showDialog('¿Estás seguro?'
+    , 'Está apunto de eliminar el producto: ' + item.productDesc + ' de la venta #' + this.idSale
+      + ( oResumen.bCerrada ? '. La venta ya está cerrada (pagada completa): se pedirá el permiso especial.' : '' )
+    , '¿Desea continuar?'
+    , 'Si', 'No', '500px' )
+    .afterClosed().subscribe({
+      next: ( resp ) =>{
 
-                  this.saleServ.CDisableSaleDetail( oParams )
-                  .subscribe({
-                    next: (resp: any) => {
+        if( !resp ){
+          this.bShowAction = false;
+          return;
+        }
 
-                      if( resp.status === 0 ){
+        if( oResumen.saldoAFavor > 0 ){
 
-                        this.fn_getSaleByID( this.idSale );
+          // Lo pagado supera el nuevo total: se advierte antes de pedir código.
+          this.servicesGServ.showDialog('Lo pagado supera el nuevo total'
+          , 'Producto que se quita: ' + this.fn_moneda( oResumen.importeRenglon )
+            + ' · Pagado: ' + this.fn_moneda( oResumen.pagado )
+            + ' · Nuevo total: ' + this.fn_moneda( oResumen.totalNuevo )
+            + '. Quedarían ' + this.fn_moneda( oResumen.saldoAFavor ) + ' a favor del cliente.'
+          , '¿Desea continuar?'
+          , 'Si', 'No', '500px' )
+          .afterClosed().subscribe({
+            next: ( respSaldo ) =>{
 
-                      }
-
-                      this.servicesGServ.showAlertIA( resp );
-
-                      this.bShowSpinner = false;
-
-                    },
-                    error: (ex) => {
-
-                      this.servicesGServ.showSnakbar( ex.error.message );
-                      this.bShowSpinner = false;
-
-                    }
-                  });
-
-                }
-                else{
-                  this.bShowAction = false;
-                }
-
+              if( !respSaldo ){
+                this.bShowAction = false;
+                return;
               }
-            });
 
-          }
-          else{
-            this.bShowAction = false;
-          }
+              this.fn_autorizarQuitarRenglon( item, oResumen );
+
+            }
+          });
 
         }
-      });
+        else{
+          this.fn_autorizarQuitarRenglon( item, oResumen );
+        }
 
+      }
+    });
+
+  }
+
+  private fn_autorizarQuitarRenglon( item: any, oResumen: any ){
+
+    var paramsMDL: any = {
+      actionName: oResumen.actionName
+      , bShowAlert: false
     }
+
+    this.servicesGServ.showModalWithParams( ActionAuthorizationComponent, paramsMDL, '400px')
+    .afterClosed().subscribe({
+      next: ( auth_idUser ) =>{
+
+        this.bShowAction = false;
+
+        if( !auth_idUser ){
+          return;
+        }
+
+        this.bShowSpinner = true;
+
+        var oParams: any = {
+          idSaleDetail: item.idSaleDetail
+          , auth_idUser: auth_idUser
+        }
+
+        this.saleServ.CDisableSaleDetail( oParams )
+        .subscribe({
+          next: (resp: any) => {
+
+            if( resp.status === 0 ){
+
+              this.fn_getSaleByID( this.idSale );
+
+            }
+
+            this.servicesGServ.showAlertIA( resp );
+
+            this.bShowSpinner = false;
+
+          },
+          error: (ex) => {
+
+            this.servicesGServ.showSnakbar( ex.error.message );
+            this.bShowSpinner = false;
+
+          }
+        });
+
+      }
+    });
 
   }
 

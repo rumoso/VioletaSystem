@@ -31,6 +31,7 @@ const {
 } = require('../helpers/tallerVueltas');
 const { fn_recalcularUtilidadVenta } = require('../helpers/ventaUtilidad');
 const { fn_tieneAccion } = require('../helpers/permisos');
+const { ACCION_QUITAR_RENGLON, ACCION_VENTA_CERRADA, fn_resumenQuitarRenglon } = require('../helpers/ventaCerrada');
 
 // Redondeo a centavos para todo importe que sale al navegador.
 const fn_r2 = ( n ) => Math.round( ( Number( n ) || 0 ) * 100 ) / 100;
@@ -2015,10 +2016,35 @@ const getEgresosListWithPage = async(req, res = response) => {
 
 };
 
+// Resumen de lo que pasaría al quitar un renglón (analisis/064): no
+// modifica nada. La pantalla lo usa para advertir del saldo a favor y
+// para saber qué permiso se va a pedir.
+const getResumenQuitarRenglon = async(req, res) => {
+
+    const { idSaleDetail } = req.body;
+
+    try{
+
+        const oResumen = await fn_resumenQuitarRenglon( idSaleDetail );
+
+        if( !oResumen ){
+            return res.json({ status: 1, message: "No se encontró el producto en la venta" });
+        }
+
+        res.json({ status: 0, message: "Ejecutado correctamente.", data: oResumen });
+
+    }catch(error){
+
+        res.json({ status: 2, message: "Sucedió un error inesperado", data: error.message });
+
+    }
+}
+
 const disableSaleDetail = async(req, res) => {
 
     const {
         idSaleDetail,
+        auth_idUser = 0,
 
         idUserLogON,
         idSucursalLogON
@@ -2026,8 +2052,6 @@ const disableSaleDetail = async(req, res) => {
     } = req.body;
 
     //console.log(req.body)
-
-    const tran = await dbConnection.transaction();
 
     var bOK = false;
 
@@ -2038,21 +2062,53 @@ const disableSaleDetail = async(req, res) => {
         message: ""
     };
 
+    var tran = null;
+
     try{
 
         var oSaleDetail = await dbConnection.query(`call getSalesDetailByID( ${ idSaleDetail } )`)
 
         if(oSaleDetail.length == 0){
-            oResponse.status = 1
-            oResponse.message = "No se encontraron datos"
+            return res.json({ status: 1, message: "No se encontraron datos" });
         }
 
         if(oSaleDetail[0].active == 0){
-            oResponse.status = 1
-            oResponse.message = "No se realizó la acción"
+            return res.json({ status: 1, message: "No se realizó la acción" });
+        }
+
+        // Venta cerrada (analisis/064): con los datos de este instante se
+        // decide qué permiso exige. No basta con lo que mostró la pantalla.
+        const oResumen = await fn_resumenQuitarRenglon( idSaleDetail );
+
+        if( !oResumen ){
+            return res.json({ status: 1, message: "No se realizó la acción" });
+        }
+
+        const idAutorizo = Number( auth_idUser ) || 0;
+
+        if( oResumen.bCerrada ){
+
+            if( !( idAutorizo > 0 && await fn_tieneAccion( idAutorizo, ACCION_VENTA_CERRADA ) ) ){
+                return res.json({
+                    status: 1,
+                    message: "La venta ya está cerrada (pagada completa). Quitar un producto requiere el permiso especial."
+                });
+            }
+
+        }else{
+
+            if( !( idAutorizo > 0 && await fn_tieneAccion( idAutorizo, ACCION_QUITAR_RENGLON ) ) ){
+                return res.json({
+                    status: 1,
+                    message: "No tiene permisos para autorizar esta acción."
+                });
+            }
+
         }
 
         var OSQL_SaleByID = await dbConnection.query(`call getSaleByID( '${ oSaleDetail[0].idSale }' )`)
+
+        tran = await dbConnection.transaction();
 
         var OSQL_disabledSaleDetail = await dbConnection.query(`call disabledSaleDetail(
             ${ idSaleDetail }
@@ -2064,7 +2120,7 @@ const disableSaleDetail = async(req, res) => {
             bOK = false;
         }
 
-        if(OSQL_SaleByID[0].idSaleType != 6 && oSaleDetail[0].idProduct > 0){
+        if(bOK && OSQL_SaleByID[0].idSaleType != 6 && oSaleDetail[0].idProduct > 0){
             
             var OSQL_insertInventaryLog = await dbConnection.query(`call insertInventaryLog(
                 '${oGetDateNow}'
@@ -2091,6 +2147,30 @@ const disableSaleDetail = async(req, res) => {
             }
 
         }
+
+        // Queda registrado quién autorizó modificar la venta cerrada.
+        if( bOK && oResumen.bCerrada ){
+
+            var OSQL_insertAutorizaciones = await dbConnection.query(
+                `call insertAutorizaciones( :oGetDateNow, :idRelation, :idRelation2, 'salesdetail', :idUser, 1, :description, :idUserC )`,
+                {
+                    replacements: {
+                        oGetDateNow,
+                        idRelation: String( idSaleDetail ),
+                        idRelation2: String( oResumen.idSale ),
+                        idUser: idAutorizo,
+                        description: `SE AUTORIZA quitar un producto de la venta cerrada #${ oResumen.idSale } (importe ${ oResumen.importeRenglon.toFixed(2) }, saldo a favor ${ oResumen.saldoAFavor.toFixed(2) })`,
+                        idUserC: idUserLogON
+                    },
+                    transaction: tran
+                }
+            )
+
+            if( !( OSQL_insertAutorizaciones[0].out_id > 0 ) ){
+                bOK = false;
+            }
+
+        }
     
         if(bOK){
             
@@ -2098,6 +2178,10 @@ const disableSaleDetail = async(req, res) => {
 
             oResponse.status = 0;
             oResponse.message = "Producto eliminado de la venta";
+
+            if( oResumen.saldoAFavor > 0 ){
+                oResponse.saldoAFavor = oResumen.saldoAFavor;
+            }
 
             // Cambió el detalle: cambia la utilidad guardada (analisis/026).
             try {
@@ -2117,7 +2201,9 @@ const disableSaleDetail = async(req, res) => {
       
     }catch(error){
 
-        await tran.rollback();
+        if( tran && !tran.finished ){
+            await tran.rollback();
+        }
 
         oResponse.status = 2
         oResponse.message = "Sucedió un error inesperado"
@@ -9161,6 +9247,7 @@ module.exports = {
     , disabledPayment
     , getEgresosListWithPage
 
+    , getResumenQuitarRenglon
     , disableSaleDetail
 
     , editSobreTaller
