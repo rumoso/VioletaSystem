@@ -408,3 +408,56 @@
     background: #ffebee;
     color: #b71c1c;
 }
+
+.hs-dia-comida {
+    min-width: 118px;
+    justify-content: flex-start;
+}
+
+/* Copiar y pegar horario por día (analisis/066) */
+.hs-copiar-lunes {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 4px;
+}
+
+.hs-btn-copiar-lunes {
+    font-size: 12px;
+}
+
+.hs-btn-copiar-lunes mat-icon {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    margin-right: 4px;
+    vertical-align: middle;
+}
+
+.hs-dia-acciones {
+    display: flex;
+    align-items: center;
+    margin-left: 8px;
+    flex-shrink: 0;
+}
+
+.hs-hora--descanso {
+    opacity: 0.55;
+}
+
+.hs-btn-ico {
+    width: 30px !important;
+    height: 30px !important;
+    line-height: 30px !important;
+    padding: 0 !important;
+    color: #607d8b;
+}
+
+.hs-btn-ico mat-icon {
+    font-size: 17px;
+    width: 17px;
+    height: 17px;
+}
+
+.hs-dia--copiado {
+    background: #e8eaf6;
+}

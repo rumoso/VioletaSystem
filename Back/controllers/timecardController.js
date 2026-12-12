@@ -9,7 +9,7 @@ const { ID_ROL_EMPLEADO } = require('../helpers/constantes');
 const { SQL_EMPLEADO_VIGENTE } = require('../helpers/empleadoVigente');
 const { fn_tieneAccion } = require('../helpers/permisos');
 const {
-    fn_comidaDeEmpleado, fn_minutosEsperadosDia, fn_minutosComidaARestar, fn_minutosAHoras
+    fn_comidaDeEmpleado, fn_comidaDelDia, fn_minutosEsperadosDia, fn_minutosComidaARestar, fn_minutosAHoras
 } = require('../helpers/jornadaLaboral');
 
 // TimeCard: control de horas trabajadas (analisis/011-timecard.md).
@@ -78,13 +78,13 @@ const fn_getHorarioEsperado = async(idEmpleado, fecha, transaction) => {
     const diaSemana = _fn_diaSemanaISO(fecha);
 
     const horariosEmpleado = await dbConnection.query(
-        `SELECT diaSemana, horaEntrada, horaSalida FROM empleado_horarios WHERE idEmpleado = :idEmpleado`,
+        `SELECT diaSemana, horaEntrada, horaSalida, bComida FROM empleado_horarios WHERE idEmpleado = :idEmpleado`,
         { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT, transaction }
     );
 
     if (horariosEmpleado.length > 0) {
         const dia = horariosEmpleado.find(h => h.diaSemana === diaSemana);
-        return dia ? { horaEntrada: dia.horaEntrada, horaSalida: dia.horaSalida } : null;
+        return dia ? { horaEntrada: dia.horaEntrada, horaSalida: dia.horaSalida, bComida: dia.bComida } : null;
     }
 
     const [empleado] = await dbConnection.query(
@@ -97,7 +97,7 @@ const fn_getHorarioEsperado = async(idEmpleado, fecha, transaction) => {
     }
 
     const [horarioSucursal] = await dbConnection.query(
-        `SELECT horaEntrada, horaSalida FROM sucursal_horarios WHERE idSucursal = :idSucursal AND diaSemana = :diaSemana LIMIT 1`,
+        `SELECT horaEntrada, horaSalida, bComida FROM sucursal_horarios WHERE idSucursal = :idSucursal AND diaSemana = :diaSemana LIMIT 1`,
         { replacements: { idSucursal: empleado.idSucursal, diaSemana }, type: dbConnection.QueryTypes.SELECT, transaction }
     );
 
@@ -114,9 +114,10 @@ const fn_getComidaEmpleado = async(idEmpleado, transaction) => {
     return fn_comidaDeEmpleado(row);
 };
 
-// Horas esperadas de un día de horario, ya con la comida del empleado.
+// Horas esperadas de un día de horario, ya con la comida del empleado
+// si ese día sale a comer (horario.bComida).
 const _fn_horasEsperadasDia = (horario, oComida) =>
-    fn_minutosAHoras(fn_minutosEsperadosDia(horario.horaEntrada, horario.horaSalida, oComida));
+    fn_minutosAHoras(fn_minutosEsperadosDia(horario.horaEntrada, horario.horaSalida, fn_comidaDelDia(oComida, horario)));
 
 // --------------------------------------------------------------
 // Recalcula timecard_jornadas para un empleado+día a partir de sus
@@ -165,7 +166,10 @@ const fn_recalcularJornada = async(idEmpleado, fecha, idUserLogON, transaction) 
         minutosComidaMarcada += Math.max(0, moment(aEntradasComida[i].fechaHora).diff(moment(aSalidasComida[i].fechaHora), 'minutes'));
     }
 
-    const oComida = await fn_getComidaEmpleado(idEmpleado, transaction);
+    // La comida aplica solo si ese día del horario sale a comer.
+    const horario = await fn_getHorarioEsperado(idEmpleado, fecha, transaction);
+    const oComidaEmpleado = await fn_getComidaEmpleado(idEmpleado, transaction);
+    const oComida = fn_comidaDelDia(oComidaEmpleado, horario);
     let bComidaNoMarcada = false;
 
     const bComidaIncompleta = aSalidasComida.length !== aEntradasComida.length;
@@ -196,15 +200,13 @@ const fn_recalcularJornada = async(idEmpleado, fecha, idUserLogON, transaction) 
         bIncompleta = true;
     }
 
-    const horario = await fn_getHorarioEsperado(idEmpleado, fecha, transaction);
-
     let horasEsperadas = 0;
     let bFalta = false;
     let bRetardo = false;
     let minutosRetardo = 0;
 
     if (horario) {
-        horasEsperadas = _fn_horasEsperadasDia(horario, oComida);
+        horasEsperadas = _fn_horasEsperadasDia(horario, oComidaEmpleado);
 
         if (!entrada) {
             bFalta = true;
@@ -456,7 +458,7 @@ const fn_tieneHorarioConfigurado = async(idEmpleado, transaction) => {
 const fn_getHorasSemanaHorario = async(idEmpleado, transaction) => {
 
     let dias = await dbConnection.query(
-        `SELECT horaEntrada, horaSalida FROM empleado_horarios WHERE idEmpleado = :idEmpleado`,
+        `SELECT horaEntrada, horaSalida, bComida FROM empleado_horarios WHERE idEmpleado = :idEmpleado`,
         { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT, transaction }
     );
 
@@ -472,7 +474,7 @@ const fn_getHorasSemanaHorario = async(idEmpleado, transaction) => {
         }
 
         dias = await dbConnection.query(
-            `SELECT horaEntrada, horaSalida FROM sucursal_horarios WHERE idSucursal = :idSucursal`,
+            `SELECT horaEntrada, horaSalida, bComida FROM sucursal_horarios WHERE idSucursal = :idSucursal`,
             { replacements: { idSucursal: empleado.idSucursal }, type: dbConnection.QueryTypes.SELECT, transaction }
         );
     }
@@ -1243,11 +1245,11 @@ const getReporteAsistencia = async(req, res = response) => {
                  ORDER BY C.createDate ASC, C.idComentario ASC`,
                 { replacements: replIds, type: dbConnection.QueryTypes.SELECT }),
             dbConnection.query(
-                `SELECT idEmpleado, diaSemana, horaEntrada, horaSalida FROM empleado_horarios WHERE idEmpleado IN (:aIds)`,
+                `SELECT idEmpleado, diaSemana, horaEntrada, horaSalida, bComida FROM empleado_horarios WHERE idEmpleado IN (:aIds)`,
                 { replacements: replIds, type: dbConnection.QueryTypes.SELECT }),
             aSuc.length > 0
                 ? dbConnection.query(
-                    `SELECT idSucursal, diaSemana, horaEntrada, horaSalida FROM sucursal_horarios WHERE idSucursal IN (:aSuc)`,
+                    `SELECT idSucursal, diaSemana, horaEntrada, horaSalida, bComida FROM sucursal_horarios WHERE idSucursal IN (:aSuc)`,
                     { replacements: { aSuc }, type: dbConnection.QueryTypes.SELECT })
                 : Promise.resolve([])
         ]);
@@ -1393,7 +1395,7 @@ const getHorarioSucursal = async(req, res = response) => {
     try {
 
         const dias = await dbConnection.query(
-            `SELECT diaSemana, horaEntrada, horaSalida FROM sucursal_horarios WHERE idSucursal = :idSucursal ORDER BY diaSemana ASC`,
+            `SELECT diaSemana, horaEntrada, horaSalida, bComida FROM sucursal_horarios WHERE idSucursal = :idSucursal ORDER BY diaSemana ASC`,
             { replacements: { idSucursal }, type: dbConnection.QueryTypes.SELECT }
         );
 
@@ -1446,6 +1448,46 @@ const _fn_validarDiasHorario = (dias) => {
 
 };
 
+// "Sale a comer" de cada día que se va a guardar (analisis/065). Si el
+// día no trae bComida (una pantalla que aún no lo manda) conserva lo que
+// tenía; un día nuevo nace en 1. Regresa además si alguna casilla cambió.
+const _fn_comidaPorDia = (dias, aAnteriores) => {
+
+    const mAntes = {};
+    for (const a of aAnteriores) mAntes[Number(a.diaSemana)] = Number(a.bComida) === 1 ? 1 : 0;
+
+    const mNuevo = {};
+    for (const dia of dias) {
+        const nDia = Number(dia.diaSemana);
+        const bVino = dia.bComida !== undefined && dia.bComida !== null;
+        mNuevo[nDia] = bVino
+            ? ( dia.bComida === true || Number(dia.bComida) === 1 ? 1 : 0 )
+            : ( mAntes[nDia] !== undefined ? mAntes[nDia] : 1 );
+    }
+
+    let bCambio = false;
+    for (let d = 1; d <= 7; d++) {
+        const antes = mAntes[d] !== undefined ? mAntes[d] : 1;
+        const nuevo = mNuevo[d] !== undefined ? mNuevo[d] : 1;
+        if (antes !== nuevo) bCambio = true;
+    }
+
+    return { mNuevo, bCambio };
+};
+
+// Recalcula los días pendientes de pago de un empleado (los ya incluidos
+// en una nómina están congelados y fn_recalcularJornada no los toca).
+const _fn_recalcularPendientes = async(idEmpleado, idUserLogON, transaction) => {
+    const aPendientes = await dbConnection.query(
+        `SELECT DATE_FORMAT(fecha, '%Y-%m-%d') AS fecha FROM timecard_jornadas
+         WHERE idEmpleado = :idEmpleado AND estatus = 'PENDIENTE' ORDER BY fecha ASC`,
+        { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+    for (const j of aPendientes) {
+        await fn_recalcularJornada(idEmpleado, j.fecha, idUserLogON, transaction);
+    }
+};
+
 const guardarHorarioSucursal = async(req, res = response) => {
 
     const {
@@ -1468,6 +1510,12 @@ const guardarHorarioSucursal = async(req, res = response) => {
 
     try {
 
+        const aAnteriores = await dbConnection.query(
+            `SELECT diaSemana, bComida FROM sucursal_horarios WHERE idSucursal = :idSucursal`,
+            { replacements: { idSucursal }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+        const { mNuevo, bCambio } = _fn_comidaPorDia(dias, aAnteriores);
+
         await dbConnection.query(
             `DELETE FROM sucursal_horarios WHERE idSucursal = :idSucursal`,
             { replacements: { idSucursal }, type: dbConnection.QueryTypes.DELETE, transaction }
@@ -1475,13 +1523,28 @@ const guardarHorarioSucursal = async(req, res = response) => {
 
         for (const dia of dias) {
             await dbConnection.query(
-                `INSERT INTO sucursal_horarios (idSucursal, diaSemana, horaEntrada, horaSalida, createDate, idCreateUser)
-                 VALUES (:idSucursal, :diaSemana, :horaEntrada, :horaSalida, :createDate, :idCreateUser)`,
+                `INSERT INTO sucursal_horarios (idSucursal, diaSemana, horaEntrada, horaSalida, bComida, createDate, idCreateUser)
+                 VALUES (:idSucursal, :diaSemana, :horaEntrada, :horaSalida, :bComida, :createDate, :idCreateUser)`,
                 {
-                    replacements: { idSucursal, diaSemana: dia.diaSemana, horaEntrada: dia.horaEntrada, horaSalida: dia.horaSalida, createDate: oGetDateNow, idCreateUser: idUserLogON },
+                    replacements: { idSucursal, diaSemana: dia.diaSemana, horaEntrada: dia.horaEntrada, horaSalida: dia.horaSalida, bComida: mNuevo[Number(dia.diaSemana)], createDate: oGetDateNow, idCreateUser: idUserLogON },
                     type: dbConnection.QueryTypes.INSERT, transaction
                 }
             );
+        }
+
+        // Si cambió qué días se sale a comer, se recalculan los días
+        // pendientes de pago de quienes usan este horario (los que no
+        // tienen uno propio) y tienen tiempo de comida.
+        if (bCambio) {
+            const aEmpleados = await dbConnection.query(
+                `SELECT E.idEmpleado FROM empleados AS E
+                 WHERE E.idSucursal = :idSucursal AND E.minutosComida > 0
+                   AND NOT EXISTS ( SELECT 1 FROM empleado_horarios AS EH WHERE EH.idEmpleado = E.idEmpleado )`,
+                { replacements: { idSucursal }, type: dbConnection.QueryTypes.SELECT, transaction }
+            );
+            for (const emp of aEmpleados) {
+                await _fn_recalcularPendientes(emp.idEmpleado, idUserLogON, transaction);
+            }
         }
 
         await transaction.commit();
@@ -1504,14 +1567,14 @@ const getHorarioEmpleado = async(req, res = response) => {
     try {
 
         const dias = await dbConnection.query(
-            `SELECT diaSemana, horaEntrada, horaSalida FROM empleado_horarios WHERE idEmpleado = :idEmpleado ORDER BY diaSemana ASC`,
+            `SELECT diaSemana, horaEntrada, horaSalida, bComida FROM empleado_horarios WHERE idEmpleado = :idEmpleado ORDER BY diaSemana ASC`,
             { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT }
         );
 
         // El horario de su sucursal, que es el que le aplica mientras no
         // tenga uno propio: la pantalla muestra su total heredado (065).
         const sucursal = await dbConnection.query(
-            `SELECT SH.diaSemana, SH.horaEntrada, SH.horaSalida
+            `SELECT SH.diaSemana, SH.horaEntrada, SH.horaSalida, SH.bComida
              FROM empleados AS E
              INNER JOIN sucursal_horarios AS SH ON SH.idSucursal = E.idSucursal
              WHERE E.idEmpleado = :idEmpleado
@@ -1549,6 +1612,12 @@ const guardarHorarioEmpleado = async(req, res = response) => {
 
     try {
 
+        const aAnteriores = await dbConnection.query(
+            `SELECT diaSemana, bComida FROM empleado_horarios WHERE idEmpleado = :idEmpleado`,
+            { replacements: { idEmpleado }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+        const { mNuevo, bCambio } = _fn_comidaPorDia(dias, aAnteriores);
+
         await dbConnection.query(
             `DELETE FROM empleado_horarios WHERE idEmpleado = :idEmpleado`,
             { replacements: { idEmpleado }, type: dbConnection.QueryTypes.DELETE, transaction }
@@ -1556,13 +1625,19 @@ const guardarHorarioEmpleado = async(req, res = response) => {
 
         for (const dia of dias) {
             await dbConnection.query(
-                `INSERT INTO empleado_horarios (idEmpleado, diaSemana, horaEntrada, horaSalida, createDate, idCreateUser)
-                 VALUES (:idEmpleado, :diaSemana, :horaEntrada, :horaSalida, :createDate, :idCreateUser)`,
+                `INSERT INTO empleado_horarios (idEmpleado, diaSemana, horaEntrada, horaSalida, bComida, createDate, idCreateUser)
+                 VALUES (:idEmpleado, :diaSemana, :horaEntrada, :horaSalida, :bComida, :createDate, :idCreateUser)`,
                 {
-                    replacements: { idEmpleado, diaSemana: dia.diaSemana, horaEntrada: dia.horaEntrada, horaSalida: dia.horaSalida, createDate: oGetDateNow, idCreateUser: idUserLogON },
+                    replacements: { idEmpleado, diaSemana: dia.diaSemana, horaEntrada: dia.horaEntrada, horaSalida: dia.horaSalida, bComida: mNuevo[Number(dia.diaSemana)], createDate: oGetDateNow, idCreateUser: idUserLogON },
                     type: dbConnection.QueryTypes.INSERT, transaction
                 }
             );
+        }
+
+        // Si cambió qué días sale a comer, se recalculan sus días
+        // pendientes de pago.
+        if (bCambio) {
+            await _fn_recalcularPendientes(idEmpleado, idUserLogON, transaction);
         }
 
         await transaction.commit();

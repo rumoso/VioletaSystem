@@ -195,7 +195,7 @@
         <mat-icon>{{ bFiltrosAbiertos ? 'expand_less' : 'tune' }}</mat-icon>
         Filtros<span *ngIf="iFiltrosActivos > 0">&nbsp;({{ iFiltrosActivos }})</span>
       </button>
-      <button mat-flat-button class="tll-btn-primary" (click)="fn_getVentasListWithPage()" *ngIf="!bModoPanel">
+      <button mat-flat-button class="tll-btn-primary" (click)="fn_buscar()" *ngIf="!bModoPanel">
         <mat-icon>search</mat-icon>
         Buscar
       </button>

@@ -39,7 +39,7 @@ export class EgresosComponent {
   egresoForm: any = {
     idCaja: 0,
     idFormaPago: 1,
-    amount: 0,
+    amount: '', // texto: se captura sin máscara, se manda como número
     description: ''
   };
 
@@ -69,6 +69,10 @@ export class EgresosComponent {
   ) { }
 
   async ngOnInit() {
+
+    // Al abrir, el cursor queda en la descripción (tras la animación del modal).
+    // tbxDesc aún no existe en ngOnInit: se lee dentro del timeout.
+    setTimeout( () => this.tbxDesc?.nativeElement.focus(), 300 );
 
     this.authServ.checkSession();
     this.idUserLogON = await this.authServ.getIdUserSession();
@@ -136,7 +140,7 @@ export class EgresosComponent {
 
           this.bShowSpinner = true;
 
-          this.salesServ.CInsertEgresos( this.egresoForm )
+          this.salesServ.CInsertEgresos( { ...this.egresoForm, amount: Number( this.egresoForm.amount ) } )
             .subscribe({
               next: (resp: ResponseDB_CRUD) => {
                 this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
@@ -144,7 +148,7 @@ export class EgresosComponent {
                 if( resp.status === 0 ){
                   //this.idSale = resp.insertID;
 
-                  this.egresoForm.amount = 0;
+                  this.egresoForm.amount = '';
                   this.egresoForm.description = '';
 
                   if(this.selectPrinter.idPrinter > 0){

@@ -24,20 +24,59 @@
             </select>
         </div>
 
-        <p class="pcm-slim-hint">Desmarca el día que se descansa — no aportará horas esperadas ni contará como falta.</p>
+        <div class="hs-encabezado">
+            <p class="pcm-slim-hint">Desmarca el día que se descansa — no aportará horas esperadas ni contará como falta.</p>
+            <button mat-stroked-button type="button" class="hs-btn-copiar-lunes"
+                [disabled]="!bPuedeCopiarLunes"
+                matTooltip="Pone el horario del lunes en los demás días marcados; los de descanso no se tocan"
+                (click)="fn_copiarLunes()">
+                <mat-icon>content_copy</mat-icon> Copiar lunes a toda la semana
+            </button>
+        </div>
 
-        <div class="hs-dia" *ngFor="let dia of dias">
+        <div data-horario>
+        <div class="hs-dia" *ngFor="let dia of dias" [class.hs-dia--copiado]="portapapeles.fn_esOrigen(dia)">
             <label class="hs-dia-checkbox">
-                <input type="checkbox" [(ngModel)]="dia.bTrabaja">
+                <input type="checkbox" [ngModel]="dia.bTrabaja" (ngModelChange)="fn_marcarDia(dia, $event)">
                 <span class="hs-dia-nombre">{{ dia.nombre }}</span>
             </label>
-            <div class="hs-dia-horas" *ngIf="dia.bTrabaja">
-                <input class="pcm-slim-input" type="time" [(ngModel)]="dia.horaEntrada">
+            <!-- Las horas se ven también en descanso: al capturar entrada y salida
+                 el día pasa a laboral; Enter avanza a la siguiente hora (analisis/066) -->
+            <div class="hs-dia-horas">
+                <label class="hs-dia-comida" *ngIf="dia.bTrabaja"
+                    matTooltip="Aplica a los empleados con tiempo de comida que usan este horario">
+                    <input type="checkbox" [(ngModel)]="dia.bComida">
+                    <span>Sale a comer</span>
+                </label>
+                <span class="hs-dia-descanso" *ngIf="!dia.bTrabaja">Descanso</span>
+                <input class="pcm-slim-input" type="time" data-hora
+                    [class.hs-hora--descanso]="!dia.bTrabaja"
+                    [ngModel]="dia.horaEntrada"
+                    (ngModelChange)="fn_capturarHora(dia, 'horaEntrada', $event)"
+                    (keydown.enter)="fn_enterHora($event)">
                 <span>a</span>
-                <input class="pcm-slim-input" type="time" [(ngModel)]="dia.horaSalida">
-                <span class="hs-dia-total">{{ fn_horasDia(dia) }}</span>
+                <input class="pcm-slim-input" type="time" data-hora
+                    [class.hs-hora--descanso]="!dia.bTrabaja"
+                    [ngModel]="dia.horaSalida"
+                    (ngModelChange)="fn_capturarHora(dia, 'horaSalida', $event)"
+                    (keydown.enter)="fn_enterHora($event)">
+                <span class="hs-dia-total">{{ dia.bTrabaja ? fn_horasDia(dia) : '' }}</span>
             </div>
-            <div class="hs-dia-descanso" *ngIf="!dia.bTrabaja">Descanso</div>
+            <div class="hs-dia-acciones">
+                <button mat-icon-button type="button" class="hs-btn-ico"
+                    [disabled]="!portapapeles.fn_puedeCopiar(dia)"
+                    [matTooltip]="'Copiar horario de ' + dia.nombre"
+                    (click)="portapapeles.fn_copiar(dia)">
+                    <mat-icon>content_copy</mat-icon>
+                </button>
+                <button mat-icon-button type="button" class="hs-btn-ico"
+                    [disabled]="!portapapeles.copiado"
+                    [matTooltip]="portapapeles.sTooltipPegar"
+                    (click)="portapapeles.fn_pegar(dia)">
+                    <mat-icon>content_paste</mat-icon>
+                </button>
+            </div>
+        </div>
         </div>
 
         <ng-container *ngIf="idSucursalSeleccionada && resumenHorario.iDias > 0">
@@ -46,7 +85,10 @@
                 <span>Total semanal</span>
                 <strong>{{ resumenHorario.sTotal }}</strong>
             </div>
-            <p class="pcm-slim-hint">Sin descontar comida: la comida se define por empleado.</p>
+            <p class="pcm-slim-hint">
+                Sin descontar comida: el tiempo de comida se define por empleado. "Sale a comer" dice en qué días
+                se le aplica a quien usa este horario.
+            </p>
 
             <div class="hs-aviso" *ngFor="let aviso of resumenHorario.avisos"
                 [class.hs-aviso--error]="aviso.tipo === 'error'">

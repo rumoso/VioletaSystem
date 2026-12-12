@@ -190,6 +190,13 @@ exportDataToExcel( bCostos: boolean ): void {
 
     ////************************************************ */
     // MÉTODOS DE PAGINACIÓN
+    // Buscar con filtros: siempre desde la primera página; si no, se pide
+    // la página en la que se estaba y puede salir vacía.
+    fn_buscar() {
+      this.pagination.pageIndex = 0;
+      this.fn_getInventarylogParaFirmar();
+    }
+
     changePagination(pag: Pagination) {
       this.pagination = pag;
       this.fn_getInventarylogParaFirmar();
@@ -197,6 +204,7 @@ exportDataToExcel( bCostos: boolean ): void {
 
     onChangeEvent(event: any){
       this.pagination.search = event.target.value;
+      this.pagination.pageIndex = 0;
       this.fn_getInventarylogParaFirmar();
     }
     ////************************************************ */
@@ -213,6 +221,7 @@ exportDataToExcel( bCostos: boolean ): void {
       this.parametersForm.noEntrada = '';
       this.parametersForm.bPending = true;
 
+      this.pagination.pageIndex = 0;
       this.fn_getInventarylogParaFirmar();
     }
 

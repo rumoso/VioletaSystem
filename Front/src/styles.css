@@ -661,9 +661,11 @@ tr:hover {
 
 /* Opción marcable en forma de píldora (mismo diseño que los Grupos de los
    catálogos, analisis/036). Sirve como checkbox o como radio: el icono lo
-   pone el template (check_circle / radio_button_unchecked).
+   pone el template. Checkbox (varias a la vez o una sola que se prende y
+   apaga) y radio (solo una del grupo) se ven igual, híbrido: sin marcar
+   es solo la etiqueta y marcado lleva check_circle.
    Uso: <button type="button" class="vio-opcion" [class.vio-opcion--on]="b">
-          <mat-icon>{{ b ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon> Texto
+          <mat-icon *ngIf="b">check_circle</mat-icon> Texto
         </button>   (analisis/050) */
 .vio-opciones {
     display: flex;
@@ -688,11 +690,15 @@ tr:hover {
     white-space: nowrap;
 }
 .vio-opcion mat-icon {
-    font-size: 16px;
-    width: 16px;
-    height: 16px;
-    color: #9fa8da;
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    color: #9e9e9e;
 }
+.vio-opcion { min-height: 28px; }
+.vio-opcion:not(:has(mat-icon)) { padding-left: 10px; }
+.vio-opcion:hover:not(:disabled) { border-color: #283593; }
+.vio-opcion:hover:not(:disabled) mat-icon { color: #283593; }
 .vio-opcion--on {
     background: #e8eaf6;
     border-color: #283593;
@@ -700,6 +706,95 @@ tr:hover {
 }
 .vio-opcion--on mat-icon { color: #283593; }
 .vio-opcion:disabled { cursor: default; opacity: 0.7; }
+
+/* Todo mat-checkbox CON etiqueta se ve como la píldora .vio-opcion, híbrido:
+   sin marcar es solo la etiqueta (la casilla se colapsa pero sigue
+   enfocable con teclado); marcado lleva la palomita redonda. Los que no llevan
+   etiqueta (selección de renglones en tablas) se quedan como casilla sola.
+   Para dejar uno con etiqueta sin píldora: class="vio-check-simple". */
+.mat-mdc-checkbox:not(.vio-check-simple):not(:has(.mdc-label:empty)) {
+    --mdc-checkbox-state-layer-size: 24px;
+    --mdc-checkbox-unselected-icon-color: #9e9e9e;
+    --mdc-checkbox-unselected-hover-icon-color: #283593;
+    --mdc-checkbox-unselected-focus-icon-color: #283593;
+    --mdc-checkbox-unselected-pressed-icon-color: #283593;
+    --mdc-checkbox-selected-icon-color: #283593;
+    --mdc-checkbox-selected-hover-icon-color: #283593;
+    --mdc-checkbox-selected-focus-icon-color: #283593;
+    --mdc-checkbox-selected-pressed-icon-color: #283593;
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 10px 1px 3px;
+    border: 1px solid #c5cae9;
+    border-radius: 16px;
+    background: #fff;
+}
+.mat-mdc-checkbox:not(.vio-check-simple):not(:has(.mdc-label:empty)) .mat-mdc-checkbox-touch-target {
+    width: 24px;
+    height: 24px;
+}
+.mat-mdc-checkbox:not(.vio-check-simple):not(:has(.mdc-label:empty)) .mdc-label {
+    padding-left: 1px;
+    color: #555;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+}
+.mat-mdc-checkbox:not(.vio-check-simple):not(:has(.mdc-label:empty)):not(.mat-mdc-checkbox-disabled):hover {
+    border-color: #283593;
+}
+.mat-mdc-checkbox-checked:not(.vio-check-simple):not(:has(.mdc-label:empty)) {
+    background: #e8eaf6;
+    border-color: #283593;
+}
+.mat-mdc-checkbox-checked:not(.vio-check-simple):not(:has(.mdc-label:empty)) .mdc-label {
+    color: #283593;
+}
+.mat-mdc-checkbox:not(.vio-check-simple):not(:has(.mdc-label:empty)) .mdc-form-field {
+    min-height: 24px;
+}
+/* Toda la píldora es clickeable (borde y relleno incluidos): la etiqueta
+   se extiende con un pseudo-elemento que cubre la píldora completa. */
+.mat-mdc-checkbox:not(.vio-check-simple):not(:has(.mdc-label:empty)) {
+    position: relative;
+    cursor: pointer;
+}
+.mat-mdc-checkbox:not(.vio-check-simple):not(:has(.mdc-label:empty)) .mdc-label::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: 16px;
+}
+.mat-mdc-checkbox-disabled:not(.vio-check-simple):not(:has(.mdc-label:empty)) {
+    cursor: default;
+}
+.mat-mdc-checkbox:not(.vio-check-simple):not(:has(.mdc-label:empty)) .mdc-checkbox__background {
+    border-radius: 50%;
+}
+.mat-mdc-checkbox:not(.mat-mdc-checkbox-checked):not(.vio-check-simple):not(:has(.mdc-label:empty)) {
+    padding-left: 10px;
+}
+.mat-mdc-checkbox:not(.mat-mdc-checkbox-checked):not(.vio-check-simple):not(:has(.mdc-label:empty)) .mdc-checkbox {
+    flex: 0 0 0;
+    width: 0;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    opacity: 0;
+}
+.mat-mdc-checkbox:not(.mat-mdc-checkbox-checked):not(.vio-check-simple):not(:has(.mdc-label:empty)) .mdc-label {
+    padding-left: 0;
+}
+.mat-mdc-checkbox:not(.vio-check-simple):not(:has(.mdc-label:empty)):has(.mdc-checkbox__native-control:focus-visible) {
+    box-shadow: 0 0 0 2px rgba(40, 53, 147, 0.25);
+}
+.mat-mdc-checkbox-disabled:not(.vio-check-simple):not(:has(.mdc-label:empty)) {
+    opacity: 0.7;
+}
+.mat-mdc-checkbox-disabled:not(.vio-check-simple):not(:has(.mdc-label:empty)) .mdc-label {
+    cursor: default;
+}
 .grid-action-icon--primary { color: #3949ab; }
 .grid-action-icon--warn { color: #c62828; }
 

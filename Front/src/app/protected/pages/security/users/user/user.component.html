@@ -52,17 +52,20 @@
 
                         <div class="ucm-slim-field">
                             <label class="ucm-slim-label">Apellido paterno</label>
-                            <input class="ucm-slim-input" type="text" [(ngModel)]="userForm.apellidoPaterno">
+                            <!-- Enter: paterno → materno → nombre -->
+                            <input class="ucm-slim-input" type="text" [(ngModel)]="userForm.apellidoPaterno"
+                                (keydown.enter)="$event.preventDefault(); maternoInput.focus()">
                         </div>
 
                         <div class="ucm-slim-field">
                             <label class="ucm-slim-label">Apellido materno</label>
-                            <input class="ucm-slim-input" type="text" [(ngModel)]="userForm.apellidoMaterno">
+                            <input #maternoInput class="ucm-slim-input" type="text" [(ngModel)]="userForm.apellidoMaterno"
+                                (keydown.enter)="$event.preventDefault(); nombreInput.focus()">
                         </div>
 
                         <div class="ucm-slim-field ucm-col-2">
                             <label class="ucm-slim-label">Nombre(s) *</label>
-                            <input class="ucm-slim-input" type="text" [(ngModel)]="userForm.nombre">
+                            <input #nombreInput class="ucm-slim-input" type="text" [(ngModel)]="userForm.nombre">
                             <span class="ucm-nombre-preview" *ngIf="sNombreCompleto">
                                 Se mostrará como: <strong>{{ sNombreCompleto }}</strong>
                             </span>
@@ -75,54 +78,10 @@
                             </mat-slide-toggle>
                             <span class="ucm-slim-hint">
                                 {{ userForm.bAcceso
-                                    ? 'Puede iniciar sesión con su usuario y contraseña o con su rostro.'
+                                    ? 'Puede iniciar sesión con su usuario y contraseña o con su rostro. Su usuario se captura en la pestaña Usuario.'
                                     : 'Existe para asistencia, nómina, comisiones y combos, pero no inicia sesión.' }}
                             </span>
                         </div>
-
-                        <div class="ucm-slim-field" *ngIf="userForm.bAcceso">
-                            <label class="ucm-slim-label">Usuario *</label>
-                            <input class="ucm-slim-input" type="text" autocomplete="off"
-                                [class.ucm-input-ok]="estadoUserName === 'DISPONIBLE'"
-                                [class.ucm-input-error]="estadoUserName === 'OCUPADO' || estadoUserName === 'ESPACIOS'"
-                                [(ngModel)]="userForm.userName"
-                                (ngModelChange)="fn_userNameCambio($event)">
-                            <span class="ucm-disponibilidad" [ngSwitch]="estadoUserName">
-                                <span *ngSwitchCase="'VERIFICANDO'" class="ucm-disp-verificando">
-                                    <mat-icon>hourglass_empty</mat-icon> Verificando disponibilidad...
-                                </span>
-                                <span *ngSwitchCase="'DISPONIBLE'" class="ucm-disp-ok">
-                                    <mat-icon>check_circle</mat-icon> Usuario disponible
-                                </span>
-                                <span *ngSwitchCase="'OCUPADO'" class="ucm-disp-error">
-                                    <mat-icon>cancel</mat-icon> Ese usuario ya lo usa otra persona
-                                </span>
-                                <span *ngSwitchCase="'ESPACIOS'" class="ucm-disp-error">
-                                    <mat-icon>cancel</mat-icon> El usuario no puede llevar espacios
-                                </span>
-                                <span *ngSwitchCase="'ERROR'" class="ucm-disp-verificando">
-                                    <mat-icon>wifi_off</mat-icon> No se pudo verificar; se validará al guardar
-                                </span>
-                            </span>
-                        </div>
-
-                        <div class="ucm-slim-field" *ngIf="bPidePwd">
-                            <label class="ucm-slim-label">Contraseña *</label>
-                            <div class="ucm-inline-wrap">
-                                <input class="ucm-slim-input" type="text" [campoSecreto]="hidePwd"
-                                    [(ngModel)]="userForm.pwd">
-                                <mat-icon class="ucm-inline-icon" (click)="hidePwd = !hidePwd">
-                                    {{ hidePwd ? 'visibility_off' : 'visibility' }}
-                                </mat-icon>
-                            </div>
-                        </div>
-
-                        <ul class="ucm-reglas-pwd ucm-col-2" *ngIf="bPidePwd">
-                            <li *ngFor="let regla of reglasPwdDatos" [class.ucm-regla-ok]="regla.ok">
-                                <mat-icon>{{ regla.ok ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
-                                {{ regla.texto }}
-                            </li>
-                        </ul>
 
                         <!-- Alta: nace con el puesto "Empleado" -->
                         <ng-container *ngIf="idUser === 0">
@@ -150,7 +109,7 @@
                             <div class="vio-opciones">
                                 <button type="button" class="vio-opcion" disabled
                                     [class.vio-opcion--on]="userForm.active">
-                                    <mat-icon>{{ userForm.active ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                                    <mat-icon *ngIf="userForm.active">check_circle</mat-icon>
                                     Activo
                                 </button>
                             </div>
@@ -353,27 +312,71 @@
                 </app-empleado-datos>
             </mat-tab>
 
-            <!-- Pestaña Usuario: identificador, y contraseña / clave de autorización
+            <!-- Pestaña Usuario: aparece al activar "Tiene acceso al sistema".
+                 Usuario (y contraseña inicial), y contraseña / clave de autorización
                  detrás de la acción especial users_changePwd (código o rostro). -->
-            <mat-tab label="Usuario" *ngIf="idUser > 0">
+            <mat-tab label="Usuario" *ngIf="userForm.bAcceso">
 
                 <div class="ucm-subseccion">
 
-                    <div class="ucm-cred-ficha">
+                    <div class="ucm-cred-ficha" *ngIf="idUser > 0">
                         <div class="ucm-cred-dato">
                             <span class="ucm-slim-label">ID de usuario</span>
                             <span class="ucm-cred-valor">{{ idUser }}</span>
                         </div>
-                        <div class="ucm-cred-dato">
-                            <span class="ucm-slim-label">Usuario</span>
-                            <span class="ucm-cred-valor" [class.ucm-cred-valor--vacio]="!userForm.bAcceso || !userForm.userName">
-                                {{ userForm.bAcceso && userForm.userName ? userForm.userName : 'Sin acceso al sistema' }}
+                    </div>
+
+                    <!-- Usuario (y contraseña inicial): se guardan con el botón Guardar -->
+                    <div class="ucm-grid">
+
+                        <div class="ucm-slim-field" *ngIf="userForm.bAcceso">
+                            <label class="ucm-slim-label">Usuario *</label>
+                            <input class="ucm-slim-input" type="text" autocomplete="off"
+                                [class.ucm-input-ok]="estadoUserName === 'DISPONIBLE'"
+                                [class.ucm-input-error]="estadoUserName === 'OCUPADO' || estadoUserName === 'ESPACIOS'"
+                                [(ngModel)]="userForm.userName"
+                                (ngModelChange)="fn_userNameCambio($event)">
+                            <span class="ucm-disponibilidad" [ngSwitch]="estadoUserName">
+                                <span *ngSwitchCase="'VERIFICANDO'" class="ucm-disp-verificando">
+                                    <mat-icon>hourglass_empty</mat-icon> Verificando disponibilidad...
+                                </span>
+                                <span *ngSwitchCase="'DISPONIBLE'" class="ucm-disp-ok">
+                                    <mat-icon>check_circle</mat-icon> Usuario disponible
+                                </span>
+                                <span *ngSwitchCase="'OCUPADO'" class="ucm-disp-error">
+                                    <mat-icon>cancel</mat-icon> Ese usuario ya lo usa otra persona
+                                </span>
+                                <span *ngSwitchCase="'ESPACIOS'" class="ucm-disp-error">
+                                    <mat-icon>cancel</mat-icon> El usuario no puede llevar espacios
+                                </span>
+                                <span *ngSwitchCase="'ERROR'" class="ucm-disp-verificando">
+                                    <mat-icon>wifi_off</mat-icon> No se pudo verificar; se validará al guardar
+                                </span>
                             </span>
                         </div>
+
+                        <div class="ucm-slim-field" *ngIf="bPidePwd">
+                            <label class="ucm-slim-label">Contraseña *</label>
+                            <div class="ucm-inline-wrap">
+                                <input class="ucm-slim-input" type="text" [campoSecreto]="hidePwd"
+                                    [(ngModel)]="userForm.pwd">
+                                <mat-icon class="ucm-inline-icon" (click)="hidePwd = !hidePwd">
+                                    {{ hidePwd ? 'visibility_off' : 'visibility' }}
+                                </mat-icon>
+                            </div>
+                        </div>
+
+                        <ul class="ucm-reglas-pwd ucm-col-2" *ngIf="bPidePwd">
+                            <li *ngFor="let regla of reglasPwdDatos" [class.ucm-regla-ok]="regla.ok">
+                                <mat-icon>{{ regla.ok ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                                {{ regla.texto }}
+                            </li>
+                        </ul>
+
                     </div>
 
                     <!-- Puerta: una sola autorización mientras el modal siga abierto -->
-                    <div class="ucm-cred-puerta" *ngIf="!bCredAutorizado">
+                    <div class="ucm-cred-puerta" *ngIf="idUser > 0 && !bCredAutorizado">
                         <mat-icon>lock</mat-icon>
                         <span>
                             Cambiar la contraseña o la clave de autorización de este empleado
@@ -384,7 +387,7 @@
                             Autorizar cambio</button>
                     </div>
 
-                    <ng-container *ngIf="bCredAutorizado">
+                    <ng-container *ngIf="idUser > 0 && bCredAutorizado">
 
                         <!-- Contraseña -->
                         <div class="ucm-cred-bloque">
@@ -394,7 +397,7 @@
                             <p class="ucm-slim-hint" *ngIf="!userForm.bAcceso || !bTienePwd">
                                 {{ !userForm.bAcceso
                                     ? 'Este empleado no tiene acceso al sistema: no lleva contraseña.'
-                                    : 'Todavía no tiene contraseña: captúrala en la pestaña Datos y guarda.' }}
+                                    : 'Todavía no tiene contraseña: captúrala arriba, junto al usuario, y guarda.' }}
                             </p>
 
                             <form autocomplete="off" [formGroup]="changePwdForm" *ngIf="userForm.bAcceso && bTienePwd">

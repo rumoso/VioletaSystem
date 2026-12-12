@@ -138,7 +138,6 @@ export class TallerComponent implements OnInit {
     // Arranca VACÍO, no en '0': el 0 va en el placeholder. Un campo de
     // dinero con un 0 escrito obliga a borrarlo antes de teclear el
     // importe — es el mismo criterio que ya se aplicó en Pagos.
-    precioGarantia: any = '';
 
     // Control del patrón chip ↔ campo editable en el header
       // Valores: 'seller' | 'customer' | 'fechaPrometida' | 'fechaEntregada' | null
@@ -1244,15 +1243,6 @@ export class TallerComponent implements OnInit {
           this.oPagos = resp.data.oPagos || [];
           this.aGarantias = resp.data.oGarantias || [];
 
-          // El precio de la garantía es el que ya tenga guardado el
-          // folio. Se lee ANTES de recalcular totales porque
-          // fn_calcularTotalTaller lo usa como total cuando es garantía.
-          // Solo se precarga si el folio ya trae un precio guardado; si
-          // sigue en 0 el campo se queda vacío mostrando el placeholder.
-          this.precioGarantia = ( this.bEsGarantia && Number( data.saleTotal ) > 0 )
-              ? Number( data.saleTotal )
-              : '';
-
           this.fn_calcularTotalRefacciones();
           this.fn_calcularTotalServiciosExternos();
           this.fn_calcularTotalMetalAgranel();
@@ -1300,17 +1290,6 @@ export class TallerComponent implements OnInit {
       bRapida: this.bRapida ? 1 : 0,
       idUser: this.idUserLogON
     };
-
-    // El precio de una garantía se captura a mano, así que viaja con el
-    // guardado del encabezado — el mismo botón "Actualizar". Solo se
-    // manda cuando el folio ES garantía: en un taller normal el Back
-    // calcula el total desde sus renglones y no debe recibirlo.
-    // Vacío se manda como 0, que es un valor válido.
-    if( this.bEsGarantia ){
-      oParams.precioTotal = this.precioGarantia === '' || this.precioGarantia === null
-        ? 0
-        : Number( this.precioGarantia );
-    }
 
     // Autorización del candado del encabezado (punto 7). Pisa a la del
     // encargado porque es la que el servidor revisa para estos tres
@@ -1742,7 +1721,11 @@ export class TallerComponent implements OnInit {
       return;
     }
 
-    if (this.manoObraForm.precio <= 0) {
+    // En una garantía la mano de obra no lleva importe (analisis/067):
+    // solo se registra el técnico.
+    if (this.bEsGarantia) {
+      this.manoObraForm.precio = 0;
+    } else if (this.manoObraForm.precio <= 0) {
       this.servicesGServ.showSnakbar('El precio debe ser mayor a 0');
       return;
     }
@@ -1828,7 +1811,10 @@ export class TallerComponent implements OnInit {
   }
 
   fn_calcularTotalManoObra() {
-    this.totalManoObra = this.manoObraList.reduce((total, mo) => total + parseFloat( mo.precio ), 0);
+    // En una garantía la mano de obra no lleva importe (analisis/067).
+    this.totalManoObra = this.bEsGarantia
+      ? 0
+      : this.manoObraList.reduce((total, mo) => total + ( parseFloat( mo.precio ) || 0 ), 0);
     this.fn_calcularTotalTaller();
   }
 
@@ -1840,16 +1826,13 @@ export class TallerComponent implements OnInit {
       manoObraTotal += parseFloat(this.tallerForm.manoObraPrecio);
     }
 
-    // En una garantía el total que se le cobra al cliente NO se calcula:
-    // es el precio capturado a mano (normalmente 0). Los costos internos
-    // se siguen registrando, pero no forman el precio.
+    // Garantía (analisis/067): al cliente se le cobra todo lo demás
+    // (refacciones, servicios externos, metal); la mano de obra no suma.
     if( this.bEsGarantia ){
-      // Vacío cuenta como 0 — es un valor válido, no un dato faltante.
-      this.totalTaller = Number( this.precioGarantia ) || 0;
-      return;
+      manoObraTotal = 0;
     }
 
-    this.totalTaller = this.totalRefacciones + this.totalServiciosExternos + this.totalMetalAgranel + manoObraTotal;
+    this.totalTaller = Math.round( ( this.totalRefacciones + this.totalServiciosExternos + this.totalMetalAgranel + manoObraTotal ) * 100 ) / 100;
   }
 
   // ── Garantías (analisis/016) ──
@@ -1863,20 +1846,6 @@ export class TallerComponent implements OnInit {
     return Number( this.tallerForm.idTallerStatus ) === 5
         && !this.bEsGarantia
         && Number( this.tallerForm.idTaller ) > 0;
-  }
-
-  ev_fn_precioGarantia_change(): void {
-
-    // Se respeta el vacío: no se rellena con 0 a la fuerza.
-    if( this.precioGarantia === '' || this.precioGarantia === null ){
-      this.fn_calcularTotalTaller();
-      return;
-    }
-
-    const n = Number( this.precioGarantia );
-    this.precioGarantia = ( isNaN(n) || n < 0 ) ? '' : Math.round( n * 100 ) / 100;
-    this.fn_calcularTotalTaller();
-
   }
 
   // Al entrar al campo se selecciona lo que haya, para escribir encima

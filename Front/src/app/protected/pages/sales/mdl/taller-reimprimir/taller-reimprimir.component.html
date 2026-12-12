@@ -24,14 +24,14 @@
             </div>
 
             <div class="trp-renglon" *ngIf="!bSinCliente">
-                <mat-checkbox [(ngModel)]="bCliente">
+                <mat-checkbox class="vio-check-simple" [(ngModel)]="bCliente">
                     <span class="trp-renglon-nombre">Cliente</span>
                     <span class="trp-renglon-hint">El comprobante que se lleva el cliente</span>
                 </mat-checkbox>
             </div>
 
             <div class="trp-renglon">
-                <mat-checkbox [(ngModel)]="bTaller">
+                <mat-checkbox class="vio-check-simple" [(ngModel)]="bTaller">
                     <span class="trp-renglon-nombre">Taller</span>
                     <span class="trp-renglon-hint">El que va con el sobre físico</span>
                 </mat-checkbox>
@@ -48,7 +48,7 @@
             </div>
 
             <div class="trp-renglon" *ngFor="let tecnico of aTecnicos">
-                <mat-checkbox [(ngModel)]="tecnico.bSeleccionado">
+                <mat-checkbox class="vio-check-simple" [(ngModel)]="tecnico.bSeleccionado">
                     <span class="trp-renglon-nombre">{{ tecnico.tecnicoDesc }}</span>
                     <span class="trp-renglon-hint">Un ticket por técnico</span>
                 </mat-checkbox>

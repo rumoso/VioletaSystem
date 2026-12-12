@@ -46,9 +46,55 @@
         Actualizado {{ sDesdeActualizacion }}
       </span>
 
+      <!-- Recarga automática (analisis/068): cuánto falta y cada cuánto. -->
+      <button type="button" class="dbp-refresco"
+              #trgRefresco="matMenuTrigger"
+              [matMenuTriggerFor]="mnuRefresco"
+              (menuOpened)="ev_fn_abrirMenuRefresco()"
+              matTooltip="Se recarga cada {{ sRefresco }}. Clic para cambiarlo.">
+        <mat-icon>timer</mat-icon>
+        <span class="dbp-refresco-falta">{{ sFalta }}</span>
+        <span class="dbp-refresco-cada">cada {{ sRefresco }}</span>
+        <mat-icon class="dbp-refresco-flecha">arrow_drop_down</mat-icon>
+      </button>
+
+      <mat-menu #mnuRefresco="matMenu" xPosition="before" class="dbp-refresco-menu">
+        <div class="dbp-refresco-titulo" (click)="$event.stopPropagation()">Recargar el panel cada</div>
+        <button mat-menu-item *ngFor="let o of aOpcionesRefresco"
+                [class.dbp-refresco-activa]="o.iSeg === iRefrescoSeg"
+                (click)="fn_elegirRefresco(o.iSeg)">
+          <mat-icon>{{ o.iSeg === iRefrescoSeg ? 'radio_button_checked' : 'radio_button_unchecked' }}</mat-icon>
+          <span>{{ o.sEtiqueta }}</span>
+        </button>
+        <button mat-menu-item
+                [class.dbp-refresco-activa]="bRefrescoPersonalizado"
+                (click)="ev_fn_pedirMinutos($event)">
+          <mat-icon>{{ bRefrescoPersonalizado ? 'radio_button_checked' : 'radio_button_unchecked' }}</mat-icon>
+          <span>10 min+<ng-container *ngIf="bRefrescoPersonalizado"> ({{ sRefresco }})</ng-container></span>
+        </button>
+        <div class="dbp-refresco-captura" *ngIf="bCapturaMinutos"
+             (click)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+          <label class="dbp-refresco-captura-fila">
+            <span>Minutos</span>
+            <input type="number" class="dbp-refresco-input"
+                   [min]="iMinutosMin" [max]="iMinutosMax" step="1"
+                   [(ngModel)]="iMinutosCaptura"
+                   (keydown.enter)="ev_fn_aplicarMinutos($event)">
+            <button mat-flat-button color="primary" class="dbp-refresco-aplicar" (click)="ev_fn_aplicarMinutos($event)">Aplicar</button>
+          </label>
+          <div class="dbp-refresco-error" *ngIf="sErrorMinutos">{{ sErrorMinutos }}</div>
+        </div>
+      </mat-menu>
+
       <button mat-stroked-button class="dbp-btn-refrescar" (click)="fn_cargarTodo(true)">
         <mat-icon>refresh</mat-icon> Actualizar
       </button>
+
+      <!-- Barra de la cuenta regresiva: se llena hasta la siguiente recarga. -->
+      <div class="dbp-refresco-barra" role="progressbar" aria-label="Tiempo para la siguiente recarga"
+           aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="iProgreso">
+        <span class="dbp-refresco-barra-fill" [class.dbp-refresco-barra-fill--reinicio]="iProgreso === 0" [style.width.%]="iProgreso"></span>
+      </div>
 
     </div>
 
@@ -609,7 +655,7 @@
             <div class="dbp-kpi dbp-kpi--indigo">
               <div class="dbp-kpi-label">Inventario a costo <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('inventario', true, $event)"><mat-icon>info_outline</mat-icon></button></div>
               <div class="dbp-kpi-valor">{{ inventario.data.costo | currency }}</div>
-              <div class="dbp-kpi-sub">{{ inventario.data.piezas }} piezas activas</div>
+              <div class="dbp-kpi-sub">{{ inventario.data.productos | number }} productos · {{ inventario.data.piezas | number:'1.0-2' }} piezas con existencia</div>
             </div>
 
             <div class="dbp-kpi dbp-kpi--claro">
@@ -619,11 +665,11 @@
             </div>
 
             <div class="dbp-kpi dbp-kpi--rojo"
-                 [class.dbp-clic]="inventario.data.cubetas[0].piezas > 0"
-                 (click)="fn_irProductos('inv-nunca', inventario.data.fecha, inventario.data.cubetas[0].piezas)">
+                 [class.dbp-clic]="inventario.data.cubetas[0].productos > 0"
+                 (click)="fn_irProductos('inv-nunca', inventario.data.fecha, inventario.data.cubetas[0].productos)">
               <div class="dbp-kpi-label">{{ inventario.data.cubetas[0].etiqueta }} <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('cubetas', true, $event)"><mat-icon>info_outline</mat-icon></button></div>
               <div class="dbp-kpi-valor dbp-kpi-valor--rojo">{{ inventario.data.cubetas[0].costo | currency }}</div>
-              <div class="dbp-kpi-sub">{{ inventario.data.cubetas[0].piezas }} piezas · {{ inventario.data.cubetas[0].porcentaje }}% del costo</div>
+              <div class="dbp-kpi-sub">{{ inventario.data.cubetas[0].piezas | number:'1.0-2' }} piezas · {{ inventario.data.cubetas[0].porcentaje }}% del costo</div>
             </div>
 
             <div class="dbp-kpi dbp-kpi--ambar"
@@ -631,7 +677,7 @@
                  (click)="fn_irProductos('inv-bajo-piso', inventario.data.fecha, inventario.data.bajoPiso)">
               <div class="dbp-kpi-label">Precio bajo su piso <button type="button" class="dbp-ayuda" matTooltip="¿Cómo se calcula?" (click)="fn_abrirAyuda('bajo-piso', true, $event)"><mat-icon>info_outline</mat-icon></button></div>
               <div class="dbp-kpi-valor dbp-kpi-valor--ambar">{{ inventario.data.bajoPiso }}</div>
-              <div class="dbp-kpi-sub">productos con costo mal capturado</div>
+              <div class="dbp-kpi-sub">productos con existencia y costo mal capturado</div>
             </div>
 
           </div>
@@ -639,15 +685,15 @@
           <div class="dbp-barras dbp-barras--cubetas">
             <div class="dbp-barra-row"
                  *ngFor="let c of inventario.data.cubetas; let i = index"
-                 [class.dbp-clic]="c.piezas > 0"
-                 (click)="fn_irProductos(fn_claveCubetaInventario(i), inventario.data.fecha, c.piezas)">
+                 [class.dbp-clic]="c.productos > 0"
+                 (click)="fn_irProductos(fn_claveCubetaInventario(i), inventario.data.fecha, c.productos)">
               <span class="dbp-barra-etq dbp-barra-etq--ancha">{{ c.etiqueta }}</span>
               <span class="dbp-barra-pista">
                 <span class="dbp-barra-fill dbp-barra-fill--gris"
                       [ngStyle]="{ 'width.%': fn_ancho(c.costo, [inventario.data.costo]) }"></span>
               </span>
               <span class="dbp-barra-valor">{{ c.costo | currency }}</span>
-              <span class="dbp-barra-notas">{{ c.piezas }} pzs</span>
+              <span class="dbp-barra-notas">{{ c.piezas | number:'1.0-2' }} pzs</span>
             </div>
           </div>
 

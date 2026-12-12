@@ -102,7 +102,7 @@ import { FxrateService } from 'src/app/protected/services/fxrate.service';
       </mat-dialog-content>
 
       <mat-dialog-actions align="end" class="vm-actions">
-        <button mat-stroked-button class="vl-btn-secondary" (click)="onNoClick()">Cancelar</button>
+        <button mat-stroked-button class="vl-btn-secondary" (click)="onNoClick()">Cerrar</button>
         <button mat-flat-button class="vl-btn-primary" (click)="fn_submit()">{{ data?.isEdit ? 'Actualizar' : 'Crear' }}</button>
       </mat-dialog-actions>
     </div>

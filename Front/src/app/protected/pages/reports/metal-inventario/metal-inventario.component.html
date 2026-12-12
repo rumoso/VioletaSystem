@@ -171,6 +171,12 @@
                             <option *ngFor="let r of resumenList" [ngValue]="r.idProduct">{{ r.productName }}</option>
                         </select>
                     </div>
+                    <button mat-raised-button color="primary" type="button"
+                        [disabled]="bShowSpinner"
+                        matTooltip="Vuelve a consultar los saldos sin quitar los filtros"
+                        (click)="fn_actualizar()">
+                        <mat-icon matPrefix class="my-icon">refresh</mat-icon>
+                        Actualizar</button>
                     <button mat-raised-button type="button" (click)="parametersForm_Clear()">
                         <mat-icon matPrefix class="my-icon">clear</mat-icon>
                         Limpiar</button>

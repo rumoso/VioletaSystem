@@ -42,6 +42,10 @@
   gap: 14px;
   padding-top: 14px !important;
 }
+/* Los bloques nunca se encogen: si no caben, el contenido del modal hace
+   scroll. Sin esto, en ventanas bajas las secciones (overflow: hidden)
+   se aplastan y tapan sus campos. */
+.vm-content > * { flex-shrink: 0; }
 
 /* Rejilla de campos: se acomodan en columnas según el ancho */
 .vm-grid {

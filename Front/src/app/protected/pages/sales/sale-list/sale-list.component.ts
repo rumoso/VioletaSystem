@@ -391,6 +391,13 @@ constructor(
 
   ////************************************************ */
     // MÉTODOS DE PAGINACIÓN
+    // Buscar con filtros: siempre desde la primera página; si no, se pide
+    // la página en la que se estaba y puede salir vacía.
+    fn_buscar() {
+      this.pagination.pageIndex = 0;
+      this.fn_getVentasListWithPage();
+    }
+
     changePagination(pag: Pagination) {
       this.pagination = pag;
       this.fn_getVentasListWithPage();
@@ -398,6 +405,7 @@ constructor(
 
     onChangeEvent(event: any){
       this.pagination.search = event.target.value;
+      this.pagination.pageIndex = 0;
       this.fn_getVentasListWithPage();
     }
     ////************************************************ */
@@ -413,6 +421,7 @@ constructor(
     ev_fn_search_keyup_enter(event: any){
       if(event.keyCode == 13) { // PRESS ENTER
 
+        this.pagination.pageIndex = 0;
         this.fn_getVentasListWithPage()
 
       }
@@ -557,7 +566,7 @@ fn_ShowCorteCajaSale(){
     idCaja: this.selectCajas.idCaja
   }
 
-  this.servicesGServ.showModalWithParams( CorteCajaComponent, paramsMDL, '800px')
+  this.servicesGServ.showModalWithParamsv2( CorteCajaComponent, paramsMDL, { width: '100vw', height: '100vh', maxWidth: '100vw', panelClass: 'full-screen-modal', autoFocus: false })
   .afterClosed().subscribe({
     next: ( resp ) =>{
 

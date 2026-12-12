@@ -1,4 +1,5 @@
-import { Component, OnDestroy } from '@angular/core';
+import { Component, OnDestroy, ViewChild } from '@angular/core';
+import { MatMenuTrigger } from '@angular/material/menu';
 import { LocationStrategy } from '@angular/common';
 import { Router } from '@angular/router';
 import { AuthService } from 'src/app/auth/services/auth.service';
@@ -62,13 +63,36 @@ export class DashboardDirectorComponent implements OnDestroy {
   aSemanasVenta: SemanaVenta[] = [];
   readonly trackSemana = ( i: number, s: SemanaVenta ) => s.iNumero;
 
-  // Sello de frescura. El panel se refresca solo cada 60 s y lo dice,
-  // para que nadie tome una decisión con un número de hace media hora
-  // creyendo que es de ahorita.
+  // Sello de frescura. El panel se refresca solo y lo dice, para que
+  // nadie tome una decisión con un número de hace media hora creyendo
+  // que es de ahorita.
   ultimaActualizacion: Date | null = null;
   sDesdeActualizacion: string = '';
 
-  private _idRefresco: any = null;
+  // Recarga automática configurable (analisis/068). El director elige
+  // cada cuánto; se recuerda por usuario en este equipo.
+  readonly aOpcionesRefresco = [
+    { iSeg: 30, sEtiqueta: '30 s' },
+    { iSeg: 60, sEtiqueta: '1 min' },
+    { iSeg: 180, sEtiqueta: '3 min' },
+    { iSeg: 300, sEtiqueta: '5 min' }
+  ];
+  readonly iMinutosMin: number = 10;
+  readonly iMinutosMax: number = 1440;
+
+  iRefrescoSeg: number = 60;
+  // Lo que falta para la siguiente recarga y el avance de la barra.
+  iFaltaSeg: number = 60;
+  iProgreso: number = 0;
+  sFalta: string = '';
+
+  // Captura de "10 min+", dentro del menú.
+  bCapturaMinutos: boolean = false;
+  iMinutosCaptura: number | null = 10;
+  sErrorMinutos: string = '';
+
+  @ViewChild('trgRefresco') trgRefresco?: MatMenuTrigger;
+
   private _idReloj: any = null;
 
   constructor(
@@ -89,36 +113,24 @@ export class DashboardDirectorComponent implements OnDestroy {
 
     this.fechaCorte = this.fn_hoy();
 
+    this.iRefrescoSeg = this.fn_leerRefresco();
+
     this.fn_cargarTodo();
 
-    // Refresco automático. 60 s es suficiente para que el panel se
-    // sienta vivo sin castigar la BD: el negocio no cambia de minuto a
-    // minuto.
-    this._idRefresco = setInterval(() => {
-      // No se refresca con la pestaña oculta: sería gastar consultas
-      // para nadie, y al volver se recarga de todos modos.
-      if( !document.hidden ){
-        this.fn_cargarTodo();
-      }
-    }, 60000);
-
-    // Reloj del "actualizado hace X". Va aparte del refresco porque el
-    // texto tiene que avanzar cada segundo aunque los datos solo se
-    // pidan cada minuto.
-    this._idReloj = setInterval(() => this.fn_actualizarSello(), 1000);
+    // Un solo reloj de 1 s: mueve el "actualizado hace X", la cuenta
+    // regresiva y su barra, y dispara la recarga al llegar a cero. La
+    // cuenta sale de `ultimaActualizacion`, así que Actualizar y el
+    // cambio de fecha la reinician solos.
+    this._idReloj = setInterval(() => this.fn_tic(), 1000);
 
   }
 
   // Sin esto el panel sigue consultando en segundo plano después de
-  // salir de la pantalla, una vez por minuto, para siempre.
+  // salir de la pantalla, para siempre.
   ngOnDestroy(): void {
 
     this.pageTitleServ.clear();
 
-    if( this._idRefresco ){
-      clearInterval( this._idRefresco );
-      this._idRefresco = null;
-    }
     if( this._idReloj ){
       clearInterval( this._idReloj );
       this._idReloj = null;
@@ -169,7 +181,7 @@ export class DashboardDirectorComponent implements OnDestroy {
 
   }
 
-  // bForzar: solo el botón Actualizar. El refresco de cada minuto usa lo
+  // bForzar: solo el botón Actualizar. El refresco automático usa lo
   // que el Back tenga guardado de cartera e inventario (10 min).
   fn_cargarTodo( bForzar: boolean = false ): void {
 
@@ -187,6 +199,117 @@ export class DashboardDirectorComponent implements OnDestroy {
 
     this.ultimaActualizacion = new Date();
     this.fn_actualizarSello();
+    this.fn_actualizarCuenta();
+
+  }
+
+  //////////////////////////////////////////////////////////////////////////////////////////////////
+  // RECARGA AUTOMÁTICA (analisis/068)
+  //////////////////////////////////////////////////////////////////////////////////////////////////
+
+  private fn_tic(): void {
+
+    this.fn_actualizarSello();
+    this.fn_actualizarCuenta();
+
+    // No se refresca con la pestaña oculta: sería gastar consultas para
+    // nadie. La cuenta se queda en cero y recarga al volver.
+    if( this.iFaltaSeg <= 0 && !document.hidden ){
+      this.fn_cargarTodo();
+    }
+
+  }
+
+  private fn_actualizarCuenta(): void {
+
+    const iPasaron = this.ultimaActualizacion
+      ? Math.floor( ( Date.now() - this.ultimaActualizacion.getTime() ) / 1000 )
+      : 0;
+
+    this.iFaltaSeg = Math.max( 0, this.iRefrescoSeg - iPasaron );
+    this.iProgreso = fn_redondear( Math.min( 100, iPasaron / this.iRefrescoSeg * 100 ), 2 );
+
+    const iMin = Math.floor( this.iFaltaSeg / 60 );
+    const iSeg = this.iFaltaSeg % 60;
+    this.sFalta = `${ iMin }:${ String( iSeg ).padStart( 2, '0' ) }`;
+
+  }
+
+  // "30 s", "3 min", "25 min".
+  get sRefresco(): string {
+    return this.iRefrescoSeg < 60 ? `${ this.iRefrescoSeg } s` : `${ fn_redondear( this.iRefrescoSeg / 60, 0 ) } min`;
+  }
+
+  // El intervalo vigente no es ninguna de las opciones fijas.
+  get bRefrescoPersonalizado(): boolean {
+    return !this.aOpcionesRefresco.some( ( o ) => o.iSeg === this.iRefrescoSeg );
+  }
+
+  private fn_claveRefresco(): string {
+    return `dbp_refresco_seg_${ this.idUserLogON }`;
+  }
+
+  private fn_refrescoValido( iSeg: number ): boolean {
+    return Number.isInteger( iSeg )
+      && ( this.aOpcionesRefresco.some( ( o ) => o.iSeg === iSeg )
+        || ( iSeg % 60 === 0 && iSeg >= this.iMinutosMin * 60 && iSeg <= this.iMinutosMax * 60 ) );
+  }
+
+  private fn_leerRefresco(): number {
+    try {
+      const iSeg = Number( localStorage.getItem( this.fn_claveRefresco() ) );
+      return this.fn_refrescoValido( iSeg ) ? iSeg : 60;
+    } catch {
+      return 60;
+    }
+  }
+
+  // Cambia el intervalo: la cuenta arranca de nuevo desde este momento,
+  // sin recargar.
+  fn_elegirRefresco( iSeg: number ): void {
+
+    if( !this.fn_refrescoValido( iSeg ) ){
+      return;
+    }
+
+    this.iRefrescoSeg = iSeg;
+
+    try {
+      localStorage.setItem( this.fn_claveRefresco(), String( iSeg ) );
+    } catch { }
+
+    this.ultimaActualizacion = new Date();
+    this.fn_actualizarSello();
+    this.fn_actualizarCuenta();
+
+  }
+
+  ev_fn_abrirMenuRefresco(): void {
+    this.bCapturaMinutos = false;
+    this.sErrorMinutos = '';
+    this.iMinutosCaptura = this.bRefrescoPersonalizado ? fn_redondear( this.iRefrescoSeg / 60, 0 ) : this.iMinutosMin;
+  }
+
+  // "10 min+": el menú se queda abierto para capturar los minutos.
+  ev_fn_pedirMinutos( ev: Event ): void {
+    ev.stopPropagation();
+    this.bCapturaMinutos = true;
+    this.sErrorMinutos = '';
+  }
+
+  ev_fn_aplicarMinutos( ev?: Event ): void {
+
+    ev?.stopPropagation();
+
+    const iMin = Number( this.iMinutosCaptura );
+
+    if( !Number.isInteger( iMin ) || iMin < this.iMinutosMin || iMin > this.iMinutosMax ){
+      this.sErrorMinutos = `Minutos enteros, de ${ this.iMinutosMin } a ${ this.iMinutosMax }.`;
+      return;
+    }
+
+    this.fn_elegirRefresco( iMin * 60 );
+    this.trgRefresco?.closeMenu();
 
   }
 

@@ -755,3 +755,74 @@
   gap: 8px;
   margin-bottom: 6px;
 }
+
+/* ── Recarga automática configurable (analisis/068) ── */
+.dbp-refresco {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 4px 0 9px;
+  background: #fff;
+  border: 1px solid #dadada;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: #555;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dbp-refresco:hover { border-color: #283593; }
+.dbp-refresco mat-icon { font-size: 17px; width: 17px; height: 17px; color: #283593; }
+.dbp-refresco-falta { font-weight: 700; color: #283593; font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+.dbp-refresco-cada { font-size: 11px; color: #777; }
+.dbp-refresco mat-icon.dbp-refresco-flecha { color: #777; margin-left: -3px; }
+
+/* Barra en el borde inferior del encabezado fijo, a todo lo ancho. */
+.dbp-refresco-barra {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  background: #e8eaf6;
+  overflow: hidden;
+}
+.dbp-refresco-barra-fill {
+  display: block;
+  height: 100%;
+  background: #3f51b5;
+  transition: width 1s linear;
+}
+/* Al reiniciar la cuenta la barra vuelve a cero de golpe, sin regresarse animada. */
+.dbp-refresco-barra-fill--reinicio { transition: none; }
+
+.dbp-refresco-titulo {
+  padding: 6px 16px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #283593;
+}
+.dbp-refresco-activa { font-weight: 700; color: #283593; }
+.dbp-refresco-captura { padding: 6px 16px 10px; border-top: 1px solid #eee; }
+.dbp-refresco-captura-fila { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 12.5px; color: #555; }
+.dbp-refresco-input {
+  width: 72px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid #d0d0d0;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.dbp-refresco-input:focus { border-color: #283593; box-shadow: 0 0 0 2px rgba(40, 53, 147, 0.15); }
+.dbp-refresco-aplicar { height: 30px !important; line-height: 30px !important; padding: 0 12px !important; font-size: 12.5px !important; }
+.dbp-refresco-error { margin-top: 6px; font-size: 11.5px; color: #c62828; }
+
+@media (max-width: 600px) {
+  .dbp-refresco-cada { display: none; }
+}

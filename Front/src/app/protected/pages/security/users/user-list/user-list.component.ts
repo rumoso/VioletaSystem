@@ -56,7 +56,7 @@ export class UserListComponent implements OnInit, OnDestroy {
 
     edit( id: number ){
 
-      this.servicesGServ.showModalWithParams( UserComponent, { idUser: id }, '760px')
+      this.servicesGServ.showModalWithParamsv2( UserComponent, { idUser: id }, { width: '100vw', height: '100vh', maxWidth: '100vw', panelClass: 'full-screen-modal', autoFocus: false })
       .afterClosed().subscribe({
         next: ( huboCambios: any ) =>{
           if( huboCambios ){
@@ -76,6 +76,9 @@ export class UserListComponent implements OnInit, OnDestroy {
 
     onChangeEvent(event: any){
       this.pagination.search = event.target.value;
+      // Al buscar se regresa a la primera página; si no, se pide la página
+      // en la que se estaba y la búsqueda sale vacía aunque sí haya registros.
+      this.pagination.pageIndex = 0;
       this.fn_getUsersListWithPage();
     }
     ////************************************************ */
@@ -255,7 +258,7 @@ export class UserListComponent implements OnInit, OnDestroy {
     this.servicesGServ.showDialog('¿Eliminar definitivamente?'
                                       , `Se borrará a "${ item.name }" con sus puestos, permisos, Face ID y datos de empleado. Si tiene historial no se podrá; en ese caso dalo de baja`
                                       , 'Esta acción no se puede deshacer'
-                                      , 'Eliminar', 'Cancelar')
+                                      , 'Eliminar', 'Cerrar')
     .afterClosed().subscribe({
       next: ( resp ) =>{
         if(resp){

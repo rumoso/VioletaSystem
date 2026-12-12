@@ -78,6 +78,13 @@ export class InventaryComponent implements OnInit, OnDestroy {
 
     ////************************************************ */
     // MÉTODOS DE PAGINACIÓN
+    // Buscar con filtros: siempre desde la primera página; si no, se pide
+    // la página en la que se estaba y puede salir vacía.
+    fn_buscar() {
+      this.pagination.pageIndex = 0;
+      this.fn_getInventaryListWithPage();
+    }
+
     changePagination(pag: Pagination) {
       this.pagination = pag;
       this.fn_getInventaryListWithPage();
@@ -85,6 +92,7 @@ export class InventaryComponent implements OnInit, OnDestroy {
 
     onChangeEvent(event: any){
       this.pagination.search = event.target.value;
+      this.pagination.pageIndex = 0;
       this.fn_getInventaryListWithPage();
     }
     ////************************************************ */
@@ -331,6 +339,7 @@ export class InventaryComponent implements OnInit, OnDestroy {
     this.parametersForm.get('iConInventario')?.setValue( true );
     this.parametersForm.get('iInventarioNegativo')?.setValue( false );
 
+    this.pagination.pageIndex = 0;
     this.fn_getInventaryListWithPage();
   }
 

@@ -67,10 +67,11 @@
           </div>
         </div>
         <button mat-stroked-button class="sm-btn-secondary" type="button"
-          *ngIf="bPuedeEditarHorario && dias[0].bTrabaja"
+          *ngIf="bPuedeEditarHorario"
+          [disabled]="!bPuedeCopiarLunes"
           (click)="fn_copiarLunes()"
-          matTooltip="Pone las horas del lunes en los demás días marcados">
-          <mat-icon>content_copy</mat-icon> Copiar lunes
+          matTooltip="Pone el horario del lunes en los demás días marcados; los de descanso no se tocan">
+          <mat-icon>content_copy</mat-icon> Copiar lunes a toda la semana
         </button>
       </div>
 
@@ -79,19 +80,45 @@
         Solo lectura: editar el horario requiere el permiso de administrar horarios.
       </div>
 
-      <div class="sm-dias">
-        <div class="sm-dia" *ngFor="let d of dias" [class.sm-dia--descanso]="!d.bTrabaja">
-          <mat-checkbox class="sm-dia-check" [(ngModel)]="d.bTrabaja" [disabled]="!bPuedeEditarHorario">
+      <div class="sm-dias" data-horario>
+        <div class="sm-dia" *ngFor="let d of dias" [class.sm-dia--descanso]="!d.bTrabaja"
+          [class.sm-dia--copiado]="portapapeles.fn_esOrigen(d)">
+          <mat-checkbox class="sm-dia-check" [ngModel]="d.bTrabaja" (ngModelChange)="fn_marcarDia(d, $event)"
+            [disabled]="!bPuedeEditarHorario">
             {{ d.nombre }}
           </mat-checkbox>
 
-          <ng-container *ngIf="d.bTrabaja">
-            <input type="time" class="sm-hora" [(ngModel)]="d.horaEntrada" [disabled]="!bPuedeEditarHorario">
-            <span class="sm-a">a</span>
-            <input type="time" class="sm-hora" [(ngModel)]="d.horaSalida" [disabled]="!bPuedeEditarHorario">
-          </ng-container>
+          <!-- Las horas se ven también en descanso: al capturar entrada y salida
+               el día pasa a laboral; Enter avanza a la siguiente hora (analisis/066) -->
+          <input type="time" class="sm-hora" data-hora [class.sm-hora--descanso]="!d.bTrabaja"
+            [disabled]="!bPuedeEditarHorario"
+            [ngModel]="d.horaEntrada"
+            (ngModelChange)="fn_capturarHora(d, 'horaEntrada', $event)"
+            (keydown.enter)="fn_enterHora($event)">
+          <span class="sm-a">a</span>
+          <input type="time" class="sm-hora" data-hora [class.sm-hora--descanso]="!d.bTrabaja"
+            [disabled]="!bPuedeEditarHorario"
+            [ngModel]="d.horaSalida"
+            (ngModelChange)="fn_capturarHora(d, 'horaSalida', $event)"
+            (keydown.enter)="fn_enterHora($event)">
 
           <span class="sm-descanso" *ngIf="!d.bTrabaja">Descanso</span>
+
+          <!-- Copiar y pegar horario por día (analisis/066) -->
+          <div class="sm-dia-acciones" *ngIf="bPuedeEditarHorario">
+            <button mat-icon-button type="button" class="sm-btn-ico"
+              [disabled]="!portapapeles.fn_puedeCopiar(d)"
+              [matTooltip]="'Copiar horario de ' + d.nombre"
+              (click)="portapapeles.fn_copiar(d)">
+              <mat-icon>content_copy</mat-icon>
+            </button>
+            <button mat-icon-button type="button" class="sm-btn-ico"
+              [disabled]="!portapapeles.copiado"
+              [matTooltip]="portapapeles.sTooltipPegar"
+              (click)="fn_pegarHorario(d)">
+              <mat-icon>content_paste</mat-icon>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -104,7 +131,7 @@
 
     <!-- ACCIONES -->
     <div class="sm-acciones">
-      <button mat-button type="button" (click)="fn_cerrar()">{{ bPuedeGuardar ? 'Cancelar' : 'Cerrar' }}</button>
+      <button mat-button type="button" (click)="fn_cerrar()">Cerrar</button>
       <button mat-flat-button class="sm-btn-primary" type="button"
         *ngIf="bPuedeGuardar"
         [disabled]="bGuardando"

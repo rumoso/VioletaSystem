@@ -51,7 +51,7 @@
                     <button type="button" class="ctg-grupo" *ngFor="let g of aGrupos"
                         [class.ctg-grupo--on]="fn_grupoMarcado( g.idGroup )"
                         (click)="fn_toggleGrupo( g.idGroup )">
-                        <mat-icon>{{ fn_grupoMarcado( g.idGroup ) ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                        <mat-icon *ngIf="fn_grupoMarcado( g.idGroup )">check_circle</mat-icon>
                         {{ g.name }}
                     </button>
                 </div>

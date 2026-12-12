@@ -7,6 +7,9 @@ import { TimecardService } from 'src/app/protected/services/timecard.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
 import { ResumenHorario, fn_resumenHorario } from 'src/app/protected/utils/jornada-laboral.util';
 import { fn_minutosDesc } from 'src/app/protected/utils/numero.util';
+import {
+  PortapapelesHorario, fn_capturarHora, fn_copiarLunesASemana, fn_enterHora, fn_marcarDia, fn_puedeCopiarLunes
+} from 'src/app/protected/utils/horario-copiar.util';
 
 // Horario esperado por sucursal (analisis/011, T15): un renglón por día
 // de la semana. Un día sin checar "trabaja" es descanso — no se guarda
@@ -36,7 +39,24 @@ export class HorarioSucursalComponent implements OnInit {
   idSucursalSeleccionada: number | null = null;
 
   // Un renglón por día, con bTrabaja para saber si captura horas o no
-  dias: any[] = DIAS.map(d => ({ ...d, bTrabaja: false, horaEntrada: '09:00', horaSalida: '18:00' }));
+  // bComida: ese día se sale a comer (aplica a quien usa este horario).
+  dias: any[] = DIAS.map(d => ({ ...d, bTrabaja: false, horaEntrada: '', horaSalida: '', bComida: true }));
+
+  // Copiar y pegar el horario de un día (analisis/066).
+  portapapeles = new PortapapelesHorario();
+
+  get bPuedeCopiarLunes(): boolean {
+    return fn_puedeCopiarLunes(this.dias);
+  }
+
+  fn_copiarLunes() {
+    fn_copiarLunesASemana(this.dias);
+  }
+
+  // Captura rápida: Enter avanza y un día con entrada y salida pasa a laboral.
+  fn_marcarDia = fn_marcarDia;
+  fn_capturarHora = fn_capturarHora;
+  fn_enterHora = fn_enterHora;
 
   constructor(
     private dialogRef: MatDialogRef<HorarioSucursalComponent>
@@ -107,8 +127,9 @@ export class HorarioSucursalComponent implements OnInit {
             return {
               ...d,
               bTrabaja: !!fila,
-              horaEntrada: fila ? fila.horaEntrada.substring(0, 5) : '09:00',
-              horaSalida: fila ? fila.horaSalida.substring(0, 5) : '18:00'
+              horaEntrada: fila ? fila.horaEntrada.substring(0, 5) : '',
+              horaSalida: fila ? fila.horaSalida.substring(0, 5) : '',
+              bComida: fila ? Number(fila.bComida) !== 0 : true
             };
           });
 
@@ -138,7 +159,7 @@ export class HorarioSucursalComponent implements OnInit {
 
     const diasAGuardar = this.dias
       .filter(d => d.bTrabaja)
-      .map(d => ({ diaSemana: d.diaSemana, horaEntrada: d.horaEntrada, horaSalida: d.horaSalida }));
+      .map(d => ({ diaSemana: d.diaSemana, horaEntrada: d.horaEntrada, horaSalida: d.horaSalida, bComida: d.bComida !== false ? 1 : 0 }));
 
     this.bShowSpinner = true;
     this.banner = null;

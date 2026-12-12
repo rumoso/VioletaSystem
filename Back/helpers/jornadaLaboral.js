@@ -7,8 +7,10 @@
 //   minutos      tiempo de comida al día (0 = no tiene)
 //   bEnJornada   true  = es tiempo pagado hasta su tiempo asignado
 //                false = no es tiempo pagado
-// No hay mínimo de horas: si tiene comida asignada aplica todos los
-// días que trabaja. Todo se calcula en minutos enteros.
+// Qué días sale a comer lo dice el horario (bComida de cada día, del
+// empleado o de su sucursal): no hay mínimo de horas, lo decide el
+// dueño. Un día sin horario (descanso trabajado) no tiene comida
+// asignada. Todo se calcula en minutos enteros.
 
 const MAX_HORAS_DIA = 8;
 const MAX_HORAS_SEMANA = 48;
@@ -38,6 +40,15 @@ const fn_comidaDeEmpleado = (row) => {
         minutos: Math.min(MAX_MINUTOS_COMIDA, Math.max(0, minutos)),
         bEnJornada: Number(row && row.bComidaEnJornada) === 1
     };
+};
+
+// Comida que aplica un día concreto: la del empleado si ese día del
+// horario sale a comer; si no (o si el día no tiene horario), no hay
+// tiempo asignado — la comida que llegue a marcar se descuenta completa.
+const fn_comidaDelDia = (oComida, horario) => {
+    const oC = oComida || { minutos: 0, bEnJornada: false };
+    const bSaleAComer = !!horario && ( horario.bComida === undefined || horario.bComida === null || Number(horario.bComida) === 1 );
+    return bSaleAComer ? oC : { minutos: 0, bEnJornada: oC.bEnJornada };
 };
 
 // Minutos que se esperan de un día de horario. La comida fuera de la
@@ -84,6 +95,7 @@ module.exports = {
     MAX_MINUTOS_COMIDA,
     fn_minutosEntreHoras,
     fn_comidaDeEmpleado,
+    fn_comidaDelDia,
     fn_minutosEsperadosDia,
     fn_minutosComidaARestar,
     fn_minutosAHoras

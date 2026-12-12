@@ -39,14 +39,25 @@ idUserLogON: number = 0;
 inventaryLogForm: any = {
 
   idProduct: 0,
-  cantidad: 0,
+  cantidad: null,
   description: '',
   noEntrada: '',
   idUserAutorizante: 0,
-  newPrice: 0,
-  newCost: 0
+  newPrice: null,
+  newCost: null
 
 };
+
+// Cantidad, costo y precio se muestran vacíos (placeholder 0); al Back
+// siempre viajan como número.
+private fn_datosParaGuardar(): any {
+  return {
+    ...this.inventaryLogForm,
+    cantidad: Number( this.inventaryLogForm.cantidad ) || 0,
+    newPrice: Number( this.inventaryLogForm.newPrice ) || 0,
+    newCost: Number( this.inventaryLogForm.newCost ) || 0
+  };
+}
 
 //-------------------------------
 
@@ -80,7 +91,11 @@ constructor(
 
     this.inventaryLogForm.idProduct = this.ODataP.idProduct;
 
-    this.nextInputFocus( this.tbxNoEntrada, 500 );
+    // Foco inicial en # Entrada. El input se resuelve al disparar el
+    // timeout: aquí el ViewChild puede no existir todavía.
+    setTimeout (() => {
+      this.tbxNoEntrada?.nativeElement?.focus();
+    }, 300);
 
   }
 
@@ -124,7 +139,7 @@ fn_insertInventaryLog() {
 
             this.inventaryLogForm.idUserAutorizante = 0;
 
-            this.productsServ.CInsertInventaryLog( this.inventaryLogForm )
+            this.productsServ.CInsertInventaryLog( this.fn_datosParaGuardar() )
               .subscribe({
               next: (resp: ResponseDB_CRUD) => {
                 this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
@@ -169,7 +184,7 @@ fn_insertInventaryLog() {
 
                   this.inventaryLogForm.idUserAutorizante = resp;
 
-                  this.productsServ.CInsertInventaryLog( this.inventaryLogForm )
+                  this.productsServ.CInsertInventaryLog( this.fn_datosParaGuardar() )
                     .subscribe({
                     next: (resp: ResponseDB_CRUD) => {
                       this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
@@ -249,7 +264,7 @@ fn_focusById( id: string ){
 
 event_clear(){
   this.inventaryLogForm.description = '';
-  this.inventaryLogForm.cantidad = 0;
+  this.inventaryLogForm.cantidad = null;
   this.nextInputFocus( this.tbxDescription, 500 );
 
 }

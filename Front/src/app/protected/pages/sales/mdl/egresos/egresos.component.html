@@ -32,8 +32,11 @@
         <div class="vl-wrap">
           <input #tbxMonto
           class="vl-input vl-input--right colorGreen ime-monto"
-          currencyMask
-          placeholder="PAGA"
+          type="text"
+          inputmode="decimal"
+          appDecimalNumber
+          placeholder="0.00"
+          (focus)="$any($event.target).select()"
           [(ngModel)]="egresoForm.amount"
           (keyup)="event_fn_Amount( $event )">
         </div>

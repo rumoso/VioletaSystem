@@ -126,7 +126,7 @@ export class TimecardListComponent implements OnInit, OnDestroy {
   }
 
   fn_abrirHorarioSucursal() {
-    this.servicesGServ.showModalWithParams(HorarioSucursalComponent, {}, '480px');
+    this.servicesGServ.showModalWithParams(HorarioSucursalComponent, {}, '600px');
   }
 
   fn_seleccionarSemana( semana: RangoSemana ) {

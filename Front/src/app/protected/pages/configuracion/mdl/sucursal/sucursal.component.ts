@@ -7,6 +7,9 @@ import { ResponseGet } from 'src/app/interfaces/general.interfaces';
 import { SucursalesService } from 'src/app/protected/services/sucursales.service';
 import { TimecardService } from 'src/app/protected/services/timecard.service';
 import { ServicesGService } from 'src/app/servicesG/servicesG.service';
+import {
+  PortapapelesHorario, fn_capturarHora, fn_copiarLunesASemana, fn_enterHora, fn_marcarDia, fn_puedeCopiarLunes
+} from 'src/app/protected/utils/horario-copiar.util';
 
 // Alta y edición de una sucursal (analisis/021-catalogo-sucursales.md).
 //
@@ -53,7 +56,7 @@ export class SucursalComponent implements OnInit {
   info: { active: number; empleados: number; usuariosConAcceso: number } | null = null;
 
   dias: Array<{ diaSemana: number; nombre: string; bTrabaja: boolean; horaEntrada: string; horaSalida: string }> =
-    DIAS.map((d) => ({ ...d, bTrabaja: false, horaEntrada: '09:00', horaSalida: '18:00' }));
+    DIAS.map((d) => ({ ...d, bTrabaja: false, horaEntrada: '', horaSalida: '' }));
 
   // Foto del horario al abrir, para guardar solo si cambió.
   private sHorarioOriginal: string = '';
@@ -119,7 +122,7 @@ export class SucursalComponent implements OnInit {
           const h = aHorario.find((x) => Number(x.diaSemana) === d.diaSemana);
           return h
             ? { ...d, bTrabaja: true, horaEntrada: String(h.horaEntrada).substring(0, 5), horaSalida: String(h.horaSalida).substring(0, 5) }
-            : { ...d, bTrabaja: false, horaEntrada: '09:00', horaSalida: '18:00' };
+            : { ...d, bTrabaja: false, horaEntrada: '', horaSalida: '' };
         });
 
         this.sHorarioOriginal = this.fn_horarioJSON();
@@ -147,16 +150,44 @@ export class SucursalComponent implements OnInit {
     return JSON.stringify(this.fn_diasAGuardar());
   }
 
+  // Copiar y pegar el horario de un día (analisis/066).
+  portapapeles = new PortapapelesHorario();
+
+  get bPuedeCopiarLunes(): boolean {
+    return fn_puedeCopiarLunes(this.dias);
+  }
+
   // Copia las horas del lunes a los demás días que trabajan.
   fn_copiarLunes(): void {
-    const lunes = this.dias[0];
-    this.dias.forEach((d) => {
-      if (d.bTrabaja && d.diaSemana !== 1) {
-        d.horaEntrada = lunes.horaEntrada;
-        d.horaSalida = lunes.horaSalida;
-      }
-    });
+    if (!this.bPuedeEditarHorario) {
+      return;
+    }
+    fn_copiarLunesASemana(this.dias);
   }
+
+  fn_pegarHorario(dia: any): void {
+    if (!this.bPuedeEditarHorario) {
+      return;
+    }
+    this.portapapeles.fn_pegar(dia);
+  }
+
+  // Captura rápida: Enter avanza y un día con entrada y salida pasa a laboral.
+  fn_marcarDia(dia: any, bTrabaja: boolean): void {
+    if (!this.bPuedeEditarHorario) {
+      return;
+    }
+    fn_marcarDia(dia, bTrabaja);
+  }
+
+  fn_capturarHora(dia: any, sCampo: 'horaEntrada' | 'horaSalida', sValor: string): void {
+    if (!this.bPuedeEditarHorario) {
+      return;
+    }
+    fn_capturarHora(dia, sCampo, sValor);
+  }
+
+  fn_enterHora = fn_enterHora;
 
   private fn_validar(): string {
 

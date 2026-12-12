@@ -229,11 +229,24 @@ const _CARTERA_CUBETAS = [
 ];
 
 // ── INVENTARIO (capital dormido) ──
+// Solo producto activo CON existencia, valuado por su existencia
+// (analisis/067). Existencia = la de siempre: movimientos activos con
+// las dos firmas. Lo pendiente de firma, el cero y el negativo no cuentan.
 const _SQL_INV_FROM = `
     FROM products AS P
+    INNER JOIN ( SELECT IL.idProduct, ROUND( SUM( IL.cantidad ), 2 ) AS existencia
+                 FROM inventarylog AS IL
+                 WHERE IL.active = 1 AND IL.firmaVer = 1 AND IL.firmaMost = 1
+                 GROUP BY IL.idProduct ) AS EX
+        ON EX.idProduct = P.idProduct AND EX.existencia > 0
     LEFT JOIN ( SELECT idProduct, MAX(createDate) AS ultima FROM salesdetail WHERE active = 1 GROUP BY idProduct ) AS U
         ON U.idProduct = P.idProduct
     WHERE P.active = 1`;
+
+// Por renglón de _SQL_INV_FROM: piezas y valor a costo y a lista.
+const _SQL_INV_EXISTENCIA = `EX.existencia`;
+const _SQL_INV_COSTO = `ROUND( IFNULL( P.cost, 0 ) * EX.existencia, 2 )`;
+const _SQL_INV_LISTA = `ROUND( IFNULL( P.price, 0 ) * EX.existencia, 2 )`;
 
 const _SQL_INV_NUNCA = `U.ultima IS NULL`;
 const _SQL_INV_12 = `U.ultima IS NOT NULL AND U.ultima < DATE_SUB(:corte, INTERVAL 12 MONTH)`;
@@ -321,7 +334,7 @@ const fn_conjuntoInventario = (sCondicion, fn_etiqueta) => ({
     requiere: [],
     fn_sql: () => ({
         ids: `SELECT P.idProduct ${ _SQL_INV_FROM } AND ${ sCondicion }`,
-        resumen: `SELECT COUNT(*) AS conteo, SUM(P.cost) AS importe ${ _SQL_INV_FROM } AND ${ sCondicion }`
+        resumen: `SELECT COUNT(*) AS conteo, SUM(${ _SQL_INV_COSTO }) AS importe ${ _SQL_INV_FROM } AND ${ sCondicion }`
     }),
     fn_repl: (p) => ({ corte: p.fecha }),
     fn_etiqueta
@@ -442,6 +455,9 @@ module.exports = {
     _SQL_CARTERA_CUBETA,
     _CARTERA_CUBETAS,
     _SQL_INV_FROM,
+    _SQL_INV_EXISTENCIA,
+    _SQL_INV_COSTO,
+    _SQL_INV_LISTA,
     _SQL_INV_NUNCA,
     _SQL_INV_12,
     _SQL_INV_6,

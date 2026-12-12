@@ -154,3 +154,16 @@
   font-weight: 600 !important;
 }
 .sm-btn-primary mat-icon { font-size: 18px !important; margin-right: 4px; vertical-align: middle; }
+
+/* Copiar y pegar horario por día (analisis/066) */
+.sm-dia-acciones { margin-left: auto; display: flex; align-items: center; flex-shrink: 0; }
+.sm-btn-ico {
+  width: 30px !important;
+  height: 30px !important;
+  line-height: 30px !important;
+  padding: 0 !important;
+  color: #607d8b;
+}
+.sm-btn-ico mat-icon { font-size: 17px; width: 17px; height: 17px; }
+.sm-dia--copiado { background: #e8eaf6; }
+.sm-hora--descanso { opacity: 0.55; }

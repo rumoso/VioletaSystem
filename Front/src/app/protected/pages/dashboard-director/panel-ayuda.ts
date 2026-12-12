@@ -207,26 +207,32 @@ export const AYUDA_PANEL: { [clave: string]: AyudaPanel } = {
 
   'inventario': {
     titulo: 'Inventario a costo y a precio de lista',
-    queEs: 'Cuánto vale el inventario activo.',
+    queEs: 'Cuánto vale la mercancía que sí hay en existencia.',
     como: [
-      'A costo: la suma del costo de los productos activos.',
-      'A precio de lista: la suma de su precio de venta.',
-      'El factor es lista ÷ costo.'
+      'Solo cuentan los productos activos con existencia. Un producto sin piezas no suma.',
+      'La existencia es la autorizada: las entradas pendientes de firma todavía no cuentan.',
+      'A costo: costo × existencia de cada producto, sumado.',
+      'A precio de lista: precio de venta × existencia, sumado.',
+      'Las piezas son la suma de las existencias. El factor es lista ÷ costo.'
     ],
-    ejemplo: [ 'Costo $1,000,000 y lista $2,300,000: factor 2,300,000 ÷ 1,000,000 = 2.3.' ],
+    ejemplo: [
+      'Un anillo con costo de $1,000, precio de $2,300 y 3 piezas suma $3,000 a costo y $6,900 a precio de lista.',
+      'Costo $1,000,000 y lista $2,300,000: factor 2,300,000 ÷ 1,000,000 = 2.3.'
+    ],
     bCostos: true
   },
 
   'cubetas': {
     titulo: 'Inventario sin movimiento',
-    queEs: 'Productos que no se han vendido en mucho tiempo.',
+    queEs: 'Productos con existencia que no se han vendido en mucho tiempo.',
     como: [
-      'Se toma la fecha de la última venta de cada producto activo.',
+      'Se toma la fecha de la última venta de cada producto activo con existencia.',
       'Nunca se ha vendido; sin venta en 12 meses o más; o sin venta de 6 a 12 meses.',
+      'Cada producto suma su costo × existencia y sus piezas.',
       'El porcentaje es contra el inventario a costo.'
     ],
     ejemplo: [
-      'Un anillo con costo de $2,000 que se vendió por última vez hace 8 meses suma $2,000 a "6 a 12 meses".',
+      'Un anillo con costo de $2,000 y 2 piezas, que se vendió por última vez hace 8 meses, suma $4,000 y 2 piezas a "6 a 12 meses".',
       'Si esa cubeta suma $50,000 de un inventario de $1,000,000, es el 5%.'
     ],
     bCostos: true
@@ -235,7 +241,7 @@ export const AYUDA_PANEL: { [clave: string]: AyudaPanel } = {
   'bajo-piso': {
     titulo: 'Precio bajo su piso',
     queEs: 'Productos con un precio de venta demasiado cerca de su costo.',
-    como: [ 'El piso es el costo más 30%. Cuenta el producto activo con precio de venta menor a ese piso.' ],
+    como: [ 'El piso es el costo más 30%. Cuenta el producto activo con existencia y precio de venta menor a ese piso.' ],
     ejemplo: [ 'Costo $1,000: el piso es 1,000 × 1.30 = $1,300. Con precio de $1,250 está bajo su piso.' ],
     bCostos: true
   },

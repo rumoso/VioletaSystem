@@ -153,7 +153,7 @@ export class ProductListComponent implements OnInit, OnDestroy {
           id: id
         }
 
-        const oRefMdl = this.servicesGServ.showModalWithParamsv2( ProductComponent, OParamsIN, { width: '1080px', maxWidth: '96vw', maxHeight: '96vh', autoFocus: false });
+        const oRefMdl = this.servicesGServ.showModalWithParamsv2( ProductComponent, OParamsIN, { width: '100vw', height: '100vh', maxWidth: '100vw', panelClass: 'full-screen-modal', autoFocus: false });
         oRefMdl.afterClosed().subscribe({
           next: ( resp: any ) =>{
 
@@ -165,6 +165,13 @@ export class ProductListComponent implements OnInit, OnDestroy {
 
     ////************************************************ */
     // MÉTODOS DE PAGINACIÓN
+    // Buscar con filtros: siempre desde la primera página; si no, se pide
+    // la página en la que se estaba y puede salir vacía.
+    fn_buscar() {
+      this.pagination.pageIndex = 0;
+      this.fn_getProductsListWithPage();
+    }
+
     changePagination(pag: Pagination) {
       this.pagination = pag;
       this.fn_getProductsListWithPage();
@@ -172,6 +179,7 @@ export class ProductListComponent implements OnInit, OnDestroy {
 
     onChangeEvent(event: any){
       this.pagination.search = event.target.value;
+      this.pagination.pageIndex = 0;
       this.fn_getProductsListWithPage();
     }
     ////************************************************ */
@@ -370,12 +378,14 @@ export class ProductListComponent implements OnInit, OnDestroy {
       this.parametersForm.idSucursal =  0;
       this.parametersForm.sucursalDesc =  '';
 
+    this.pagination.pageIndex = 0;
     this.fn_getProductsListWithPage();
   }
 
   parametersSecound_Clear(){
     this.parametersForm.barCode =  '';
     this.parametersForm.name =  '';
+    this.pagination.pageIndex = 0;
     this.fn_getProductsListWithPage();
   }
 

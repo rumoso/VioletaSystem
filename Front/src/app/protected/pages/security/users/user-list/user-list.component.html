@@ -71,7 +71,7 @@
           <button type="button" class="vio-opcion" *ngFor="let o of aOpcionesFaceID"
             [class.vio-opcion--on]="filterFaceID === o.valor"
             (click)="filterFaceID = o.valor; fn_filtrarFaceID()">
-            <mat-icon>{{ filterFaceID === o.valor ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+            <mat-icon *ngIf="filterFaceID === o.valor">check_circle</mat-icon>
             {{ o.texto }}
           </button>
         </div>
@@ -83,7 +83,7 @@
           <button type="button" class="vio-opcion" *ngFor="let o of aOpcionesPendiente"
             [class.vio-opcion--on]="filterPendiente === o.valor"
             (click)="filterPendiente = o.valor; fn_filtrar()">
-            <mat-icon>{{ filterPendiente === o.valor ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+            <mat-icon *ngIf="filterPendiente === o.valor">check_circle</mat-icon>
             {{ o.texto }}
           </button>
         </div>

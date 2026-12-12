@@ -37,7 +37,11 @@
                 <span *ngIf="!bFormaPagoEditable">{{ formaPagoDesc }}</span>
             </div>
             <div class="rc-pago-lineas">
-                <span class="pcm-slim-hint" *ngFor="let l of aLineasPago">{{ l }}</span>
+                <div class="rc-pago-linea" *ngFor="let l of aLineasPago"
+                    [class.rc-pago-linea--cancelada]="recibo.estatus === 'CANCELADA'">
+                    <mat-icon>check_circle</mat-icon>
+                    <span>{{ l }}</span>
+                </div>
                 <span class="pcm-slim-hint nr-monto-negativo" *ngIf="recibo.bSinSucursal">
                     El empleado no tiene sucursal: no saldrá en ninguna caja. Asígnale sucursal en Empleados o cámbialo a transferencia.
                 </span>

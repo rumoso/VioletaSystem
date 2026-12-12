@@ -82,6 +82,13 @@ const fn_reglasPuras = () => {
     fn_check('dentro con 0 minutos: toda la comida es excedente', r.minutos === 60);
     r = J.fn_minutosComidaARestar(30, 0, false, FUERA_60);
     fn_check('nunca resta más que la jornada real', r.minutos === 30);
+
+    // "Sale a comer" por día del horario
+    fn_check('día con bComida = 1: aplica la comida del empleado', J.fn_comidaDelDia(FUERA_60, { bComida: 1 }).minutos === 60);
+    fn_check('día sin bComida (dato viejo): aplica la comida', J.fn_comidaDelDia(FUERA_60, { horaEntrada: '09:00' }).minutos === 60);
+    fn_check('día con bComida = 0: sin tiempo asignado', J.fn_comidaDelDia(FUERA_60, { bComida: 0 }).minutos === 0);
+    fn_check('día sin horario: sin tiempo asignado', J.fn_comidaDelDia(FUERA_60, null).minutos === 0);
+    fn_check('bComida = 0 conserva el tipo (dentro)', J.fn_comidaDelDia(DENTRO_60, { bComida: 0 }).bEnJornada === true);
 };
 
 const fn_conBase = async () => {
@@ -196,6 +203,35 @@ const fn_conBase = async () => {
         fn_igual('0 min · no marcó: trabajadas 9 h (como antes)', j.horasTrabajadas, 9);
         fn_check('0 min · no marcó: sin aviso', Number(j.bComidaNoMarcada) === 0);
         fn_igual('0 min · semana del horario: 50 h (como antes)', await T.fn_getHorasSemanaHorario(idE, transaction), 50);
+
+        // ── "Sale a comer" por día: el sábado corto no come ──
+        await fn_comida(60, false);
+        await fn_q(`UPDATE empleado_horarios SET bComida = 0 WHERE idEmpleado = :idE AND diaSemana = 6`, { idE });
+        j = await fn_dia(SAB);
+        fn_igual('sábado sin comida: esperadas 5 h (no se resta)', j.horasEsperadas, 5);
+        fn_igual('sábado sin comida, no marcó: trabajadas 5 h', j.horasTrabajadas, 5);
+        fn_check('sábado sin comida: sin aviso', Number(j.bComidaNoMarcada) === 0);
+        j = await fn_dia(D3);
+        fn_check('los demás días siguen con su comida (aviso el miércoles)', Number(j.bComidaNoMarcada) === 1 && Math.abs(Number(j.horasTrabajadas) - 8) < 0.005);
+        fn_igual('semana con sábado sin comida: 45 h (5×8 + 5)', await T.fn_getHorasSemanaHorario(idE, transaction), 45);
+
+        // Día de descanso trabajado (domingo, sin horario): no tiene comida
+        // asignada, así que no se le descuenta la que no marcó.
+        const DOM = fn_fecha(6);
+        await fn_marcar(DOM, 'ENTRADA_JORNADA', '09:00');
+        await fn_marcar(DOM, 'SALIDA_JORNADA', '13:00');
+        j = await fn_dia(DOM);
+        fn_igual('descanso trabajado sin marcar comida: trabajadas 4 h', j.horasTrabajadas, 4);
+        fn_check('descanso trabajado: sin aviso', Number(j.bComidaNoMarcada) === 0);
+
+        // Dentro de la jornada, en un día que no sale a comer: la comida
+        // que marque se descuenta completa.
+        await fn_comida(60, true);
+        await fn_q(`UPDATE empleado_horarios SET bComida = 0 WHERE idEmpleado = :idE AND diaSemana = 2`, { idE });
+        j = await fn_dia(D2);
+        fn_igual('dentro · día que no sale a comer y marcó 80: trabajadas 7 h 40 min', j.horasTrabajadas, 7.67);
+        await fn_q(`UPDATE empleado_horarios SET bComida = 1 WHERE idEmpleado = :idE`, { idE });
+        await fn_comida(0, false);
 
         // ── Valor de la hora del ejemplo del análisis: 9–18 de lunes a sábado ──
         await fn_q(`UPDATE empleado_horarios SET horaSalida = '18:00:00' WHERE idEmpleado = :idE AND diaSemana = 6`, { idE });

@@ -75,17 +75,52 @@
     margin: 0;
 }
 
-/* (+) junto a la etiqueta: abre el catálogo correspondiente. */
-.pdm-add {
-    font-size: 16px !important;
-    width: 16px !important;
-    height: 16px !important;
-    line-height: 16px !important;
+/* Combo + botón (+) pegado a su derecha: abre el catálogo correspondiente.
+   Sin el botón (usuario sin permiso) el combo ocupa todo el ancho. */
+.pdm-combo {
+    display: flex;
+    align-items: stretch;
+}
+.pdm-combo .pdm-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.pdm-combo .pdm-wrap:not(:last-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+/* El foco del combo queda por encima del borde del botón. */
+.pdm-combo .pdm-wrap:focus-within { z-index: 1; }
+
+.pdm-add-btn {
+    position: relative;
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    margin-left: -1px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    border: 1px solid #d0d0d0;
+    border-radius: 0 6px 6px 0;
     color: #2e7d32;
     cursor: pointer;
-    transition: opacity 0.2s;
+    box-sizing: border-box;
+    transition: background 0.15s ease, border-color 0.15s ease;
 }
-.pdm-add:hover { opacity: 0.7; }
+.pdm-add-btn:hover {
+    background: #e8f5e9;
+    border-color: #2e7d32;
+    z-index: 2;
+}
+.pdm-add-btn mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    line-height: 20px;
+}
 
 .pdm-wrap {
     position: relative;
@@ -366,6 +401,24 @@
 .pdm-pagination {
     padding: 6px 12px;
     border-top: 1px solid #f2f2f2;
+}
+
+/* ══ MODO MODAL A PANTALLA COMPLETA (product-list lo abre con
+   full-screen-modal) ══
+   Encabezado y botones fijos; el contenido ocupa todo el alto restante. */
+:host-context(.full-screen-modal) {
+    display: block;
+    height: 100%;
+}
+:host-context(.full-screen-modal) .pdm-modal {
+    height: 100%;
+    padding: 12px 20px 8px;
+    box-sizing: border-box;
+}
+:host-context(.full-screen-modal) .pdm-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
 }
 
 /* ══ MODO PÁGINA (rutas product / editProduct/:id) ══ */

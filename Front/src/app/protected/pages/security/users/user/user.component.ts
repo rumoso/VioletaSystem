@@ -390,7 +390,7 @@ export class UserComponent implements OnInit, OnDestroy {
     this.userNameCambio$.next( valor );
   }
 
-  // ¿Hay que capturar contraseña en la pestaña Datos? En el alta con
+  // ¿Hay que capturar contraseña en la pestaña Usuario? En el alta con
   // acceso, o al darle acceso a alguien que no tiene contraseña.
   get bPidePwd(): boolean {
     return this.userForm.bAcceso && ( this.idUser === 0 || !this.bTienePwd );

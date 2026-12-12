@@ -31,6 +31,9 @@ const {
     _SQL_CARTERA_CUBETA,
     _CARTERA_CUBETAS,
     _SQL_INV_FROM,
+    _SQL_INV_EXISTENCIA,
+    _SQL_INV_COSTO,
+    _SQL_INV_LISTA,
     _SQL_INV_NUNCA,
     _SQL_INV_12,
     _SQL_INV_6,
@@ -450,22 +453,29 @@ const getInventario = async(req, res = response) => {
 
         const oResp = await _fn_cache(`inventario|${ oFechas.dia }`, _fn_bForzar(forzar), async () => {
 
-        // Una sola pasada sobre products: totales, las tres cubetas de
-        // no-rotación y los que están por debajo de su piso.
+        // Una sola pasada sobre los productos con existencia (analisis/067):
+        // totales, las tres cubetas de no-rotación y los que están por
+        // debajo de su piso. Valor = costo (o precio) × existencia;
+        // piezas = suma de existencias; productos = conteo (lo que
+        // compara el listado del clic).
         const filas = await dbConnection.query(
             `SELECT
-                COUNT(*) AS piezas,
-                SUM(P.cost) AS costo,
-                SUM(P.price) AS lista,
+                COUNT(*) AS productos,
+                SUM(${ _SQL_INV_EXISTENCIA }) AS piezas,
+                SUM(${ _SQL_INV_COSTO }) AS costo,
+                SUM(${ _SQL_INV_LISTA }) AS lista,
 
-                SUM(CASE WHEN ${ _SQL_INV_NUNCA } THEN 1 ELSE 0 END) AS nuncaPiezas,
-                SUM(CASE WHEN ${ _SQL_INV_NUNCA } THEN P.cost ELSE 0 END) AS nuncaCosto,
+                SUM(CASE WHEN ${ _SQL_INV_NUNCA } THEN 1 ELSE 0 END) AS nuncaProductos,
+                SUM(CASE WHEN ${ _SQL_INV_NUNCA } THEN ${ _SQL_INV_EXISTENCIA } ELSE 0 END) AS nuncaPiezas,
+                SUM(CASE WHEN ${ _SQL_INV_NUNCA } THEN ${ _SQL_INV_COSTO } ELSE 0 END) AS nuncaCosto,
 
-                SUM(CASE WHEN ${ _SQL_INV_12 } THEN 1 ELSE 0 END) AS sin12Piezas,
-                SUM(CASE WHEN ${ _SQL_INV_12 } THEN P.cost ELSE 0 END) AS sin12Costo,
+                SUM(CASE WHEN ${ _SQL_INV_12 } THEN 1 ELSE 0 END) AS sin12Productos,
+                SUM(CASE WHEN ${ _SQL_INV_12 } THEN ${ _SQL_INV_EXISTENCIA } ELSE 0 END) AS sin12Piezas,
+                SUM(CASE WHEN ${ _SQL_INV_12 } THEN ${ _SQL_INV_COSTO } ELSE 0 END) AS sin12Costo,
 
-                SUM(CASE WHEN ${ _SQL_INV_6 } THEN 1 ELSE 0 END) AS sin6Piezas,
-                SUM(CASE WHEN ${ _SQL_INV_6 } THEN P.cost ELSE 0 END) AS sin6Costo,
+                SUM(CASE WHEN ${ _SQL_INV_6 } THEN 1 ELSE 0 END) AS sin6Productos,
+                SUM(CASE WHEN ${ _SQL_INV_6 } THEN ${ _SQL_INV_EXISTENCIA } ELSE 0 END) AS sin6Piezas,
+                SUM(CASE WHEN ${ _SQL_INV_6 } THEN ${ _SQL_INV_COSTO } ELSE 0 END) AS sin6Costo,
 
                 SUM(CASE WHEN ${ _SQL_INV_BAJO_PISO } THEN 1 ELSE 0 END) AS bajoPiso
              ${ _SQL_INV_FROM }`,
@@ -476,27 +486,29 @@ const getInventario = async(req, res = response) => {
 
         const costo = _fn_r(f.costo);
 
-        const _fn_cubeta = (etiqueta, piezas, valor) => ({
+        const _fn_cubeta = (etiqueta, productos, piezas, valor) => ({
             etiqueta,
-            piezas: Number(piezas) || 0,
+            productos: Number(productos) || 0,
+            piezas: _fn_r(piezas),
             costo: _fn_r(valor),
             porcentaje: costo > 0 ? _fn_r(_fn_r(valor) / costo * 100) : 0
         });
 
         const oResp = {
             fecha: oFechas.dia,
-            piezas: Number(f.piezas) || 0,
+            productos: Number(f.productos) || 0,
+            piezas: _fn_r(f.piezas),
             costo,
             lista: _fn_r(f.lista),
             // Cuántas veces el costo vale el inventario a precio de lista.
             factorLista: costo > 0 ? _fn_r(_fn_r(f.lista) / costo) : 0,
             cubetas: [
-                _fn_cubeta(_INV_ETIQUETAS.nunca, f.nuncaPiezas, f.nuncaCosto),
-                _fn_cubeta(_INV_ETIQUETAS.sin12, f.sin12Piezas, f.sin12Costo),
-                _fn_cubeta(_INV_ETIQUETAS.sin6, f.sin6Piezas, f.sin6Costo)
+                _fn_cubeta(_INV_ETIQUETAS.nunca, f.nuncaProductos, f.nuncaPiezas, f.nuncaCosto),
+                _fn_cubeta(_INV_ETIQUETAS.sin12, f.sin12Productos, f.sin12Piezas, f.sin12Costo),
+                _fn_cubeta(_INV_ETIQUETAS.sin6, f.sin6Productos, f.sin6Piezas, f.sin6Costo)
             ],
             bajoPiso: Number(f.bajoPiso) || 0,
-            bSinDatos: (Number(f.piezas) || 0) === 0
+            bSinDatos: (Number(f.productos) || 0) === 0
         };
 
         return oResp;

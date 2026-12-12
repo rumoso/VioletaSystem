@@ -42,7 +42,7 @@
               class="pdl-input pdl-input--with-prefix"
               placeholder="Código y ENTER"
               [(ngModel)]="parametersForm.barCode"
-              (keyup.enter)="fn_getProductsListWithPage()">
+              (keyup.enter)="fn_buscar()">
           </div>
         </div>
 
@@ -54,7 +54,7 @@
               class="pdl-input pdl-input--with-prefix"
               placeholder="Nombre y ENTER"
               [(ngModel)]="parametersForm.name"
-              (keyup.enter)="fn_getProductsListWithPage()">
+              (keyup.enter)="fn_buscar()">
           </div>
         </div>
 
@@ -244,7 +244,7 @@
           <mat-icon>filter_alt_off</mat-icon>
           Limpiar
         </button>
-        <button mat-flat-button class="pdl-btn-primary" (click)="fn_getProductsListWithPage()">
+        <button mat-flat-button class="pdl-btn-primary" (click)="fn_buscar()">
           <mat-icon>search</mat-icon>
           Buscar
         </button>

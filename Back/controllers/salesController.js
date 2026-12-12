@@ -3384,35 +3384,41 @@ const getRepPagosResumen = async(req, res = response) => {
 };
 
 // ── Recalcula precioTotal en `taller` y total en `sales` tras cada operación ─
-const _fn_recalcularTotalSaleTaller = async (idSale, idTaller) => {
+const _fn_recalcularTotalSaleTaller = async (idSale, idTaller, transaction = null) => {
     try {
         // Solo los renglones de la vuelta actual, más lo que ya valen las
         // vueltas cerradas de una garantía reabierta (analisis/034):
         // precioTotal es lo que vale la venta del folio completo.
+        //
+        // GARANTÍA (analisis/067): se cobra todo lo demás (refacciones,
+        // servicios externos, metal), pero la mano de obra no lleva
+        // importe ni suma: va por cuenta de la casa.
         const [totalResult] = await dbConnection.query(`
             SELECT ROUND(
                   IFNULL((SELECT SUM(R.precio  * R.cantidad)  FROM taller_refacciones       R  WHERE R.idTaller  = :idTaller AND ${ sqlDeVueltaActual('R') }), 0)
                 + IFNULL((SELECT SUM(SE.precio * SE.cantidad) FROM taller_servicios_externos SE WHERE SE.idTaller = :idTaller AND ${ sqlDeVueltaActual('SE') }), 0)
                 + IFNULL((SELECT SUM(MA.valorMetal)           FROM taller_metal_agranel      MA WHERE MA.idTaller = :idTaller AND ${ sqlDeVueltaActual('MA') }), 0)
                 + CASE
+                    WHEN (SELECT TG.idTallerOrigen FROM taller TG WHERE TG.idTaller = :idTaller) IS NOT NULL
+                    THEN 0
                     WHEN (SELECT COUNT(*) FROM taller_mano_obra TMO WHERE TMO.idTaller = :idTaller AND ${ sqlDeVueltaActual('TMO') }) > 0
                     THEN IFNULL((SELECT SUM(TMO2.precio) FROM taller_mano_obra TMO2 WHERE TMO2.idTaller = :idTaller AND ${ sqlDeVueltaActual('TMO2') }), 0)
                     ELSE IFNULL((SELECT manoObraPrecio FROM taller WHERE idTaller = :idTaller), 0)
                   END
                 + IFNULL((SELECT SUM(TV.precioTotal) FROM taller_vueltas TV WHERE TV.idTaller = :idTaller), 0)
             , 2) AS nuevoTotal
-        `, { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT });
+        `, { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction });
 
         const nuevoTotal = totalResult?.nuevoTotal ?? 0;
 
         await dbConnection.query(
             `UPDATE taller SET precioTotal = :nuevoTotal WHERE idTaller = :idTaller`,
-            { replacements: { nuevoTotal, idTaller }, type: dbConnection.QueryTypes.UPDATE }
+            { replacements: { nuevoTotal, idTaller }, type: dbConnection.QueryTypes.UPDATE, transaction }
         );
 
         // La utilidad se guarda en el folio (analisis/023): se recalcula
         // aqui, que es por donde pasan TODOS los cambios de captura.
-        await fn_recalcularUtilidadTaller(idTaller);
+        await fn_recalcularUtilidadTaller(idTaller, transaction);
 
         return nuevoTotal;
     } catch (err) {
@@ -3861,38 +3867,10 @@ const saveTallerHeader = async(req, res) => {
                 { replacements: { idSeller_idUser, idCustomer, idSale }, type: dbConnection.QueryTypes.UPDATE, transaction }
             );
 
-            // El precio solo se guarda aqui cuando el folio ES una
-            // garantia. Un taller normal calcula su precioTotal a partir
-            // de sus renglones y lo escribe `updateTallerStatus`: si esta
-            // ruta lo tocara, guardar el encabezado le borraria el total.
-            const [oFolio] = await dbConnection.query(
-                `SELECT idTallerOrigen FROM taller WHERE idTaller = :idTaller LIMIT 1`,
-                { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
-            );
-
-            const bEsGarantia = !!( oFolio && oFolio.idTallerOrigen );
-
-            // Vacio cuenta como 0: capturar nada es una respuesta valida
-            // (la mayoria de las garantias no se cobran), no un dato que
-            // falte. Lo que no se acepta es un negativo.
-            let sPrecio = '';
-
-            if ( bEsGarantia && precioTotal !== null && precioTotal !== undefined ) {
-
-                const nPrecio = Number( precioTotal === '' ? 0 : precioTotal );
-
-                if ( isNaN( nPrecio ) || nPrecio < 0 ) {
-                    await transaction.rollback();
-                    return res.json({ status: 1, message: 'El precio de la garantía no es válido.' });
-                }
-
-                // Se captura el precio de la vuelta actual; el folio vale
-                // además lo de sus vueltas cerradas (analisis/034).
-                const nAnteriores = await fn_precioVueltasAnteriores( idTaller, transaction );
-
-                sPrecio = `, precioTotal = ${ Math.round( ( nPrecio + nAnteriores ) * 100 ) / 100 }`;
-
-            }
+            // El encabezado nunca toca precioTotal: lo calcula
+            // `_fn_recalcularTotalSaleTaller` desde los renglones, también
+            // en una garantía (analisis/067: ya no se captura a mano).
+            const sPrecio = '';
 
             await dbConnection.query(
                 `UPDATE taller
@@ -4102,23 +4080,14 @@ const updateTallerStatus = async(req, res) => {
         
         // Solo actualizar precioTotal cuando se pasa a status 2
         //
-        // GARANTÍAS (analisis/016): una garantía NACE en estatus 2, así
-        // que este UPDATE nunca se dispararía para ella y su precio se
-        // quedaría clavado en 0 para siempre. Por eso también se guarda
-        // al pasar a 4 (Finalizado/Mostrador), que es el momento en que
-        // ya se sabe qué se le va a cobrar al cliente.
-        //
-        // El sistema NUNCA calcula este precio: guarda lo que se
-        // capture, y 0 es un valor válido (la mayoría de las garantías
-        // no se cobran). Un taller normal se comporta igual que antes.
+        // GARANTÍAS (analisis/067): su precio no viene de la pantalla; se
+        // calcula aquí mismo desde sus renglones (todo menos mano de
+        // obra), más abajo, dentro de la misma transacción.
         const bEsGarantiaFolio = !!( tallerInfo && tallerInfo.idTallerOrigen );
 
-        if (idTallerStatus === 2 || ( bEsGarantiaFolio && idTallerStatus === 4 )) {
-            // La pantalla manda el precio de la vuelta que se captura; el
-            // folio vale además lo de sus vueltas cerradas (analisis/034).
-            const nAnteriores = bEsGarantiaFolio ? await fn_precioVueltasAnteriores(idTaller, transaction) : 0;
+        if (idTallerStatus === 2 && !bEsGarantiaFolio) {
             updateQuery += `, precioTotal = :precioTotal`;
-            oUpdateRepl.precioTotal = Math.round( ( ( Number(precioTotal) || 0 ) + nAnteriores ) * 100 ) / 100;
+            oUpdateRepl.precioTotal = Math.round( ( Number(precioTotal) || 0 ) * 100 ) / 100;
         }
         
         // Actualizar fechaEntrega cuando se pasa a status 5 — y, ya que
@@ -4142,6 +4111,10 @@ const updateTallerStatus = async(req, res) => {
         updateQuery += ` WHERE idTaller = :idTaller`;
 
         const oSQLUpdate = await dbConnection.query(updateQuery, { replacements: oUpdateRepl, transaction });
+
+        if (bEsGarantiaFolio) {
+            await _fn_recalcularTotalSaleTaller(newIdSale || tallerInfo.idSale, idTaller, transaction);
+        }
 
         // La cotización se vuelve pedido: su metal del cliente entra a la
         // sucursal, en el mismo commit que el folio (analisis/044).
@@ -6012,6 +5985,17 @@ const deleteMetalClienteImage = async(req, res = response) => {
 
 // FUNCIONES DE MANO DE OBRA
 
+// ¿El folio es una garantía? (tiene taller de origen, analisis/016)
+const _fn_esGarantia = async (idTaller, transaction = null) => {
+
+    const [oFolio] = await dbConnection.query(
+        `SELECT idTallerOrigen FROM taller WHERE idTaller = :idTaller LIMIT 1`,
+        { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+    );
+
+    return !!( oFolio && oFolio.idTallerOrigen );
+};
+
 const addManoObraTaller = async(req, res) => {
 
     var {
@@ -6032,6 +6016,12 @@ const addManoObraTaller = async(req, res) => {
             var idManoObra = manoObra.idManoObra || 0;
             var idTecnico = manoObra.idTecnico || 0;
             var precio = manoObra.precio || 0;
+
+            // En una garantía la mano de obra no lleva importe
+            // (analisis/067): se registra quién la trabaja, en $0.
+            if (await _fn_esGarantia(idTaller, transaction)) {
+                precio = 0;
+            }
 
             if (await fn_esDeVueltaAnterior('taller_mano_obra', idManoObra, transaction)) {
                 await transaction.rollback();
@@ -6350,7 +6340,8 @@ const updateManoObraPrecio = async(req, res) => {
             SET manoObraPrecio = :manoObraPrecio 
             WHERE idTaller = :idTaller
         `, {
-            replacements: { manoObraPrecio: manoObraPrecio || 0, idTaller: idTaller },
+            // Garantía: la mano de obra no lleva importe (analisis/067).
+            replacements: { manoObraPrecio: ( await _fn_esGarantia(idTaller) ) ? 0 : ( manoObraPrecio || 0 ), idTaller: idTaller },
             type: dbConnection.QueryTypes.UPDATE
         });
 
@@ -7777,18 +7768,17 @@ const aceptarTallerComoEncargado = async(req, res = response) => {
             sPrecio += ', fechaEntrega = :fechaTerminado';
             oRepl.fechaTerminado = oGetDateNow;
         }
-        // Llega el de la vuelta actual; el folio vale además lo de sus
-        // vueltas cerradas (analisis/034).
-        if (oTaller.idTallerOrigen) {
-            const nAnteriores = await fn_precioVueltasAnteriores(idTaller, transaction);
-            sPrecio = ', precioTotal = :precioTotal';
-            oRepl.precioTotal = Math.round( ( ( Number(precioTotal) || 0 ) + nAnteriores ) * 100 ) / 100;
-        }
 
         await dbConnection.query(
             `UPDATE taller SET idTallerStatus = :idTallerStatus${ sPrecio } WHERE idTaller = :idTaller`,
             { replacements: oRepl, type: dbConnection.QueryTypes.UPDATE, transaction }
         );
+
+        // El precio de una garantía se calcula desde sus renglones, sin
+        // mano de obra (analisis/067); ya no llega de la pantalla.
+        if (oTaller.idTallerOrigen) {
+            await _fn_recalcularTotalSaleTaller(oTaller.idSale, idTaller, transaction);
+        }
 
         // La firma del estatus del encargado queda aprobada por quien
         // aceptó; si no existía (folio anterior al cambio), se crea.
@@ -8067,6 +8057,20 @@ const reabrirGarantiaTaller = async(req, res = response) => {
 
         const iVueltaNueva = Number(oTaller.iVuelta) + 1;
 
+        // La vuelta nueva hereda al o los técnicos de la que se cierra
+        // (analisis/067), sin importe: en garantía la mano de obra no se
+        // cobra. Se leen ANTES de cerrar la vuelta, mientras todavía son
+        // "la vuelta actual"; se insertan al final, ya con la fecha de la
+        // reapertura, para que caigan en la vuelta nueva.
+        const aTecnicosHeredados = await dbConnection.query(
+            `SELECT DISTINCT TMO.idUserTecnico
+             FROM taller_mano_obra AS TMO
+             WHERE TMO.idTaller = :idTaller AND TMO.idUserTecnico > 0
+               AND ${ sqlDeVueltaActual('TMO') }
+             ORDER BY TMO.idUserTecnico`,
+            { replacements: { idTaller }, type: dbConnection.QueryTypes.SELECT, transaction }
+        );
+
         // La vuelta que se cierra, con su encabezado tal como quedó. Su
         // precio es el del folio menos lo que ya valían las anteriores.
         // Se copia con INSERT ... SELECT para que las fechas no pasen por
@@ -8124,6 +8128,20 @@ const reabrirGarantiaTaller = async(req, res = response) => {
                 type: dbConnection.QueryTypes.INSERT, transaction
             }
         );
+
+        for (const oTecnico of aTecnicosHeredados) {
+            await dbConnection.query(
+                `INSERT INTO taller_mano_obra (createDate, idTaller, idSale, idUserTecnico, precio, idCreateUser)
+                 VALUES (:createDate, :idTaller, :idSale, :idUserTecnico, 0, :idCreateUser)`,
+                {
+                    replacements: {
+                        createDate: oGetDateNow, idTaller, idSale: oTaller.idSale,
+                        idUserTecnico: oTecnico.idUserTecnico, idCreateUser: idUserLogON
+                    },
+                    type: dbConnection.QueryTypes.INSERT, transaction
+                }
+            );
+        }
 
         await fn_recalcularUtilidadTaller(idTaller, transaction);
 

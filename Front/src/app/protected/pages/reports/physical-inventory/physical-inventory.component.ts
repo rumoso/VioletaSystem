@@ -200,6 +200,7 @@ exportDataToExcel( iOption: number ): void {
 
     onChangeEvent(event: any){
       this.pagination.search = event.target.value;
+      this.pagination.pageIndex = 0;
       this.fn_getPhysicalInventoryDetailListWithPage();
     }
     ////************************************************ */

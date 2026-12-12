@@ -206,3 +206,5 @@ SELECT 'insert_actions_ventas_cerrada_064' AS script;
 SOURCE insert_actions_ventas_cerrada_064.sql;
 SELECT 'alter_empleados_comida_065' AS script;
 SOURCE alter_empleados_comida_065.sql;
+SELECT 'alter_horarios_comida_dia_065' AS script;
+SOURCE alter_horarios_comida_dia_065.sql;

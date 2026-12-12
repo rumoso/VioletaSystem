@@ -125,11 +125,19 @@ export class PhysicalInventoryListComponent implements OnInit, OnDestroy {
       groupDesc: '',
     };
 
+    this.pagination.pageIndex = 0;
     this.fn_getPhysicalInventoryListWithPage();
   }
 
 ////************************************************ */
     // MÉTODOS DE PAGINACIÓN
+    // Buscar con filtros: siempre desde la primera página; si no, se pide
+    // la página en la que se estaba y puede salir vacía.
+    fn_buscar() {
+      this.pagination.pageIndex = 0;
+      this.fn_getPhysicalInventoryListWithPage();
+    }
+
     changePagination(pag: Pagination) {
       this.pagination = pag;
       this.fn_getPhysicalInventoryListWithPage();
@@ -137,6 +145,7 @@ export class PhysicalInventoryListComponent implements OnInit, OnDestroy {
 
     onChangeEvent(event: any){
       this.pagination.search = event.target.value;
+      this.pagination.pageIndex = 0;
       this.fn_getPhysicalInventoryListWithPage();
     }
     ////************************************************ */

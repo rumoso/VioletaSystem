@@ -32,3 +32,35 @@
 @media (max-width: 599.98px) {
   .ccj-grid-3 { grid-template-columns: 1fr; }
 }
+
+/* ── Pantalla completa (se abre con full-screen-modal desde el listado) ──
+   Encabezado y botones fijos; el contenido ocupa todo el alto restante en
+   vez del tope de 65vh de mat-dialog-content. */
+:host { display: block; height: 100%; }
+.vm-modal { height: 100%; }
+.ccj-content {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+}
+
+/* En pantallas anchas: a la izquierda fecha, ingresos y conclusión; a la
+   derecha el desglose sistema | caja, para capturar sin hacer scroll. */
+@media (min-width: 1100px) {
+  .ccj-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "fecha      desglose"
+      "ingresos   desglose"
+      "conclusion desglose";
+    grid-template-rows: auto auto 1fr;
+    gap: 14px 18px;
+    align-items: start;
+    align-content: start;
+  }
+  .ccj-a-fecha      { grid-area: fecha; }
+  .ccj-a-ingresos   { grid-area: ingresos; }
+  .ccj-a-desglose   { grid-area: desglose; }
+  .ccj-a-conclusion { grid-area: conclusion; }
+}

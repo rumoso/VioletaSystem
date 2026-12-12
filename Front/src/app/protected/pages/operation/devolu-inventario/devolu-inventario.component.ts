@@ -183,6 +183,13 @@ this.productsServ.CGetInventarylog_devolution( this.pagination, this.parametersF
 
   ////************************************************ */
   // MÉTODOS DE PAGINACIÓN
+  // Buscar con filtros: siempre desde la primera página; si no, se pide
+  // la página en la que se estaba y puede salir vacía.
+  fn_buscar() {
+    this.pagination.pageIndex = 0;
+    this.fn_getInventarylog_devolution();
+  }
+
   changePagination(pag: Pagination) {
     this.pagination = pag;
     this.fn_getInventarylog_devolution();
@@ -190,6 +197,7 @@ this.productsServ.CGetInventarylog_devolution( this.pagination, this.parametersF
 
   onChangeEvent(event: any){
     this.pagination.search = event.target.value;
+    this.pagination.pageIndex = 0;
     this.fn_getInventarylog_devolution();
   }
   ////************************************************ */
@@ -206,6 +214,7 @@ this.productsServ.CGetInventarylog_devolution( this.pagination, this.parametersF
     this.parametersForm.catInventary = 0;
     this.parametersForm.justify = '';
 
+    this.pagination.pageIndex = 0;
     this.fn_getInventarylog_devolution();
   }
 

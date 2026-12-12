@@ -34,6 +34,9 @@
     border: 1px solid #e6e6e6;
     border-radius: 8px;
     padding: 12px 14px 12px;
+    /* En pantallas bajas el contenido del modal hace scroll: las secciones
+       no se encogen (si no, la lista se aplasta y no se ve). */
+    flex-shrink: 0;
 }
 
 .ctg-seccion-titulo {
@@ -147,6 +150,7 @@
     border: 1px solid #e6e6e6;
     border-radius: 8px;
     overflow: hidden;
+    flex-shrink: 0;
 }
 
 .ctg-lista-head {
@@ -300,10 +304,27 @@
 }
 
 .ctg-grupo mat-icon {
-    font-size: 16px;
-    width: 16px;
-    height: 16px;
-    color: #9fa8da;
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    color: #9e9e9e;
+}
+
+/* Híbrido: sin marcar es solo la etiqueta; marcado lleva la palomita redonda */
+.ctg-grupo {
+    min-height: 28px;
+}
+
+.ctg-grupo:not(.ctg-grupo--on) {
+    padding-left: 10px;
+}
+
+.ctg-grupo:hover {
+    border-color: #283593;
+}
+
+.ctg-grupo:hover mat-icon {
+    color: #283593;
 }
 
 .ctg-grupo--on {

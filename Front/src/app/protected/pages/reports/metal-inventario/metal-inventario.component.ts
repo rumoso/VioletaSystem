@@ -306,6 +306,12 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
     this.fn_getResumen();
   }
 
+  // Vuelve a traer los saldos sin tocar los filtros (Limpiar los borra)
+  fn_actualizar() {
+    this.fn_getSaldos();
+    this.fn_getResumen();
+  }
+
   // Histórico de movimientos del metal, en modal
   fn_verDetalleProducto( item: any ) {
     if (!this.fn_origenValido()) return;
@@ -319,7 +325,9 @@ export class MetalInventarioComponent implements OnInit, OnDestroy {
       gramos: item.gramos,
       gramosFino: item.gramosFino
     };
-    this.servicesGServ.showModalWithParams( MetalKardexModalComponent, paramsMDL, '1100px' );
+    // A todo el ancho de la pantalla: la tabla de movimientos trae muchas columnas
+    this.servicesGServ.showModalWithParamsv2( MetalKardexModalComponent, paramsMDL,
+      { width: '98vw', maxWidth: '98vw', maxHeight: '100vh', autoFocus: false } );
   }
 
   fn_kardexPropietarioChange() {

@@ -22,6 +22,8 @@ export interface DiaHorario {
   bTrabaja: boolean;
   horaEntrada: string;
   horaSalida: string;
+  // ¿Ese día sale a comer? Sin el dato cuenta como sí.
+  bComida?: boolean;
 }
 
 export interface AvisoHorario {
@@ -91,7 +93,8 @@ export function fn_resumenHorario( dias: DiaHorario[], oComida: ComidaEmpleado |
       continue;
     }
 
-    const minutos = fn_minutosEsperadosDia( dia.horaEntrada, dia.horaSalida, oComida );
+    // La comida del empleado aplica solo los días que sale a comer.
+    const minutos = fn_minutosEsperadosDia( dia.horaEntrada, dia.horaSalida, dia.bComida === false ? null : oComida );
     minutosPorDia[ dia.diaSemana ] = minutos;
     minutosSemana += minutos;
 

@@ -213,14 +213,14 @@
                             [class.vio-opcion--on]="!oComida.bEnJornada"
                             [disabled]="bSoloLectura"
                             (click)="fn_cambiarComidaEnJornada(false)">
-                            <mat-icon>{{ !oComida.bEnJornada ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                            <mat-icon *ngIf="!oComida.bEnJornada">check_circle</mat-icon>
                             Fuera de la jornada
                         </button>
                         <button type="button" class="vio-opcion"
                             [class.vio-opcion--on]="oComida.bEnJornada"
                             [disabled]="bSoloLectura"
                             (click)="fn_cambiarComidaEnJornada(true)">
-                            <mat-icon>{{ oComida.bEnJornada ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                            <mat-icon *ngIf="oComida.bEnJornada">check_circle</mat-icon>
                             Dentro de la jornada
                         </button>
                     </div>
@@ -228,23 +228,70 @@
                 <span class="pcm-slim-hint ed-comida-hint">{{ sComidaDesc }}</span>
             </div>
 
-            <div class="hs-dia" *ngFor="let dia of horarioDias">
+            <!-- Copiar y pegar horario por día (analisis/066) -->
+            <div class="hs-copiar-lunes" *ngIf="!bSoloLectura">
+                <button mat-stroked-button type="button" class="hs-btn-copiar-lunes"
+                    [disabled]="!bPuedeCopiarLunes"
+                    matTooltip="Pone el horario del lunes en los demás días marcados; los de descanso no se tocan"
+                    (click)="fn_copiarLunes()">
+                    <mat-icon>content_copy</mat-icon> Copiar lunes a toda la semana
+                </button>
+            </div>
+
+            <div data-horario>
+            <div class="hs-dia" *ngFor="let dia of horarioDias" [class.hs-dia--copiado]="portapapeles.fn_esOrigen(dia)">
                 <button type="button" class="vio-opcion hs-dia-checkbox"
                     [class.vio-opcion--on]="dia.bTrabaja"
                     [disabled]="bSoloLectura"
-                    (click)="dia.bTrabaja = !dia.bTrabaja">
-                    <mat-icon>{{ dia.bTrabaja ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                    (click)="fn_marcarDia(dia)">
+                    <mat-icon *ngIf="dia.bTrabaja">check_circle</mat-icon>
                     {{ dia.nombre }}
                 </button>
-                <div class="hs-dia-horas" *ngIf="dia.bTrabaja">
-                    <input class="pcm-slim-input" type="time" [(ngModel)]="dia.horaEntrada" [disabled]="bSoloLectura">
+                <!-- Las horas se ven también en descanso: al capturar entrada y salida
+                     el día pasa a laboral; Enter avanza a la siguiente hora (analisis/066) -->
+                <div class="hs-dia-horas">
+                    <button type="button" class="vio-opcion hs-dia-comida" *ngIf="dia.bTrabaja && oComida.minutos > 0"
+                        [class.vio-opcion--on]="dia.bComida"
+                        [disabled]="bSoloLectura"
+                        [matTooltip]="dia.bComida ? 'Ese día sale a comer: aplica su tiempo de comida' : 'Ese día no sale a comer: no se le descuenta comida'"
+                        (click)="dia.bComida = !dia.bComida">
+                        <mat-icon>{{ dia.bComida ? 'restaurant' : 'no_meals' }}</mat-icon>
+                        {{ dia.bComida ? 'Sale a comer' : 'No come' }}
+                    </button>
+                    <span class="hs-dia-descanso" *ngIf="!dia.bTrabaja">
+                        Toma el de su sucursal / descanso
+                    </span>
+                    <input class="pcm-slim-input" type="time" data-hora
+                        [class.hs-hora--descanso]="!dia.bTrabaja"
+                        [disabled]="bSoloLectura"
+                        [ngModel]="dia.horaEntrada"
+                        (ngModelChange)="fn_capturarHora(dia, 'horaEntrada', $event)"
+                        (keydown.enter)="fn_enterHora($event)">
                     <span>a</span>
-                    <input class="pcm-slim-input" type="time" [(ngModel)]="dia.horaSalida" [disabled]="bSoloLectura">
-                    <span class="hs-dia-total">{{ fn_horasDia(dia) }}</span>
+                    <input class="pcm-slim-input" type="time" data-hora
+                        [class.hs-hora--descanso]="!dia.bTrabaja"
+                        [disabled]="bSoloLectura"
+                        [ngModel]="dia.horaSalida"
+                        (ngModelChange)="fn_capturarHora(dia, 'horaSalida', $event)"
+                        (keydown.enter)="fn_enterHora($event)">
+                    <span class="hs-dia-total">{{ dia.bTrabaja ? fn_horasDia(dia) : '' }}</span>
                 </div>
-                <div class="hs-dia-descanso" *ngIf="!dia.bTrabaja">
-                    Toma el de su sucursal / descanso
+                <div class="hs-dia-acciones" *ngIf="!bSoloLectura">
+                    <button mat-icon-button type="button" class="hs-btn-ico"
+                        [disabled]="!portapapeles.fn_puedeCopiar(dia)"
+                        [matTooltip]="'Copiar horario de ' + dia.nombre"
+                        (click)="portapapeles.fn_copiar(dia)">
+                        <mat-icon>content_copy</mat-icon>
+                    </button>
+                    <button mat-icon-button type="button" class="hs-btn-ico"
+                        [disabled]="!portapapeles.copiado"
+                        [matTooltip]="portapapeles.sTooltipPegar"
+                        (click)="fn_pegarHorario(dia)">
+                        <mat-icon>content_paste</mat-icon>
+                    </button>
                 </div>
+            </div>
+
             </div>
 
             <!-- Suma del horario y avisos de ley (analisis/065) -->

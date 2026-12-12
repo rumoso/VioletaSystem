@@ -392,3 +392,21 @@
 }
 
 .ucm-cred-titulo mat-icon { font-size: 18px; width: 18px; height: 18px; }
+
+/* ══ Pantalla completa (user-list lo abre con full-screen-modal) ══
+   Encabezado y botones fijos; el contenido ocupa todo el alto restante en
+   vez del tope de 65vh de mat-dialog-content. */
+:host-context(.full-screen-modal) {
+    display: block;
+    height: 100%;
+}
+:host-context(.full-screen-modal) .ucm-modal {
+    height: 100%;
+    padding: 12px 20px 8px;
+    box-sizing: border-box;
+}
+:host-context(.full-screen-modal) .ucm-content {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none !important;
+}

@@ -18,7 +18,7 @@
 
             <!-- Sucursal -->
             <div class="pdm-field pdm-col-2">
-                <label class="pdm-label" for="cbxSucursalM">Sucursal *</label>
+                <label class="pdm-label">Sucursal *</label>
                 <div class="pdm-wrap">
                     <mat-icon class="pdm-prefix-icon">store</mat-icon>
                     <input type="text"
@@ -53,28 +53,31 @@
 
             <!-- Proveedor -->
             <div class="pdm-field pdm-col-2">
-                <label class="pdm-label" for="cbxSupplierM">
-                    Proveedor
-                    <mat-icon class="pdm-add"
+                <label class="pdm-label">Proveedor</label>
+                <div class="pdm-combo">
+                    <div class="pdm-wrap">
+                        <mat-icon class="pdm-prefix-icon">local_shipping</mat-icon>
+                        <input type="text"
+                            id="cbxSupplierM"
+                            class="pdm-input pdm-input--prefixed"
+                            placeholder="Selecciona..."
+                            autocomplete="off"
+                            [(ngModel)]="productForm.supplierDesc"
+                            [matAutocomplete]="cbxSupplier"
+                            (input)="cbxSupplier_Search_Escribiendo()"
+                            (focus)="cbxSupplier_Search()"
+                            (click)="cbxSupplier_Clear(); cbxSupplier_Search()">
+                        <mat-icon *ngIf="productForm.supplierDesc"
+                            class="pdm-clear"
+                            matTooltip="Limpiar"
+                            (click)="$event.stopPropagation(); cbxSupplier_Clear()">close</mat-icon>
+                    </div>
+                    <button type="button" class="pdm-add-btn" tabindex="-1"
                         matTooltip="Agregar proveedor"
-                        (click)="showSuppliersCat()">add_circle_outline</mat-icon>
-                </label>
-                <div class="pdm-wrap">
-                    <mat-icon class="pdm-prefix-icon">local_shipping</mat-icon>
-                    <input type="text"
-                        id="cbxSupplierM"
-                        class="pdm-input pdm-input--prefixed"
-                        placeholder="Selecciona..."
-                        autocomplete="off"
-                        [(ngModel)]="productForm.supplierDesc"
-                        [matAutocomplete]="cbxSupplier"
-                        (input)="cbxSupplier_Search_Escribiendo()"
-                        (focus)="cbxSupplier_Search()"
-                        (click)="cbxSupplier_Clear(); cbxSupplier_Search()">
-                    <mat-icon *ngIf="productForm.supplierDesc"
-                        class="pdm-clear"
-                        matTooltip="Limpiar"
-                        (click)="$event.stopPropagation(); cbxSupplier_Clear()">close</mat-icon>
+                        [attr.aria-label]="'Agregar proveedor'"
+                        (click)="showSuppliersCat()">
+                        <mat-icon>add</mat-icon>
+                    </button>
                 </div>
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
@@ -127,7 +130,7 @@
                     <input id="tbxCostM"
                         class="pdm-input pdm-input--prefixed pdm-input--num"
                         type="number"
-                        placeholder="0.00"
+                        placeholder="0"
                         [(ngModel)]="productForm.cost"
                         (keyup.enter)="ev_fn_nextInput_keyup_enter('tbxPriceM')">
                 </div>
@@ -141,7 +144,7 @@
                     <input id="tbxPriceM"
                         class="pdm-input pdm-input--prefixed pdm-input--num pdm-input--price"
                         type="number"
-                        placeholder="0.00"
+                        placeholder="0"
                         [(ngModel)]="productForm.price"
                         (keyup.enter)="ev_fn_nextInput_keyup_enter('tbxNameM')">
                 </div>
@@ -175,32 +178,37 @@
                 </div>
             </div>
 
+            <!-- Las etiquetas de los combos van sin for="...": con él, un clic en
+                 la etiqueta caía en el input, borraba lo elegido y abría la lista. -->
             <!-- Grupo -->
             <div class="pdm-field">
-                <label class="pdm-label" for="cbxGroupsM">
-                    Grupo *
-                    <mat-icon class="pdm-add"
+                <label class="pdm-label">Grupo *</label>
+                <div class="pdm-combo">
+                    <div class="pdm-wrap">
+                        <mat-icon class="pdm-prefix-icon">category</mat-icon>
+                        <input #cbxGroupsCBX
+                            type="text"
+                            id="cbxGroupsM"
+                            class="pdm-input pdm-input--prefixed"
+                            placeholder="Selecciona..."
+                            autocomplete="off"
+                            [(ngModel)]="productForm.groupDesc"
+                            [matAutocomplete]="cbxGroups"
+                            (input)="cbxGroups_Search_Escribiendo()"
+                            (focus)="cbxGroups_Search()"
+                            (click)="cbxGroups_Clear(); cbxGroups_Search()">
+                        <mat-icon *ngIf="productForm.groupDesc"
+                            class="pdm-clear"
+                            matTooltip="Limpiar"
+                            (click)="$event.stopPropagation(); cbxGroups_Limpiar()">close</mat-icon>
+                    </div>
+                    <button type="button" class="pdm-add-btn" tabindex="-1"
                         *ngIf="prod_EditGrupos"
                         matTooltip="Agregar grupo"
-                        (click)="showCat( 'Groups' )">add_circle_outline</mat-icon>
-                </label>
-                <div class="pdm-wrap">
-                    <mat-icon class="pdm-prefix-icon">category</mat-icon>
-                    <input #cbxGroupsCBX
-                        type="text"
-                        id="cbxGroupsM"
-                        class="pdm-input pdm-input--prefixed"
-                        placeholder="Selecciona..."
-                        autocomplete="off"
-                        [(ngModel)]="productForm.groupDesc"
-                        [matAutocomplete]="cbxGroups"
-                        (input)="cbxGroups_Search_Escribiendo()"
-                        (focus)="cbxGroups_Search()"
-                        (click)="cbxGroups_Clear(); cbxGroups_Search()">
-                    <mat-icon *ngIf="productForm.groupDesc"
-                        class="pdm-clear"
-                        matTooltip="Limpiar"
-                        (click)="$event.stopPropagation(); cbxGroups_Limpiar()">close</mat-icon>
+                        [attr.aria-label]="'Agregar grupo'"
+                        (click)="showCat( 'Groups' )">
+                        <mat-icon>add</mat-icon>
+                    </button>
                 </div>
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
@@ -219,30 +227,33 @@
 
             <!-- Familia -->
             <div class="pdm-field">
-                <label class="pdm-label" for="cbxFamiliesM">
-                    Familia *
-                    <mat-icon class="pdm-add"
+                <label class="pdm-label">Familia *</label>
+                <div class="pdm-combo">
+                    <div class="pdm-wrap">
+                        <mat-icon class="pdm-prefix-icon">account_tree</mat-icon>
+                        <input #cbxFamiliesCBX
+                            type="text"
+                            id="cbxFamiliesM"
+                            class="pdm-input pdm-input--prefixed"
+                            placeholder="Selecciona..."
+                            autocomplete="off"
+                            [(ngModel)]="productForm.familyDesc"
+                            [matAutocomplete]="cbxFamilies"
+                            (input)="cbxFamilies_Search_Escribiendo()"
+                            (focus)="cbxFamilies_Search()"
+                            (click)="cbxFamilies_Clear(); cbxFamilies_Search()">
+                        <mat-icon *ngIf="productForm.familyDesc"
+                            class="pdm-clear"
+                            matTooltip="Limpiar"
+                            (click)="$event.stopPropagation(); cbxFamilies_Clear()">close</mat-icon>
+                    </div>
+                    <button type="button" class="pdm-add-btn" tabindex="-1"
                         *ngIf="prod_EditFamilias"
                         matTooltip="Agregar familia"
-                        (click)="showCat( 'Families' )">add_circle_outline</mat-icon>
-                </label>
-                <div class="pdm-wrap">
-                    <mat-icon class="pdm-prefix-icon">account_tree</mat-icon>
-                    <input #cbxFamiliesCBX
-                        type="text"
-                        id="cbxFamiliesM"
-                        class="pdm-input pdm-input--prefixed"
-                        placeholder="Selecciona..."
-                        autocomplete="off"
-                        [(ngModel)]="productForm.familyDesc"
-                        [matAutocomplete]="cbxFamilies"
-                        (input)="cbxFamilies_Search_Escribiendo()"
-                        (focus)="cbxFamilies_Search()"
-                        (click)="cbxFamilies_Clear(); cbxFamilies_Search()">
-                    <mat-icon *ngIf="productForm.familyDesc"
-                        class="pdm-clear"
-                        matTooltip="Limpiar"
-                        (click)="$event.stopPropagation(); cbxFamilies_Clear()">close</mat-icon>
+                        [attr.aria-label]="'Agregar familia'"
+                        (click)="showCat( 'Families' )">
+                        <mat-icon>add</mat-icon>
+                    </button>
                 </div>
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
@@ -261,29 +272,32 @@
 
             <!-- Calidad -->
             <div class="pdm-field">
-                <label class="pdm-label" for="cbxQualityM">
-                    Calidad *
-                    <mat-icon class="pdm-add"
+                <label class="pdm-label">Calidad *</label>
+                <div class="pdm-combo">
+                    <div class="pdm-wrap">
+                        <mat-icon class="pdm-prefix-icon">workspace_premium</mat-icon>
+                        <input #cbxQualityCBX
+                            type="text"
+                            id="cbxQualityM"
+                            class="pdm-input pdm-input--prefixed"
+                            placeholder="Selecciona..."
+                            autocomplete="off"
+                            [(ngModel)]="productForm.qualityDesc"
+                            [matAutocomplete]="cbxQuality"
+                            (input)="cbxQuality_Search_Escribiendo()"
+                            (focus)="cbxQuality_Search()"
+                            (click)="cbxQuality_Clear(); cbxQuality_Search()">
+                        <mat-icon *ngIf="productForm.qualityDesc"
+                            class="pdm-clear"
+                            matTooltip="Limpiar"
+                            (click)="$event.stopPropagation(); cbxQuality_Clear()">close</mat-icon>
+                    </div>
+                    <button type="button" class="pdm-add-btn" tabindex="-1"
                         matTooltip="Agregar calidad"
-                        (click)="showCat( 'Quality' )">add_circle_outline</mat-icon>
-                </label>
-                <div class="pdm-wrap">
-                    <mat-icon class="pdm-prefix-icon">workspace_premium</mat-icon>
-                    <input #cbxQualityCBX
-                        type="text"
-                        id="cbxQualityM"
-                        class="pdm-input pdm-input--prefixed"
-                        placeholder="Selecciona..."
-                        autocomplete="off"
-                        [(ngModel)]="productForm.qualityDesc"
-                        [matAutocomplete]="cbxQuality"
-                        (input)="cbxQuality_Search_Escribiendo()"
-                        (focus)="cbxQuality_Search()"
-                        (click)="cbxQuality_Clear(); cbxQuality_Search()">
-                    <mat-icon *ngIf="productForm.qualityDesc"
-                        class="pdm-clear"
-                        matTooltip="Limpiar"
-                        (click)="$event.stopPropagation(); cbxQuality_Clear()">close</mat-icon>
+                        [attr.aria-label]="'Agregar calidad'"
+                        (click)="showCat( 'Quality' )">
+                        <mat-icon>add</mat-icon>
+                    </button>
                 </div>
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
@@ -302,29 +316,32 @@
 
             <!-- Origen -->
             <div class="pdm-field">
-                <label class="pdm-label" for="cbxOriginM">
-                    Origen *
-                    <mat-icon class="pdm-add"
+                <label class="pdm-label">Origen *</label>
+                <div class="pdm-combo">
+                    <div class="pdm-wrap">
+                        <mat-icon class="pdm-prefix-icon">public</mat-icon>
+                        <input #cbxOriginCBX
+                            type="text"
+                            id="cbxOriginM"
+                            class="pdm-input pdm-input--prefixed"
+                            placeholder="Selecciona..."
+                            autocomplete="off"
+                            [(ngModel)]="productForm.originDesc"
+                            [matAutocomplete]="cbxOrigin"
+                            (input)="cbxOrigin_Search_Escribiendo()"
+                            (focus)="cbxOrigin_Search()"
+                            (click)="cbxOrigin_Clear(); cbxOrigin_Search()">
+                        <mat-icon *ngIf="productForm.originDesc"
+                            class="pdm-clear"
+                            matTooltip="Limpiar"
+                            (click)="$event.stopPropagation(); cbxOrigin_Clear()">close</mat-icon>
+                    </div>
+                    <button type="button" class="pdm-add-btn" tabindex="-1"
                         matTooltip="Agregar origen"
-                        (click)="showCat( 'Origin' )">add_circle_outline</mat-icon>
-                </label>
-                <div class="pdm-wrap">
-                    <mat-icon class="pdm-prefix-icon">public</mat-icon>
-                    <input #cbxOriginCBX
-                        type="text"
-                        id="cbxOriginM"
-                        class="pdm-input pdm-input--prefixed"
-                        placeholder="Selecciona..."
-                        autocomplete="off"
-                        [(ngModel)]="productForm.originDesc"
-                        [matAutocomplete]="cbxOrigin"
-                        (input)="cbxOrigin_Search_Escribiendo()"
-                        (focus)="cbxOrigin_Search()"
-                        (click)="cbxOrigin_Clear(); cbxOrigin_Search()">
-                    <mat-icon *ngIf="productForm.originDesc"
-                        class="pdm-clear"
-                        matTooltip="Limpiar"
-                        (click)="$event.stopPropagation(); cbxOrigin_Clear()">close</mat-icon>
+                        [attr.aria-label]="'Agregar origen'"
+                        (click)="showCat( 'Origin' )">
+                        <mat-icon>add</mat-icon>
+                    </button>
                 </div>
                 <mat-autocomplete autoActiveFirstOption
                     class="slim-autocomplete-panel"
@@ -501,7 +518,7 @@
 
         <button mat-stroked-button type="button" class="pdm-btn-secondary" (click)="close()">
             <mat-icon>close</mat-icon>
-            Cancelar</button>
+            Cerrar</button>
 
         <button id="btnUpdatePriceM" mat-stroked-button type="button" class="pdm-btn-secondary"
             *ngIf="prod_UpdatePrice"

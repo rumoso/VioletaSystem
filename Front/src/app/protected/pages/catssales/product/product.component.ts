@@ -86,6 +86,7 @@ export class ProductComponent implements OnInit {
 
     onChangeEvent(event: any){
       this.pagination.search = event.target.value;
+      this.pagination.pageIndex = 0;
       this.fn_getInventarylogByIdProductWithPage();
     }
     ////************************************************ */
@@ -123,9 +124,9 @@ export class ProductComponent implements OnInit {
       createDate: '',
       barCode: '',
       name: '',
-      gramos: 0,
-      cost: 0,
-      price: 0,
+      gramos: null,
+      cost: null,
+      price: null,
       idFamily: 0,
       familyDesc: '',
       idGroup: 0,
@@ -188,9 +189,9 @@ export class ProductComponent implements OnInit {
                 createDate: resp.data.createDate,
                 barCode: resp.data.barCode,
                 name: resp.data.name,
-                gramos: resp.data.gramos,
-                cost: resp.data.cost,
-                price: resp.data.price,
+                gramos: this.fn_numOVacio( resp.data.gramos ),
+                cost: this.fn_numOVacio( resp.data.cost ),
+                price: this.fn_numOVacio( resp.data.price ),
                 idFamily: resp.data.idFamily,
                 familyDesc: resp.data.familyDesc,
                 idGroup: resp.data.idGroup,
@@ -220,11 +221,50 @@ export class ProductComponent implements OnInit {
           } )
 
       }else{
-        setTimeout (() => {
-          this.ev_fn_nextInput_keyup_enter( 'cbxSucursalM' );
-        }, 500);
+        this.fn_focoInicialAlta();
       }
 
+    }
+
+    // Alta: con una sola sucursal disponible se deja elegida y el foco
+    // arranca en Proveedor; con varias, arranca en Sucursal.
+    private fn_focoInicialAlta(){
+      this.sucursalesServ.CCbxGetSucursalesCombo( '', this.idUserLogON, 0, 2 )
+        .subscribe({
+          next: ( resp: ResponseGet ) => {
+            const aSucursales: any[] = resp.status === 0 && Array.isArray( resp.data ) ? resp.data : [];
+            const nTotal = Number( ( resp as any ).total );
+            const bUnica = aSucursales.length === 1 && !( nTotal > 1 );
+
+            if( bUnica && !( this.productForm.idSucursal > 0 ) ){
+              this.productForm.idSucursal = aSucursales[0].idSucursal;
+              this.productForm.sucursalDesc = aSucursales[0].name;
+            }
+
+            setTimeout (() => {
+              this.ev_fn_nextInput_keyup_enter( bUnica ? 'cbxSupplierM' : 'cbxSucursalM' );
+            }, 300);
+          },
+          error: () => {
+            this.ev_fn_nextInput_keyup_enter( 'cbxSucursalM' );
+          }
+        });
+    }
+
+    // Costo, precio y gramos se muestran vacíos (placeholder 0) en vez de
+    // un 0 escrito; al Back siempre viajan como número.
+    private fn_numOVacio( valor: any ): number | null {
+      const n = Number( valor ) || 0;
+      return n === 0 ? null : n;
+    }
+
+    private fn_datosParaGuardar(): any {
+      return {
+        ...this.productForm,
+        gramos: Number( this.productForm.gramos ) || 0,
+        cost: Number( this.productForm.cost ) || 0,
+        price: Number( this.productForm.price ) || 0
+      };
     }
 
     close(){
@@ -246,9 +286,9 @@ export class ProductComponent implements OnInit {
       this.productForm.createDate = '';
       this.productForm.barCode = '';
       this.productForm.name = '';
-      this.productForm.gramos = 0;
-      this.productForm.cost = 0;
-      this.productForm.price = 0;
+      this.productForm.gramos = null;
+      this.productForm.cost = null;
+      this.productForm.price = null;
       this.productForm.idFamily = 0;
       this.productForm.familyDesc = '';
       this.productForm.idGroup = 0;
@@ -311,8 +351,8 @@ export class ProductComponent implements OnInit {
       && this.productForm.idOrigin > 0
       && this.productForm.barCode.length > 0
       && this.productForm.name.length > 0
-      && this.productForm.cost >= 0
-      && this.productForm.price > 0
+      && ( Number( this.productForm.cost ) || 0 ) >= 0
+      && ( Number( this.productForm.price ) || 0 ) > 0
       && ( !this.productForm.bAutorizado || this.prod_ModAutorizado ) ){
         bOK = true;
       }
@@ -324,7 +364,7 @@ export class ProductComponent implements OnInit {
 
       var oParams = {
         idProduct: this.idProduct,
-        price: this.productForm.price
+        price: Number( this.productForm.price ) || 0
       }
 
       if(this.idProduct > 0){
@@ -368,7 +408,7 @@ export class ProductComponent implements OnInit {
       this.bShowSpinner = true;
 
       if(this.idProduct > 0){
-        this.productsServ.CUpdateProduct( this.productForm )
+        this.productsServ.CUpdateProduct( this.fn_datosParaGuardar() )
           .subscribe({
             next: (resp: ResponseDB_CRUD) => {
               this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)
@@ -390,7 +430,7 @@ export class ProductComponent implements OnInit {
             }
           })
       }else{
-      this.productsServ.CInsertProduct( this.productForm )
+      this.productsServ.CInsertProduct( this.fn_datosParaGuardar() )
         .subscribe({
           next: (resp: ResponseDB_CRUD) => {
             this.bGuardado = true; // hubo escritura: al cerrar, el listado se recarga (analisis/047)

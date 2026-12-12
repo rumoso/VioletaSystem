@@ -286,3 +286,25 @@
   flex: 1;
   min-width: 220px;
 }
+/* Quién aprobó y quién pagó: dato importante, con palomita y texto legible */
+.rc-pago-linea {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #263238;
+  overflow-wrap: anywhere;
+}
+.rc-pago-linea mat-icon {
+  flex: 0 0 auto;
+  font-size: 17px;
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  color: #2e7d32;
+}
+/* Recibo cancelado: la aprobación/pago ya no están vigentes */
+.rc-pago-linea--cancelada { color: #6b7480; }
+.rc-pago-linea--cancelada mat-icon { color: #9aa3ae; }

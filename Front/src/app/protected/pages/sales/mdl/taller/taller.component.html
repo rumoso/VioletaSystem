@@ -386,30 +386,17 @@
         </div>
       </div>
 
-      <!-- T14: precio a mano. Sin cálculo detrás y puede quedarse en 0.
-           Se captura con el mismo formato de dinero que el importe en
-           Pagos: texto con appDecimalNumber (dígitos y 2 decimales),
-           alineado a la derecha y seleccionando al enfocar. El campo
-           arranca vacío — el 0 es el placeholder, no un valor escrito. -->
+      <!-- analisis/067: el precio ya no se captura a mano. Se calcula
+           con todo lo que lleve el folio menos la mano de obra. -->
       <div class="gar-band-precio">
         <div class="gar-band-precio-fld">
           <label class="inline-label">Precio al cliente{{ aVueltas.length > 1 ? ' (vuelta ' + tallerForm.iVuelta + ')' : '' }}</label>
-          <div class="inline-wrap">
-            <input type="text"
-                   inputmode="decimal"
-                   appDecimalNumber
-                   class="inline-input with-suffix text-right"
-                   placeholder="0"
-                   [(ngModel)]="precioGarantia"
-                   (focus)="ev_fn_seleccionarTexto( $event )"
-                   (change)="ev_fn_precioGarantia_change()"
-                   [disabled]="bIsReadOnly">
-            <span class="inline-suffix">$</span>
-          </div>
+          <!-- Una vuelta cerrada muestra lo que se guardó al cerrarla. -->
+          <div class="inline-wrap"><b>{{ ( bVueltaAnterior ? tallerForm.saleTotal : totalTaller ) | currency }}</b></div>
         </div>
         <div class="gar-band-nota">
-          Se captura a mano. <b>Puede quedarse en $0</b> — una garantía
-          normalmente no se cobra. No paga comisión: el taller original ya la pagó.
+          <b>La mano de obra no se cobra</b> ni paga comisión. Refacciones,
+          servicios externos y metal <b>sí se suman</b> al cobro del cliente.
         </div>
         <!-- Total por vuelta (analisis/034): lo pendiente de la vuelta
              anterior se cobra en esta. -->
@@ -807,7 +794,7 @@
                         <div class="header-refacciones-right">
                                         <!-- Con técnicos asignados el precio base no se usa
                                              (el total sale de sus renglones): se oculta. -->
-                                        <div *ngIf="tall_EditManoObraPrecio && !bIsReadOnly && manoObraList.length === 0" class="header-refacciones-precio">
+                                        <div *ngIf="tall_EditManoObraPrecio && !bIsReadOnly && manoObraList.length === 0 && !bEsGarantia" class="header-refacciones-precio">
                                             <label>Precio Base:</label>
                                             <input #manoObraPrecioInput
                                                    type="number"
@@ -819,7 +806,9 @@
                                                    (blur)="fn_saveManoObraPrecio()">
                                         </div>
 
-                            <span class="total-manoobra">Total: {{ totalManoObra | currency }}</span>
+                            <!-- Garantía (analisis/067): sin importe, no suma. -->
+                            <span class="total-manoobra" *ngIf="!bEsGarantia">Total: {{ totalManoObra | currency }}</span>
+                            <span class="total-manoobra" *ngIf="bEsGarantia">Sin importe (garantía)</span>
                         </div>
                     </div>
 
@@ -869,7 +858,7 @@
                                                                         </mat-autocomplete>
                                                                     </div>
                                                                 </div>
-                                            <div class="field-precio">
+                                            <div class="field-precio" *ngIf="!bEsGarantia">
                                                 <label class="inline-label">Precio</label>
                                                 <div class="inline-wrap">
                                                     <input #manoObraCantidadInput
@@ -898,7 +887,7 @@
                                                 <div *ngIf="manoObraList.length > 0" class="manoobra-grid">
                                                     <div class="manoobra-header">
                                                         <div>Técnico</div>
-                                                        <div>Precio</div>
+                                                        <div>{{ bEsGarantia ? '' : 'Precio' }}</div>
                                                         <div></div>
                                                     </div>
                                                     <ng-container *ngFor="let item of manoObraList; trackBy: trackManoObra">
@@ -907,7 +896,7 @@
                                     <mat-icon>engineering</mat-icon>
                                     <span>{{ item.tecnicoDesc }}</span>
                                 </div>
-                                <div class="mo-precio">{{ item.precio | currency }}</div>
+                                <div class="mo-precio">{{ bEsGarantia ? 'Sin importe' : ( item.precio | currency ) }}</div>
                                 <div class="mo-acciones">
                                                             <mat-icon *ngIf="tall_AddManoObra && !bIsReadOnly"
                                                                       class="mo-action-icon edit"
@@ -1530,7 +1519,7 @@
                 type="button"
                 (click)="fn_cancel()">
                 <mat-icon matPrefix class="my-icon">close</mat-icon>
-                Cancelar</button>
+                Cerrar</button>
             </div>
         </div>
 

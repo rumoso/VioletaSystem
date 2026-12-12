@@ -14,6 +14,9 @@ import {
   fn_comidaNormalizada, fn_resumenHorario
 } from 'src/app/protected/utils/jornada-laboral.util';
 import { fn_minutosDesc } from 'src/app/protected/utils/numero.util';
+import {
+  PortapapelesHorario, fn_capturarHora, fn_copiarLunesASemana, fn_enterHora, fn_marcarDia, fn_puedeCopiarLunes
+} from 'src/app/protected/utils/horario-copiar.util';
 import { NominaHistorialEmpleadoComponent } from '../nomina-historial-empleado/nomina-historial-empleado.component';
 
 const DIAS_SEMANA = [
@@ -99,9 +102,48 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
 
   // Horario propio opcional (analisis/011); sin días capturados se usa
   // el de la sucursal.
-  horarioDias: any[] = DIAS_SEMANA.map(d => ({ ...d, bTrabaja: false, horaEntrada: '09:00', horaSalida: '18:00' }));
+  // bComida: ese día sale a comer (analisis/065).
+  horarioDias: any[] = DIAS_SEMANA.map(d => ({ ...d, bTrabaja: false, horaEntrada: '', horaSalida: '', bComida: true }));
   // Huella del horario guardado, para saber si hay cambios pendientes.
   private horarioGuardado: string = this.fn_huellaHorario();
+
+  // Copiar y pegar el horario de un día (analisis/066).
+  portapapeles = new PortapapelesHorario();
+
+  get bPuedeCopiarLunes(): boolean {
+    return fn_puedeCopiarLunes(this.horarioDias);
+  }
+
+  fn_copiarLunes() {
+    if (this.bSoloLectura) {
+      return;
+    }
+    fn_copiarLunesASemana(this.horarioDias);
+  }
+
+  fn_pegarHorario(dia: any) {
+    if (this.bSoloLectura) {
+      return;
+    }
+    this.portapapeles.fn_pegar(dia);
+  }
+
+  // Captura rápida: Enter avanza y un día con entrada y salida pasa a laboral.
+  fn_marcarDia(dia: any) {
+    if (this.bSoloLectura) {
+      return;
+    }
+    fn_marcarDia(dia, !dia.bTrabaja);
+  }
+
+  fn_capturarHora(dia: any, sCampo: 'horaEntrada' | 'horaSalida', sValor: string) {
+    if (this.bSoloLectura) {
+      return;
+    }
+    fn_capturarHora(dia, sCampo, sValor);
+  }
+
+  fn_enterHora = fn_enterHora;
 
   // Horario de su sucursal: es el que le aplica mientras no tenga uno
   // propio, y de ahí sale su total heredado (analisis/065).
@@ -247,7 +289,7 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
   private fn_huellaHorario(): string {
     return JSON.stringify(this.horarioDias
       .filter(d => d.bTrabaja)
-      .map(d => [d.diaSemana, d.horaEntrada, d.horaSalida]));
+      .map(d => [d.diaSemana, d.horaEntrada, d.horaSalida, d.bComida !== false]));
   }
 
   get bDatosPendientes(): boolean {
@@ -378,7 +420,7 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
       if (this.bHorarioPendiente) {
         const diasAGuardar = this.horarioDias
           .filter(d => d.bTrabaja)
-          .map(d => ({ diaSemana: d.diaSemana, horaEntrada: d.horaEntrada, horaSalida: d.horaSalida }));
+          .map(d => ({ diaSemana: d.diaSemana, horaEntrada: d.horaEntrada, horaSalida: d.horaSalida, bComida: d.bComida !== false ? 1 : 0 }));
         const resp: any = await firstValueFrom(this.timecardServ.CGuardarHorarioEmpleado(this.id, diasAGuardar));
         if (resp.status !== 0) {
           return fallo(`Horario: ${ resp.message }`);
@@ -551,7 +593,7 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
   get resumenHorario(): ResumenHorario {
     const oComida = this.oComida;
     const dias = this.bHorarioHeredado ? this.horarioSucursal : this.horarioDias;
-    const llave = JSON.stringify([ oComida, dias.map(d => [d.diaSemana, d.bTrabaja, d.horaEntrada, d.horaSalida]) ]);
+    const llave = JSON.stringify([ oComida, dias.map(d => [d.diaSemana, d.bTrabaja, d.horaEntrada, d.horaSalida, d.bComida !== false]) ]);
     if (llave !== this.resumenLlave) {
       this.resumenLlave = llave;
       this.resumenCache = fn_resumenHorario(dias, oComida);
@@ -573,7 +615,7 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
     const tiempo = fn_minutosDesc(oComida.minutos);
     return oComida.bEnJornada
       ? `Sus ${ tiempo } de comida son tiempo pagado: no reducen su jornada y solo se le descuenta lo que se pase.`
-      : `Sus ${ tiempo } de comida no son tiempo pagado: se restan de cada día que trabaja, la marque o no.`;
+      : `Sus ${ tiempo } de comida no son tiempo pagado: se restan de cada día que sale a comer, la marque o no.`;
   }
 
   // ---- Horario propio ----
@@ -593,8 +635,9 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
             return {
               ...d,
               bTrabaja: !!fila,
-              horaEntrada: fila ? fila.horaEntrada.substring(0, 5) : '09:00',
-              horaSalida: fila ? fila.horaSalida.substring(0, 5) : '18:00'
+              horaEntrada: fila ? fila.horaEntrada.substring(0, 5) : '',
+              horaSalida: fila ? fila.horaSalida.substring(0, 5) : '',
+              bComida: fila ? Number(fila.bComida) !== 0 : true
             };
           });
           this.horarioGuardado = this.fn_huellaHorario();
@@ -608,7 +651,8 @@ export class EmpleadoDatosComponent implements OnInit, OnChanges {
               ...d,
               bTrabaja: true,
               horaEntrada: porDiaSuc[d.diaSemana].horaEntrada.substring(0, 5),
-              horaSalida: porDiaSuc[d.diaSemana].horaSalida.substring(0, 5)
+              horaSalida: porDiaSuc[d.diaSemana].horaSalida.substring(0, 5),
+              bComida: Number(porDiaSuc[d.diaSemana].bComida) !== 0
             }));
 
         }
